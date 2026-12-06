@@ -7,7 +7,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
  * - 密度：写到 <html data-density>，src/index.css 按它换一组字号 / 控件高度变量。
  *   main.tsx 在渲染任何界面之前先调 initializeInterfacePrefs。不放进 index.html 的内联脚本：
  *   tauri.conf.json 的 CSP 只按哈希放行明暗那一段内联脚本，新加的会被拦。
- * - 缩放：交给 webview 原生缩放（整页等比，弹层定位不受影响）；Ctrl / ⌘ + = − 0 也能调。
+ * - 工作台调整文字基准字号，不改变 WebView 坐标；旧界面模式仍可使用平台缩放。
  */
 
 export type Density = "comfortable" | "compact";
@@ -46,6 +46,7 @@ function readZoom(): ZoomLevel {
 
 let prefs: InterfacePrefs = { density: readDensity(), zoom: readZoom() };
 const listeners = new Set<() => void>();
+let textOnly = false;
 
 function emit(next: InterfacePrefs) {
   prefs = next;
@@ -53,6 +54,10 @@ function emit(next: InterfacePrefs) {
 }
 
 function applyZoom(zoom: ZoomLevel) {
+  if (textOnly) {
+    document.documentElement.style.fontSize = `${zoom * 100}%`;
+    return;
+  }
   try {
     void getCurrentWebview()
       .setZoom(zoom)
@@ -92,7 +97,8 @@ export function stepZoom(direction: 1 | -1) {
 }
 
 /** 主窗口启动时调一次：把记住的密度和缩放用上。 */
-export function initializeInterfacePrefs() {
+export function initializeInterfacePrefs(options?: { textOnly: boolean }) {
+  textOnly = options?.textOnly ?? false;
   document.documentElement.dataset.density = prefs.density;
   if (prefs.zoom !== 1) applyZoom(prefs.zoom);
 }

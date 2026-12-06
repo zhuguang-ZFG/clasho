@@ -43,11 +43,13 @@ export function parseTrayNavigation(
  */
 export function useTrayNavigation(
   onNavigate: (navigation: TrayNavigation) => void,
+  enabled = true,
 ): void {
   const handlerRef = useRef(onNavigate);
   handlerRef.current = onNavigate;
 
   useEffect(() => {
+    if (!enabled) return;
     let disposed = false;
     let unlisten: UnlistenFn | undefined;
 
@@ -81,7 +83,7 @@ export function useTrayNavigation(
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [enabled]);
 }
 
 /**

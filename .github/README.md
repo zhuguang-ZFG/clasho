@@ -20,7 +20,7 @@
 | --- | --- |
 | Windows 桌面底座 | x64 调试构建已在临时账户实测启动、托盘运行及 MSI 安装和卸载。 |
 | 本地 PDF | [浏览器阅读器](../modules/document-reader/README.md)支持多标签、目录、搜索和阅读位置。Windows 同窗 WebView2 已有独立可行性验证，尚未接入桌面。 |
-| Agent、渠道、网络与请求诊断 | 原创工作台及 NewAPI、Mihomo 等产品接入仍在设计和开发，不是现有发行功能。 |
+| 原创工作台 | 开发版加入六区导航、独立的网关与网络状态、Pi／OMP 默认提供商只读检查，以及「设置 → 工具与扩展」。托管 NewAPI、Mihomo、请求归因及原生 PDF 尚未开放。 |
 
 桌面开发版保留 Gemini CLI 额度查询，但不替 Gemini CLI 刷新登录；凭据到期后请先在 Gemini CLI 续期，再查询。
 

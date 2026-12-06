@@ -1,0 +1,479 @@
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChartNoAxesColumn,
+  ChevronRight,
+  CircleMinus,
+  Database,
+  FileText,
+  Network,
+  Route,
+  Settings2,
+  Terminal,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import clashoMark from "@/assets/icons/clasho-mark.svg";
+import type { CompatibilityEntry } from "@/App";
+import { DeepLinkImportDialog } from "@/components/DeepLinkImportDialog";
+import { WindowControls } from "@/components/shell/WindowControls";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useTrayNavigation } from "@/hooks/useTrayNavigation";
+import { setZoom, stepZoom } from "@/lib/interfacePrefs";
+import { DRAG_REGION_ATTR, isLinux, isWindows } from "@/lib/platform";
+import { usePiCurrentState } from "@/lib/query/pi";
+import { useSettingsQuery } from "@/lib/query/settings";
+import { isTextEditableTarget } from "@/utils/domUtils";
+import "./workbench.css";
+
+const CompatibilityTools = lazy(() => import("@/App"));
+
+const areas = [
+  { id: "agent", icon: Terminal },
+  { id: "channels", icon: Database },
+  { id: "network", icon: Network },
+  { id: "requests", icon: ChartNoAxesColumn },
+  { id: "documents", icon: FileText },
+  { id: "settings", icon: Settings2 },
+] as const;
+type Area = (typeof areas)[number]["id"];
+type AgentClient = "pi" | "omp";
+
+const agentNames = { pi: "Pi", omp: "Oh My Pi (OMP)" } as const;
+const agentClients = ["pi", "omp"] as const;
+const unavailableReasons = {
+  channels: "workbench.channelsReason",
+  network: "workbench.networkReason",
+  requests: "workbench.requestsReason",
+  documents: "workbench.documentsReason",
+} as const;
+
+function WorkbenchWindowControls() {
+  const { data } = useSettingsQuery();
+  const linux = isLinux();
+  const custom = isWindows() || (linux && data?.useAppWindowControls === true);
+  useEffect(() => {
+    if (!linux || !data) return;
+    void getCurrentWindow()
+      .setDecorations(!custom)
+      .catch((error) => {
+        console.error("Failed to update window decorations", error);
+      });
+  }, [linux, Boolean(data), custom]);
+  return custom ? (
+    <div className="wb-window">
+      <WindowControls />
+    </div>
+  ) : null;
+}
+
+export function Workbench() {
+  const { t } = useTranslation();
+  const desktop = isTauri();
+  const [area, setArea] = useState<Area>("agent");
+  const [entry, setEntry] = useState<CompatibilityEntry | null>(null);
+  const [agent, setAgent] = useState<AgentClient>("pi");
+  const [showAgentDetail, setShowAgentDetail] = useState(false);
+  const [readClients, setReadClients] = useState<
+    Partial<Record<AgentClient, true>>
+  >({});
+  const currentState = usePiCurrentState(false, agent);
+  const returnArea = useRef<Exclude<Area, "settings">>("agent");
+  const leaveGuard = useRef<((proceed: () => void) => void) | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const agentHeading = useRef<HTMLHeadingElement>(null);
+  const content = useRef<HTMLElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const scroll = useRef<Partial<Record<Area, number>>>({});
+  const shortcuts = useRef<(event: KeyboardEvent) => void>(() => {});
+  const focusAgent = useRef<"detail" | "list" | null>(null);
+
+  const navigate = (next: Area, tools: CompatibilityEntry | null = null) => {
+    if (next === area && tools === entry) return;
+    const commit = () => {
+      if (content.current) scroll.current[area] = content.current.scrollTop;
+      if (next === "settings" && area !== "settings") returnArea.current = area;
+      setEntry(tools);
+      setArea(next);
+    };
+    if (entry && leaveGuard.current) leaveGuard.current(commit);
+    else commit();
+  };
+
+  useTrayNavigation(
+    (navigation) => navigate("settings", { kind: "tray", navigation }),
+    desktop,
+  );
+
+  useLayoutEffect(() => {
+    if (content.current) content.current.scrollTop = scroll.current[area] ?? 0;
+    heading.current?.focus({ preventScroll: true });
+  }, [area, entry]);
+
+  useLayoutEffect(() => {
+    if (focusAgent.current === "detail") agentHeading.current?.focus();
+    if (focusAgent.current === "list") {
+      content.current
+        ?.querySelector<HTMLButtonElement>('.wb-agent-row[aria-pressed="true"]')
+        ?.focus();
+    }
+    focusAgent.current = null;
+  }, [agent, showAgentDetail]);
+
+  const selectAgent = (client: AgentClient) => {
+    if (showAgentDetail && agent === client) {
+      agentHeading.current?.focus();
+      return;
+    }
+    focusAgent.current = "detail";
+    setAgent(client);
+    setShowAgentDetail(true);
+  };
+  const closeAgent = () => {
+    focusAgent.current = "list";
+    setShowAgentDetail(false);
+  };
+
+  shortcuts.current = (event) => {
+    const target = event.target;
+    if (event.defaultPrevented || event.altKey || isTextEditableTarget(target))
+      return;
+    if (target instanceof Element && target.closest('[role="dialog"]')) return;
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey) {
+      const next =
+        event.key === ","
+          ? "settings"
+          : /^[1-6]$/.test(event.key)
+            ? areas[Number(event.key) - 1]?.id
+            : undefined;
+      if (next) {
+        event.preventDefault();
+        navigate(next);
+      }
+      if (!entry && ["=", "+", "-", "0"].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === "0") setZoom(1);
+        else stepZoom(event.key === "-" ? -1 : 1);
+      }
+    } else if (
+      event.key === "F6" &&
+      !entry &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      const activeArea = nav.current?.querySelector<HTMLButtonElement>(
+        '[aria-current="page"]',
+      );
+      const list = content.current?.querySelector<HTMLButtonElement>(
+        '.wb-agent-row[aria-pressed="true"]',
+      );
+      const candidates: Array<HTMLElement | null | undefined> = [
+        activeArea,
+        list,
+        area === "agent" ? agentHeading.current : heading.current,
+      ];
+      const stops = candidates.filter(
+        (element): element is HTMLElement => !!element?.getClientRects().length,
+      );
+      if (!stops.length) return;
+      const index = stops.findIndex(
+        (element) => element === document.activeElement,
+      );
+      const offset = event.shiftKey ? (index < 0 ? 0 : -1) : 1;
+      event.preventDefault();
+      stops[(index + offset + stops.length) % stops.length]?.focus();
+    } else if (
+      event.key === "Escape" &&
+      !entry &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      if (area === "settings") {
+        event.preventDefault();
+        navigate(returnArea.current);
+      } else if (area === "agent" && showAgentDetail) {
+        event.preventDefault();
+        closeAgent();
+      }
+    }
+  };
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => shortcuts.current(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
+  const title = t(`workbench.${area}`);
+  useEffect(() => {
+    document.title = `${title} · Clasho`;
+  }, [title]);
+
+  const readRequested = readClients[agent] === true;
+  const fetching = readRequested && currentState.isFetching;
+  const readFailed = readRequested && currentState.isError && !fetching;
+  const provider =
+    readRequested && currentState.isSuccess && !fetching
+      ? currentState.data.defaultProviderId
+      : null;
+
+  return (
+    <div className="wb" data-clasho-workbench>
+      <header className="wb-top" {...DRAG_REGION_ATTR}>
+        <div className="wb-brand" {...DRAG_REGION_ATTR}>
+          <img
+            src={clashoMark}
+            alt=""
+            width="28"
+            height="28"
+            draggable={false}
+          />
+          <span {...DRAG_REGION_ATTR}>{t("app.title")}</span>
+        </div>
+        <span className="wb-top-section" {...DRAG_REGION_ATTR}>
+          {title}
+        </span>
+        <div className="wb-statuses" {...DRAG_REGION_ATTR}>
+          <div
+            className="wb-status"
+            data-state="unavailable"
+            title={t("workbench.gatewayReason")}
+          >
+            <Route aria-hidden="true" />
+            <span>{t("workbench.gateway")}</span>
+            <strong>{t("workbench.unavailable")}</strong>
+            <span className="sr-only">{t("workbench.gatewayReason")}</span>
+          </div>
+          <div
+            className="wb-status"
+            data-state="unavailable"
+            title={t("workbench.networkReason")}
+          >
+            <Network aria-hidden="true" />
+            <span>{t("workbench.networkProxy")}</span>
+            <strong>{t("workbench.unavailable")}</strong>
+            <span className="sr-only">{t("workbench.networkReason")}</span>
+          </div>
+        </div>
+        {desktop && <WorkbenchWindowControls />}
+      </header>
+      <nav className="wb-nav" aria-label={t("nav.mainLabel")} ref={nav}>
+        <a
+          className="wb-skip"
+          href={entry ? "#content-area" : "#workbench-content"}
+        >
+          {t("nav.skipToContent")}
+        </a>
+        <p className="wb-nav-caption">{t("workbench.area")}</p>
+        {areas.map(({ id, icon: Icon }, index) => {
+          const label = t(`workbench.${id}`);
+          return (
+            <button
+              className="wb-nav-item"
+              type="button"
+              key={id}
+              aria-label={label}
+              title={label}
+              aria-current={id === area ? "page" : undefined}
+              aria-keyshortcuts={`Control+${index + 1}`}
+              onClick={() => navigate(id)}
+            >
+              <Icon aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+        <p className="wb-nav-foot">{t("workbench.keyboardHint")}</p>
+      </nav>
+      {entry ? (
+        <div className="wb-tools">
+          <div className="wb-tools-header">
+            <button
+              type="button"
+              className="wb-back"
+              onClick={() => navigate("settings")}
+            >
+              <ArrowLeft aria-hidden="true" /> {t("common.back")}
+            </button>
+            <h1 ref={heading} tabIndex={-1}>
+              {t(
+                entry.kind === "usage"
+                  ? "nav.usage"
+                  : entry.kind === "preferences"
+                    ? "workbench.preferences"
+                    : "workbench.tools",
+              )}
+            </h1>
+          </div>
+          <Suspense
+            fallback={
+              <p className="wb-page" role="status">
+                {t("common.loading")}
+              </p>
+            }
+          >
+            <CompatibilityTools embedded={{ entry, leaveGuard }} />
+          </Suspense>
+        </div>
+      ) : (
+        <main
+          className="wb-content"
+          id="workbench-content"
+          ref={content}
+          tabIndex={-1}
+        >
+          <div className="wb-page">
+            <header className="wb-heading">
+              <p className="wb-eyebrow">{t("workbench.area")}</p>
+              <h1 ref={heading} tabIndex={-1}>
+                {title}
+              </h1>
+              {area === "agent" && <p>{t("workbench.agentIntro")}</p>}
+              {area === "settings" && <p>{t("workbench.settingsIntro")}</p>}
+            </header>
+            {area === "agent" && (
+              <div className="wb-agent" data-agent-detail={showAgentDetail}>
+                <section
+                  className="wb-agent-list"
+                  aria-labelledby="wb-agent-list-title"
+                >
+                  <h2 id="wb-agent-list-title">{t("workbench.agentList")}</h2>
+                  {agentClients.map((client) => (
+                    <button
+                      type="button"
+                      className="wb-agent-row"
+                      key={client}
+                      aria-pressed={client === agent}
+                      onClick={() => selectAgent(client)}
+                    >
+                      <Terminal aria-hidden="true" />
+                      <span>{agentNames[client]}</span>
+                      <span>{t("workbench.agentScope")}</span>
+                      <ChevronRight aria-hidden="true" />
+                    </button>
+                  ))}
+                </section>
+                <section className="wb-card" aria-labelledby="wb-agent-title">
+                  <button
+                    type="button"
+                    className="wb-back wb-agent-back"
+                    onClick={closeAgent}
+                  >
+                    <ArrowLeft aria-hidden="true" /> {t("common.back")}
+                  </button>
+                  <h2 id="wb-agent-title" ref={agentHeading} tabIndex={-1}>
+                    {agentNames[agent]}
+                  </h2>
+                  <p id="wb-read-note">{t("workbench.agentReadNote")}</p>
+                  <dl className="wb-facts" aria-live="polite">
+                    <div>
+                      <dt>{t("workbench.provider")}</dt>
+                      <dd>
+                        {fetching
+                          ? t("common.loading")
+                          : (provider ?? t("workbench.unknown"))}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t("workbench.verification")}</dt>
+                      <dd>{t("workbench.unknown")}</dd>
+                    </div>
+                  </dl>
+                  {readFailed && (
+                    <p role="alert">{t("workbench.agentReadError")}</p>
+                  )}
+                  <button
+                    type="button"
+                    className="wb-action"
+                    aria-describedby={
+                      desktop ? "wb-read-note" : "wb-desktop-required"
+                    }
+                    aria-disabled={!desktop || fetching}
+                    onClick={() => {
+                      if (!desktop || fetching) return;
+                      if (!readRequested)
+                        setReadClients({ ...readClients, [agent]: true });
+                      void currentState.refetch();
+                    }}
+                  >
+                    {t("workbench.agentRead")}
+                  </button>
+                  {!desktop && (
+                    <p id="wb-desktop-required">
+                      {t("workbench.desktopRequired")}
+                    </p>
+                  )}
+                </section>
+              </div>
+            )}
+            {area === "settings" && (
+              <>
+                <button
+                  type="button"
+                  className="wb-back"
+                  onClick={() => navigate(returnArea.current)}
+                >
+                  <ArrowLeft aria-hidden="true" />{" "}
+                  {t("workbench.backToWorkbench")}
+                </button>
+                {!desktop && (
+                  <p id="wb-settings-desktop">
+                    {t("workbench.desktopRequired")}
+                  </p>
+                )}
+                <div className="wb-settings">
+                  {(["tools", "preferences"] as const).map((kind) => (
+                    <section className="wb-card" key={kind}>
+                      <h2>{t(`workbench.${kind}`)}</h2>
+                      <p>{t(`workbench.${kind}Intro`)}</p>
+                      <button
+                        type="button"
+                        className="wb-action"
+                        aria-disabled={!desktop}
+                        aria-describedby={
+                          !desktop ? "wb-settings-desktop" : undefined
+                        }
+                        onClick={() => {
+                          if (desktop) navigate("settings", { kind });
+                        }}
+                      >
+                        {t(`workbench.${kind}`)}{" "}
+                        <ArrowRight aria-hidden="true" />
+                      </button>
+                    </section>
+                  ))}
+                </div>
+              </>
+            )}
+            {area !== "agent" && area !== "settings" && (
+              <section className="wb-card wb-status-card">
+                <h2>
+                  <CircleMinus aria-hidden="true" />{" "}
+                  {t("workbench.unavailable")}
+                </h2>
+                <p>{t(unavailableReasons[area])}</p>
+                {area === "requests" && desktop && (
+                  <button
+                    type="button"
+                    className="wb-action"
+                    onClick={() => navigate("settings", { kind: "usage" })}
+                  >
+                    {t("nav.usage")} <ArrowRight aria-hidden="true" />
+                  </button>
+                )}
+              </section>
+            )}
+          </div>
+        </main>
+      )}
+      {desktop && <DeepLinkImportDialog />}
+    </div>
+  );
+}
