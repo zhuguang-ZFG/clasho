@@ -1,0 +1,561 @@
+# Clasho 工作台界面契约：布局、状态与操作身份
+
+> 状态：目标契约（target spec）。工作台界面、阅读器挂载与文件 IPC 尚未实现；本文定义验收要求，不代表已有运行结果。
+>
+> 关系：[项目总规格](./2026-12-06-clasho-design.md)定义业务与放行边界；[Windows 原生阅读器契约](./2026-12-06-clasho-native-reader.md)拥有文件与 ACL 契约。本文拥有窗口、导航、托盘、只读状态、操作展示和工作台侧挂载接口。
+
+## 1. 目标与边界
+
+- 保持一个安装包、一个主窗口、一个托盘和一套设置。主窗口不是多个旧客户端的并排容器。
+- 默认进入 Agent 工作台，导航固定为「Agent」「渠道」「网络」「请求与用量」「文档」「设置」。没有仪表盘首页，也不按旧软件名称分一级菜单。
+- 这是原创工作台，不是 CC Switch 的换皮：主导航、状态模型和操作单位重新设计；既有工作流只在「设置 › 工具与扩展」保留明确入口，字段和保存语义沿用现有实现，不把兼容入口伪装成新产品能力。
+- 首屏只读：打开工作台、切页、展开详情不写入配置、不启动阅读资源、不改变网络。所有写入必须对应一次可追踪的操作。
+- Agent 网关与网络代理是两个独立状态，不能用同一个开关、同一颗绿灯或同一句「已连接」代替。
+- 界面只展示有依据的事实。加载中、未观测、不可用、已停用、已保存、已验证、已确认是不同状态；没有证据时显示未知，不用零、绿色或默认值填补。
+- 阅读器的文件授权和命令 ACL 由原生层负责；工作台前端只负责挂载区域、布局、生命周期和焦点，不承担权限判断。
+
+## 2. 窗口、导航与视觉结构
+
+| 区域 | 内容 | 约束 |
+|---|---|---|
+| 窗口顶条 | 品牌标志、当前区域标题、Agent 网关与网络代理两个状态、Windows 窗口按钮 | 顶条是拖动区；状态各占一个可读标签，不合并。 |
+| 左侧导航轨 | 六个固定入口；展开显示文字，收起显示图标与可访问名称 | 顺序和默认项固定；不支持的功能仍显示，但标注原因。 |
+| 页头 | 区域标题、一句当前范围说明、主操作、必要的上下文选择器 | 主操作只有一个；破坏性操作不使用主按钮位置。 |
+| 主区 | 列表与详情、页签、表单、请求或阅读内容 | 窄窗口下列表与详情分成两页，不压缩成不可读的双栏。 |
+| 通知层 | 影响范围提示、冲突、恢复入口 | 不用 toast 承载需要用户处理的状态；关闭后仍可从对应页面找回。 |
+
+- 状态标签必须同时包含文字、图标或形状差异；颜色只作辅助。Agent 网关和网络代理各自可显示「就绪」「处理中」「已停用」「不可用」「未确认」及原因，不能把网络异常写成 Agent 重新接管。
+- 视觉以墨绿为基础色，使用品牌折线标志；工具身份靠图标和名称区分，不按旧客户端给整页换肤。明暗主题跟随系统，高对比度模式使用系统颜色。
+- 设置是导航中的独立入口；进入设置后主区换成设置目录与面板，导航轨保留，返回工作台时恢复原区域和列表位置。
+- 默认窗口 `1120 × 700` DIP，正常最小 `720 × 480` DIP；记住上次尺寸，恢复和跨屏时按当前工作区逐轴收缩。若工作区比正常最小尺寸还小，按该轴可用尺寸降低系统窗口最小值；内容保持单栏和纵向滚动。Windows 缩放改变物理尺寸，不改变逻辑断点。
+
+### 2.1 响应式布局
+
+| 内容宽度（DIP） | 布局 |
+|---|---|
+| `≥ 1200` | 导航轨 + 列表 + 详情三栏；详情可同时显示摘要与一个编辑区。 |
+| `880 – 1199` | 导航轨收起为图标轨；列表与详情两栏，详情宽度优先。 |
+| `< 880` | 单栏。列表是索引页，详情是独立页；返回保留筛选、滚动位置和选中项；目录、缩略图、筛选项用抽屉。 |
+
+- 表格在窄栏改为逐行卡片，不隐藏列；被截断的名称、模型或策略必须在可访问名称或详情中可读。
+- 详情页必须有可见的返回入口和页标题；用浏览器式历史或窗口返回键都能回到列表。
+- 「文档」的阅读工具栏在阅读器内部换行或收进更多菜单；工作台不绘制覆盖阅读内容的浮层。
+
+## 3. 首次启动与引导
+
+首次启动只提供三个显式起点，不预选、不自动执行：
+
+| 起点 | 行为 | 不做什么 |
+|---|---|---|
+| 全新配置 | 创建 Clasho 托管后端、独立数据目录和受保护的管理员凭证；网络模块保持停用。 | 不修改系统代理、不启用 TUN、不接管任何 Agent。 |
+| 连接现有 NewAPI | 用户输入地址并确认证书身份；分别探测管理与模型调用能力。 | 缺少哪项只禁用对应能力；不提权、不初始化、不停止外部实例。 |
+| 预览导入现有数据 | 用户显式选择来源目录或文件；只读列出可迁移项、重复项、冲突和不支持项。 | 不自动读取或迁入用户现有 CC Switch 数据，不注册 `ccswitch://`，不就地改写旧数据。 |
+
+- 引导步骤固定为「选择起点 → 核对影响 → 应用并检查」。「核对影响」展示将写入的位置、会创建或改动的对象、不会触碰的旧程序和系统设置；导入必须展示脱敏差异。
+- 所有写入使用同一个操作身份；取消预览不产生写入，应用失败停在同一页并显示已撤销或待处理的步骤。外部修改使预览失效时拒绝应用并要求重新预览。
+- 可以跳过引导进入工作台；未配置的网关和网络显示「未配置」「不可用」或「未确认」，不能显示绿色就绪。文档能力独立依赖随包资源与本机平台，不因跳过引导或未启动网关而禁用。引导可从设置重新进入。
+- 引导完成只表示步骤已执行并读回，不表示 Agent 已验证；真实客户端验证仍在 Agent 页面单独进行。
+
+## 4. 功能界面
+
+各页面共享同一状态语义和操作身份；下列只定义界面职责与可观察行为，模型、权限和请求交付细节以设计稿为准。
+
+### 4.1 Agent
+
+- 首屏左侧按「工具 + 配置档」列出 Agent，显示工具图标、配置档名、当前模型或角色、接入状态、是否需要重载。Pi 与 OMP 不合并成一个「已接管」总数。
+- 右侧详情显示实际接入方式、所选模型或角色、路由版本、后端实例、最近一次真实验证及其请求标识；不显示 caller key 或文件中的凭据。
+- 操作：选择模型、预览并接管、从真实客户端验证、恢复原配置。Pi 只涉及自有 provider 与默认项；首版 OMP 只改明确选中的 `modelRoles.<role>`，备用链及其他角色只读展示，不在同一操作写入。
+- 已保存但未验证时显示「已保存，待验证」并给出重载提示；真实请求通过后才显示「已验证」，且只对应当前配置档、路由版本和后端实例。保存、节点测速、渠道探测和试请求都不能升级为已验证。
+- 存在待恢复、外部冲突或旧进程占用时，详情显示实际读回值、未恢复项和下一步；不提供静默覆盖，不把旧进程当作本次配置。
+
+### 4.2 渠道
+
+- 列表显示渠道名、模型、健康状态、出站策略和用量；健康探测、手动试请求、真实 Agent 请求分开标注，不能互相替代。
+- 详情编辑模型映射、分组和令牌引用；令牌只显示引用和不含秘密的状态。打开「试请求」不发送请求；打开、切换模型或取消预览都保持零上游请求。
+- 停用渠道或吊销令牌前，列出已知受影响的 Agent 和角色；确认项说明新请求与在途请求的不同影响，不承诺撤销已发生用量。
+- 托管与外部实例分别标注能力。外部实例缺少试请求、管理或模型调用能力时，对应按钮禁用并给出原因；不把外部实例伪装成受管实例，不用管理凭证替代推理授权。
+
+### 4.3 网络
+
+- 页首显示当前网络档案及版本、路由模式、系统代理实际值、TUN 实际值和恢复组件状态；「已配置」不等于「已生效」。任一子项未知时显示未知，不显示「关闭」。
+- 四个页签固定为「订阅与配置」「策略组与节点」「规则与 DNS」「连接」。订阅刷新状态、节点测速状态和模型测试状态分开显示，不复用同一个进度或成功标记。
+- 刷新失败保留上次可用配置，显示上次成功时间和失败原因，不清空节点；切换路由模式、系统代理或 TUN 前展示影响的应用、连接和恢复范围。
+- 策略组和节点显示配置策略与实际出口的区别；没有连接级证据时，节点只能标「配置策略」或「未归因」，不能把当前选中节点说成请求实际出口。
+
+### 4.4 请求与用量
+
+- 「AI 请求」和「网络连接」是两个视图，不合并为一张表。AI 请求按 Agent → 模型 → 渠道检查；网络连接按规则 → 策略组 → 节点检查。
+- 只有可证实关联时才联动；否则明确标注「未归因」。缺失的用量、上游模型、渠道或节点显示未知，不补零，不用时间接近或同域名推断。
+- 请求详情提供到对应渠道、策略或网络页的入口；无法确认渠道时不把用户引向重新接管 Agent，网络出站失败不伪装成网关失败。
+- 用量以 NewAPI 回执为计费口径；界面显示待确认、未知或已确认，不把 App 诊断日志当计费凭证。
+
+### 4.5 文档
+
+- 「文档」页只包含阅读器挂载区；文件标签、目录、缩略图、搜索、页码和阅读工具栏位于挂载区内，由阅读器绘制。工作台不复制一套 PDF UI，也不接受路径或文件内容。
+- 进入页面不启动 NewAPI、Agent 网关或 Mihomo；不打开文件就不加载 PDF 渲染资源。关闭最后一个标签释放其文件会话和 worker，空阅读页可继续挂载；离开页面撤销整代会话并销毁挂载。
+- 挂载失败、阅读器资源缺失或构建不支持时，页面显示明确的不可用原因和重试入口；不降级为主页面内嵌渲染、本机 HTTP 服务或外部阅读器。
+- 范围、文件授权语义和离线要求以设计稿「本地文档阅读」为准；挂载与 ACL 边界见第 8 节。
+
+### 4.6 设置与工具管理
+
+设置目录固定为：
+
+| 分组 | 职责 |
+|---|---|
+| 通用 | 启动、关窗行为、语言、文字缩放、托盘提示。文字缩放不更改工作台 WebView 的页面 zoom。 |
+| 工具与扩展 | 既有工具工作流的兼容管理入口，见下。 |
+| 后端与渠道 | 托管或外部 NewAPI、默认渠道行为、凭证引用状态。 |
+| 网络与系统接管 | 订阅、内核、系统代理、TUN、恢复组件与权限。 |
+| 外部配置 | 芯舟（ChipDeck）连接与配置入口；芯舟仍是配置、凭据和回执的权威。 |
+| 迁移与备份 | 只读预览、独立目录导入、备份和恢复。 |
+| 更新 | 仅接入 Clasho 自己的签名更新源后启用；未接入时明确禁用，不检查、不打开上游更新页。 |
+| 诊断 | 脱敏状态、日志范围、支持包；不包含密钥、订阅链接或文档内容。 |
+| 关于 | 版本、构建、许可证、组件来源。 |
+
+「工具与扩展」是既有工作流的明确保留入口，不是新的产品主导航：
+
+- **工具与配置档**：现有工具清单与可见性、供应商切换、配置档、账户与授权、工作区文件、OpenClaw 配置、Hermes memory 等按工具归入其条目。
+- **扩展**：MCP 服务器、提示词、技能、插件；保留原有字段、保存语义和导入/恢复流程。
+- **会话**：会话管理及工作区文件；与 Agent 的「配置档」区分，不把会话当作接管状态。
+- **兼容导入**：CC Switch、喜鹊和 Clash 数据的只读预览；应用写入独立数据目录，不就地改写旧程序。
+
+芯舟接入按[配置客户端接入计划](../plans/2026-12-06-clasho-chipdeck-config-client.md)执行；Clasho 只做客户端，不成为芯舟配置的第二个写者。
+
+这些入口可以在窄窗口下分层，但必须从设置到达，且不改变主导航的六项结构。现有工作流不能因为新工作台而失去入口、被改名成另一个功能，或被默认迁移。
+
+### 4.7 托盘
+
+- 托盘菜单顶部只读显示 Agent 网关和网络代理两个状态，文本与工作台快照同源；托盘不维护第二份状态缓存。快照读取失败或过期时显示未确认/不可用，不沿用旧的绿色状态。
+- 操作包括：打开工作台、切换常用模型、切换策略组节点、查看状态。模型切换只影响新请求，不宣称改变在途请求；节点切换是带读回的操作，菜单在操作期间显示处理中，不提前打勾。「查看状态」打开只读摘要，分别显示两个网关的状态和入口，不写入。
+- 依赖未就绪、操作进行中、构建缺少或权限不足的命令禁用，并在菜单项说明原因；不存在「看起来可点但无反应」的项。
+- 正常关窗只收进托盘；退出前若有在用的 Agent 配置或受影响的应用，明确选择保留后台或恢复后退出。系统网络接管未恢复、恢复失败或清理未确认时，不显示「已关闭」，保留恢复入口。
+- 托盘图标使用品牌单色变体；16 px 下主轮廓和端点仍可区分。两个网关状态靠菜单与提示文字表达，不用一颗共享绿灯代替。
+
+## 5. 状态与证据语义
+
+### 5.1 读取状态
+
+快照中的异步观测值共用下列六种读取状态；命令可用性单列于 §5.4。`disabled` 与 `unavailable` 不得互换。
+
+| 状态 | 含义 | 界面要求 |
+|---|---|---|
+| `loading` | 首次读取进行中，尚无可用值。 | 显示加载与重试入口；不显示为关闭、为零或为就绪。 |
+| `ready` | 有可信观测值，并记录依据与时间。 | 显示值、依据和观测时间；网关就绪必须来自受认证探测，网络实际值必须来自运行时读回。 |
+| `transitioning` | 已知操作正在改变该对象，保留旧值作参照。 | 显示操作身份和「处理中」；禁止并发写同一对象。 |
+| `disabled` | 能力存在，但用户、策略或当前范围不允许。 | 显示原因和恢复入口；不以隐藏代替说明。 |
+| `unavailable` | 当前构建、环境或来源无法提供该能力。 | 显示缺失条件和可否重试；不提供假操作。 |
+| `unknown` | 没有可信证据，或证据过期、来源丢失。 | 显示「未确认」及最后已知值（若有）；不用零或绿色。 |
+
+快照过期、连接丢失或读回失败时，已有值转为 `unknown` 或 `unavailable` 并保留最后观测时间；不能把旧的绿色状态继续当作当前值。
+
+### 5.2 已保存、已验证、已确认
+
+| 断言 | 成立条件 | 不成立时 |
+|---|---|---|
+| 已保存 | Clasho 的写入已持久化，并按同一身份读回摘要和版本。 | 只显示「待保存」「应用中」或「结果未确认」。 |
+| 已验证 | 真实受支持客户端经当前配置档、路由版本和后端实例完成一次成功调用，且有请求标识。 | 显示「已保存，待验证」；保存、探测、测速和试请求都不能替代。 |
+| 已确认 | 某次请求的渠道、上游模型或节点分别有可唯一定位的服务端或连接证据。 | 对应字段显示「未归因」；不拿当前选中节点、同域名或时间接近补位。 |
+
+三者回答不同问题，不是一颗可以逐级变绿的徽章：一个配置可以「已保存」而从未「已验证」；一次请求的节点可以「已确认」而配置整体仍未验证；试请求成功不改变真实 Agent 的验证状态。任何相关版本、身份或后端实例变化，或原档被外部修改后，旧验证只留在历史，不为新路线背书。操作层的对应词只有 `applied`（读回后的已保存）和 `verified`（真实请求验证）；`confirmed` 只用于请求字段归因，不另造一个写入阶段。
+
+### 5.3 禁止的升级
+
+| 事件 | 允许显示 | 禁止显示 |
+|---|---|---|
+| 配置文件写入成功、读回一致 | 已保存 | 已验证、已生效、已连接 |
+| 渠道健康探测成功 | 探测通过 | 渠道可用、Agent 已验证、节点已确认 |
+| 节点测速或订阅刷新成功 | 测速结果、刷新成功 | 模型可用、请求实际出口 |
+| 渠道试请求成功 | 试请求完成及可证实的归因 | Agent 已验证、渠道已替代真实调用 |
+| 当前选中节点或策略组 | 配置策略 | 请求实际节点、已归因 |
+| 流已开始输出但无终态 | 已收到部分输出 | 成功、完整、用量已知 |
+| 恢复组件已启动 | 恢复组件就绪 | 系统设置已还原、原链路已验证 |
+
+### 5.4 命令可用性
+
+- 每个命令携带可用性、原因和可选修复入口。`enabled` 之外一律渲染为不可执行，并让键盘和读屏用户读到原因。
+- 构建不支持的功能（如未随包的阅读器、未接入的签名更新源）标为 `unavailable`；用户或策略关闭的功能标为 `disabled`；依赖仍在加载时标为 `loading`，不把加载失败改写成停用。
+- 禁用不用纯视觉置灰代替说明；按钮可用 `aria-disabled` 保留焦点与解释，或在旁边提供等价的可聚焦说明。不得让用户点到一个静默失败的命令。
+
+### 5.5 错误呈现
+
+| 类别 | 界面必须 | 界面不得 |
+|---|---|---|
+| 本地权限或恢复组件不可用 | 指出缺少的权限/组件、保留原设置、给出可执行的下一步。 | 申请常驻提权、静默改用其他路径、把未恢复显示成已关闭。 |
+| 配置冲突或外部修改 | 显示冲突对象、原读回值和实际值，要求重新预览。 | 覆盖外部修改、把旧预览应用到新版本。 |
+| 网络、DNS 或必经出站失败 | 保留 Agent 网关的独立状态，定位到网络页和受影响策略。 | 让用户重新接管 Agent、静默直连。 |
+| 上游拒绝、限流或认证失败 | 保留可公开的状态、错误码和请求标识，区分客户端 key 与上游拒绝。 | 把上游认证失败写成 caller key 无效、自动换渠道重发。 |
+| 结果未知、流中断或客户端取消 | 分别显示「结果未确认」「部分输出中断」「用户取消」，说明可能已产生用量。 | 自动重试、续传、补造成功终止帧或用量。 |
+
+错误提示使用用户语言和可执行动作；原始认证正文、地址中的秘密和请求正文不回显。
+
+## 6. 只读工作台快照
+
+首屏由一次快照渲染；快照只读，不包含写入命令。后续更新必须携带 `snapshotId` 和 `dataGeneration`，界面不得混用两代数据。
+
+```ts
+// workbench-contract.ts：目标类型，不是现有实现。
+type Brand<T, K extends string> = T & { readonly __brand: K };
+
+export type IsoInstant = string; // RFC 3339；单调时钟不序列化进快照
+export type SnapshotId = Brand<string, "SnapshotId">;
+export type OperationId = Brand<string, "OperationId">;
+export type RequestId = Brand<string, "RequestId">;
+export type TrialId = Brand<string, "TrialId">;
+export type Revision = Brand<string, "Revision">;
+export type ReaderMountId = Brand<string, "ReaderMountId">;
+export type ReaderSessionId = Brand<string, "ReaderSessionId">;
+
+export type SectionId =
+  | "agent" | "channels" | "network" | "requests" | "documents" | "settings";
+
+export type SettingsSectionId =
+  | "general" | "tools" | "backends" | "network" | "external"
+  | "migration" | "updates" | "diagnostics" | "about";
+
+export type Count = { value: number | null; observedAt: IsoInstant | null };
+
+export type ReadyBasis = "authenticated_probe" | "runtime_readback" | "store_readback";
+
+export type DisabledReason =
+  | "user_disabled" | "policy_disabled" | "dependency_not_ready"
+  | "operation_in_flight" | "external_instance" | "capability_unverified"
+  | "preview_required" | "permission_denied";
+
+export type UnavailableReason =
+  | "not_in_build" | "component_missing" | "source_lost"
+  | "unsupported_version" | "origin_unavailable" | "acl_rejected";
+
+export interface EnableHint {
+  label: string;
+  section: SectionId;
+  settingsSection?: SettingsSectionId;
+}
+
+export type Status<T> =
+  | { state: "loading"; startedAt: IsoInstant; attempt: number }
+  | { state: "ready"; value: T; observedAt: IsoInstant; basis: ReadyBasis }
+  | { state: "transitioning"; operationId: OperationId; previous: T | null; since: IsoInstant }
+  | { state: "disabled"; reason: DisabledReason; explanation: string; since: IsoInstant; enable: EnableHint | null }
+  | { state: "unavailable"; reason: UnavailableReason; explanation: string; since: IsoInstant; retry: "manual" | "none" }
+  | { state: "unknown"; reason: "not_observed" | "evidence_expired" | "source_lost";
+      lastKnown: { value: T; observedAt: IsoInstant } | null; since: IsoInstant };
+
+export interface GatewayReady {
+  instanceId: string;
+  protocolVersion: string;
+  readiness: "authenticated_probe";
+  activeProfiles: Count;
+  inFlight: Count;
+}
+export type GatewayStatus = Status<GatewayReady>;
+// GatewayStatus 的 ready.basis 只能是 authenticated_probe；否则必须降为 unknown/unavailable。
+
+export interface NetworkReady {
+  profileId: string | null;
+  profileRevision: Revision | null;
+  routeMode: "rule" | "global" | "direct" | null;
+  systemProxy: "off" | "on" | "external" | "conflict" | null;
+  tun: "off" | "on" | "pending" | "conflict" | null;
+  recovery: "ready" | "recovering" | "unavailable" | "pending" | null;
+  activeConnections: Count;
+}
+export type NetworkStatus = Status<NetworkReady>;
+// ready.basis 只能是 runtime_readback；ready 内的 null 表示该子项未观测，不是「关闭」。
+
+// 首屏公开的命令子集；不是所有操作的完整枚举。
+export type CommandKey =
+  | "gateway.start" | "gateway.stop"
+  | "agent.takeover" | "agent.restore" | "agent.verify"
+  | "channel.save" | "channel.trial" | "channel.revoke"
+  | "network.import" | "network.apply" | "network.mode.set" | "network.node.select"
+  | "reader.mount" | "legacy.import" | "update.check";
+
+export type CommandAvailability =
+  | { state: "enabled" }
+  | { state: "loading"; explanation: string }
+  | { state: "disabled"; reason: DisabledReason; explanation: string; enable: EnableHint | null }
+  | { state: "unavailable"; reason: UnavailableReason; explanation: string }
+  | { state: "unknown"; explanation: string };
+export type CommandTable = Readonly<Record<CommandKey, CommandAvailability>>;
+
+export interface NavigationEntry {
+  id: SectionId;
+  label: string;
+  availability: "available" | "loading" | "disabled" | "unavailable" | "unknown";
+  reason: string | null;
+  attention: { count: number; severity: "info" | "warning" } | null;
+}
+
+export interface WorkbenchNavigation {
+  sections: readonly NavigationEntry[]; // 顺序固定，后台不得重排
+  activeSection: SectionId;
+  settingsSection: SettingsSectionId | null;
+}
+
+export interface Notice {
+  id: string;
+  severity: "info" | "warning" | "error";
+  title: string;
+  body: string;
+  action: { label: string; section: SectionId; settingsSection?: SettingsSectionId } | null;
+  dismissible: boolean;
+}
+
+export interface WorkbenchSnapshot {
+  schemaVersion: 1;
+  snapshotId: SnapshotId;
+  capturedAt: IsoInstant;
+  dataGeneration: string;
+  app: { version: string; buildId: string; channel: "dev" | "preview" | "stable" };
+  gateway: GatewayStatus;
+  network: NetworkStatus;
+  navigation: WorkbenchNavigation;
+  geometryEpoch: number; // 原生客户区几何版本，参见 §8
+  summary: {
+    agent: {
+      profiles: Count; unverified: Count; needsReload: Count;
+      pendingRestore: Count; conflicts: Count;
+    };
+    channels: { total: Count; degraded: Count };
+    requests: { inFlight: Count; unattributed: Count };
+    documents: { openSessions: Count }; // 原生脱敏聚合，无单文档字段
+  };
+  commands: CommandTable;
+  notices: readonly Notice[];
+}
+
+export type ReadbackSource = "store" | "runtime" | "file";
+
+export interface ReadbackRef {
+  revision: Revision;
+  readAt: IsoInstant;
+  source: ReadbackSource;
+  digest: string;
+}
+
+export interface VerificationRef {
+  requestId: RequestId;
+  profileId: string;
+  routeRevision: Revision;
+  backendInstanceId: string;
+  verifiedAt: IsoInstant;
+}
+
+export type ConfigAssurance =
+  | { level: "none" }
+  | { level: "saved"; readback: ReadbackRef }
+  | { level: "verified"; readback: ReadbackRef; verification: VerificationRef };
+
+export type AttributionField = "unknown" | "confirmed";
+
+export interface RequestAttribution {
+  channel: AttributionField;
+  upstreamModel: AttributionField;
+  node: AttributionField;
+  evidence: { requestId: RequestId; attemptNo: number | null } | null;
+}
+```
+
+- 首帧必须能只靠 `WorkbenchSnapshot` 画出导航、两个网关状态、当前页标题和禁用原因；不得先画一个空壳再异步补齐关键状态。
+- 计数缺失用 `null`，不用 `0`；`attention.count` 只统计已确认需要处理的事项，未知事项不进入绿色或零值。
+- `ready` 的 `basis` 与 `observedAt` 必须在详情中可见；网关就绪不能只凭端口返回 200 或进程存活，网络实际值不能只凭配置文件。
+- `commands` 是首屏全局可用性；对象级命令（如某个配置档的验证、某个策略组的节点切换）在详情页按同一规则派生，不把全局 `enabled` 当作对每个对象的授权。
+- 快照不包含密钥、令牌、订阅链接、文件路径、文档正文或请求正文。
+
+## 7. 操作身份模型
+
+配置写入、恢复、引导、导入和验证各有一个操作身份。操作身份不是请求标识，也不是阅读会话标识。
+
+```ts
+export type OperationKind =
+  | "gateway.start" | "gateway.stop"
+  | "agent.takeover" | "agent.restore" | "agent.verify"
+  | "channel.save" | "channel.disable" | "channel.revoke"
+  | "network.import" | "network.apply" | "network.refresh"
+  | "network.mode.set" | "network.node.select"
+  | "legacy.import" | "onboarding.apply";
+
+export type OperationSubject =
+  | { kind: "gateway" }
+  | { kind: "agent_profile"; profileId: string }
+  | { kind: "channel"; backendInstanceId: string; channelId: string }
+  | { kind: "network_profile"; profileId: string }
+  | { kind: "tool_import"; source: "cc_switch" | "magpie" | "clash" }
+  | { kind: "onboarding" };
+
+export interface OperationReceipt {
+  receiptId: string;
+  at: IsoInstant;
+  source: "native" | "backend";
+}
+
+export interface ConflictRef {
+  field: string;
+  expected: string;
+  observed: string;
+}
+
+export type OperationState =
+  | { phase: "draft" }
+  | { phase: "previewed"; previewDigest: string; expiresAt: IsoInstant }
+  | { phase: "submitted"; submittedAt: IsoInstant }
+  | { phase: "acknowledged"; receipt: OperationReceipt }
+  | { phase: "applied"; readback: ReadbackRef }
+  | { phase: "verified"; readback: ReadbackRef; verification: VerificationRef }
+  | { phase: "rejected"; code: string; explanation: string }
+  | { phase: "conflict"; conflicts: readonly ConflictRef[] }
+  | { phase: "outcome_unknown"; lastPhase: "submitted" | "acknowledged";
+      recovery: { queryBy: "operationId"; action: string } }
+  | { phase: "cancelled"; at: IsoInstant }
+  | { phase: "rolled_back"; readback: ReadbackRef; restoredFrom: OperationId };
+
+export interface WorkbenchOperation {
+  operationId: OperationId;
+  intentKey: string; // 前端生成；同一次用户意图复用，不由用户或 URL 决定
+  kind: OperationKind;
+  subject: OperationSubject;
+  base: {
+    dataGeneration: string;
+    revisions: Readonly<Record<string, Revision>>;
+    inputDigest: string;
+  };
+  previewDigest: string | null;
+  state: OperationState;
+  createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+}
+```
+
+| 阶段 | 界面文案 | 规则 |
+|---|---|---|
+| `draft` / `previewed` | 预览 | 不写生产；取消不改变任何对象。 |
+| `submitted` | 正在应用 | 只允许一个写者；不接受同一对象的并发写。 |
+| `acknowledged` | 已受理，等待读回 | 回执不是完成，不能显示「已保存」。 |
+| `applied` | 已保存 | 必须有同身份的读回；网络对象还须读回实际设置。 |
+| `verified` | 已验证 | 只用于真实客户端验证；保存、探测、试请求不能进入此阶段。 |
+| `rejected` | 未应用 | 显示可公开的原因和下一步；不自动换参数重试。 |
+| `conflict` | 未应用：外部已修改 | 保留用户草稿，要求重新预览；不静默覆盖。 |
+| `outcome_unknown` | 结果未确认 | 保留原操作身份并核对原操作；不生成新身份重发。 |
+| `cancelled` | 已取消 | 只在尚未提交或确认未写入时使用。 |
+| `rolled_back` | 已回滚 | 必须有回滚后的读回；不复活已撤销的凭据或权限。 |
+
+身份与权威：
+
+| 标识 | 生成者 | 用途 | 禁止 |
+|---|---|---|---|
+| `SnapshotId` | 原生工作台 | 一次只读快照的一致性 | 跨快照拼接状态；客户端自造。 |
+| `OperationId` | 原生或受管后端 | 一次用户意图的写入/恢复/验证 | 前端自造、重试时换新、用按钮状态替代回执。 |
+| `IntentKey` | 前端 | 同一意图的重复提交去重 | 不同意图复用；作为权限或最终身份。 |
+| `RequestId` | Agent 入口 | 一次入站推理请求 | 信任入站同名头；拿它当操作身份。 |
+| `TrialId` | 受管后端 | 一次渠道试请求 | 当真实 Agent 验证；自动换渠道重试。 |
+| `ReaderMountId` | 原生阅读器宿主 | 一次挂载生命周期 | 当文件会话或权限凭据。 |
+| `ReaderSessionId` | 原生文件层 | 一次文件授权与读取 | 暴露给工作台前端；按路径重建。 |
+
+- 预览冻结 `dataGeneration`、相关 `revisions`、`inputDigest` 和 `previewDigest`；`inputDigest` 覆盖预览差异、来源身份和相关文件摘要。提交时任一不匹配即 `conflict`，不写入。`snapshotId` 只用于追踪当时读取代际，不作为全局失效条件。
+- 回执丢失时进入 `outcome_unknown`，先按 `operationId` 查询原操作；恢复结果前不显示失败，也不重新提交。只有用户发起新的独立意图才创建新 `OperationId`。
+- 旧验证记录保留在历史并绑定原 `routeRevision`；配置变化后不迁移、不背书新路线。渠道试请求和真实 Agent 验证使用不同记录类型。
+
+## 8. 阅读器挂载区契约
+
+工作台在「文档」页提供一个矩形挂载区。挂载区只解决布局、生命周期、焦点和失焦恢复；文件选择、会话、范围校验、ACL 与撤销由原生层负责。桌面接入的前置验证与失败处理见[桌面阅读器实施计划](../plans/2026-12-06-clasho-desktop-reader.md)。
+
+```ts
+export interface ReaderArea {
+  // 相对主窗口客户区的 CSS 像素；工作台布局缩放 1.0，原生读取实际 DPI
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  layoutRevision: number; // 本次挂载内递增，原生丢弃旧值
+  geometryEpoch: number; // 原生发布；测量前捕获，非比例或尺寸的权威值
+}
+
+export type ReaderMountFailure =
+  | "capability_missing" | "origin_unavailable" | "acl_rejected"
+  | "layout_invalid" | "webview_crashed" | "build_mismatch";
+
+export type ReaderMountState =
+  | { state: "idle" }
+  | { state: "mounting"; mountId: ReaderMountId }
+  | { state: "mounted"; mountId: ReaderMountId; generation: number;
+      origin: "https://clasho-reader.localhost" }
+  | { state: "unmounting"; mountId: ReaderMountId }
+  | { state: "released"; mountId: ReaderMountId; releasedAt: IsoInstant }
+  | { state: "failed"; mountId: ReaderMountId | null; reason: ReaderMountFailure;
+      explanation: string };
+
+export interface ReaderHostPort {
+  mount(area: ReaderArea): Promise<{ mountId: ReaderMountId; generation: number }>;
+  updateArea(mountId: ReaderMountId, area: ReaderArea): Promise<void>;
+  unmount(mountId: ReaderMountId, reason: "navigate" | "reload" | "lightweight" | "exit"):
+    Promise<{ released: boolean }>;
+  state(): ReaderMountState;
+  subscribe(listener: (state: ReaderMountState) => void): () => void;
+}
+```
+
+原生阅读器控制接口为 `reader_mount({ area })`、`reader_layout({ mountId, area })`、`reader_unmount({ mountId, reason })`；响应与 `ReaderHostPort` 对应。快照提供当前 `geometryEpoch`；向主 WebView 定向发送 `reader-mount-state`，载荷为 `{ sequence, geometryEpoch, state }`。原生在 DPI 或客户区尺寸变化后递增 `geometryEpoch`，在每次通知前递增 `sequence`；前端丢弃迟到通知，两者都不是授权凭据。`mountId` 由原生在启动挂载时分配，分配前的失败为 `null`；挂载 Promise 仅在专用源与控制器就绪时成功。原生独立监测主页面重载与窗口销毁，不能等待前端卸载回调。
+
+| 责任 | 工作台前端 | 原生边界 | 阅读器 WebView |
+|---|---|---|---|
+| 授权 | 不判断、不缓存、不补授权。 | 按调用方 WebView、资源源和会话代际发放能力；只接受用户明确选择或真实拖放。 | 只使用本代际、本会话的授权。 |
+| 文件 | 不接收路径、句柄、`sessionId`、文件名、字节或密码。 | 持有只读句柄；校验本机普通文件、范围、长度和代际；关闭时撤销并释放。 | 只拿 `sessionId` 读取自有文件；不越界、不改读其他文件。 |
+| 布局 | 测量 `ReaderArea`，在缩放、移动、抽屉变化后更新；用同色底避免接缝。 | 按当前 DPI 转换为物理像素，应用子 WebView 边界；不扩大可读区域。 | 只在本区域内布局；工具栏和抽屉不越界。 |
+| 生命周期 | 进入页面挂载，离页或重载卸载；普通关窗到托盘保留挂载。 | 创建、销毁子 WebView；旧代际迟到结果丢弃；真实窗口销毁强制撤销。 | 关闭单个标签只释放自身资源，不重新打开已关闭文件。 |
+| 焦点 | 挂载后将焦点交给阅读器；卸载后回到「文档」页标题或来源控件；挂载期间底层区域 `inert`。 | 不把焦点授予已销毁的 WebView。 | 管理阅读快捷键、搜索和标签焦点，不穿透到底层。 |
+| 失败 | 显示 `ReaderMountFailure` 和重试；不渲染空壳或假成功。 | 明确拒绝并返回原因；不降级到主页面权限或本机 HTTP。 | 只在获批源加载随包资产；不请求外部网络。 |
+
+- 仅当快照中 `reader.mount` 可用时挂载；不可用则整个挂载区显示原因，不创建子 WebView，也不显示「正在加载」。
+- 原生 ACL 按 WebView 标签/资源源和代际生效，不能按窗口继承。主工作台调用 `reader_pick`、`reader_read`、`reader_identity` 或 `reader_close` 必须在权限层被拒，原生命令体不运行。工作台侧 `reader_mount`、`reader_layout`、`reader_unmount` 是独立控制命令，只取可信的工作台调用方；不接收文件授权、路径或会话 ID。挂载状态只通过给主工作台的定向通知与已返回的原生回执更新。
+- 工作台每次提交布局前以最新 `geometryEpoch` 重新测量，不重发旧矩形；同一挂载只保留最新待发的测量，串行提交。原生拒绝过期 `geometryEpoch`；变化期间隐藏子 WebView，按定向通知重新测量，提交有效布局后再显示。
+- 挂载成功后，工作台不得在主页面绘制覆盖阅读区的浮层、菜单或拖放目标；阅读工具栏属于阅读器。
+- 卸载以原生「已释放」回执为准；在途读取未排空时显示「清理待确认」，不能显示「已释放」或允许同一路径立即重用旧会话。
+- 125% / 150% 缩放下，挂载区与子 WebView 边界的偏差不超过 1 个物理像素；跨显示器 DPI 变化后重新测量，不保留旧边界。失败时不回退到主页面内嵌 PDF 渲染。
+
+## 9. 无障碍
+
+目标为 WCAG 2.2 AA；在独立审计完成前不宣称符合。发布验收至少覆盖：
+
+- 语义地标、标题层级、页面标题随区域更新；切页后焦点落到该页 `h1`，返回时恢复原列表项。
+- 可见焦点环，键盘可完成引导、建渠道、切模型、启停网关、打开 PDF、搜索和关闭标签；`Tab` 不进入被阅读器覆盖的底层区域。
+- 快捷键：`Ctrl+1…6` 切换六个区域，`Ctrl+,` 打开设置，`F6` 在导航/列表/详情间循环，`Esc` 关闭抽屉或返回；输入框内和阅读器内不抢占其快捷键。快捷键可在帮助中查到。
+- 状态不能只靠颜色：同时有文字、图标或形状；高对比度模式和灰度下仍能区分网关、网络和错误级别。指针目标不小于 `24 × 24` CSS 像素，主要行操作不小于 `32 × 32`。
+- 动态状态使用适度的 `aria-live`；不逐帧播报进度和计数。禁用原因通过可访问名称或 `aria-describedby` 关联，聚焦即可读到。
+- 表格有表头与行标题；窄窗卡片保留字段名。错误与对应输入关联，确认对话框有焦点陷阱并在关闭后归还焦点。
+- 尊重「减少动画」；不使用闪烁或仅靠动画表达完成。文本在 200% 缩放和 125% / 150% Windows 缩放下不被裁切；允许截断时提供完整可访问名称。
+- 托盘菜单支持键盘导航；提示文本包含两个网关状态，不依赖图标颜色。
+
+## 10. 响应式与 Windows 缩放验收口径
+
+- 断点按 CSS 像素（DIP）判断；Windows 显示缩放不改变逻辑断点。按 §2 的默认尺寸、最小尺寸与工作区收缩规则验收，文字 200% 不改变工作台页面 zoom。
+- 验收矩阵：`1920 × 1080` 的 100% / 125% / 150%，`1366 × 768` 的 125% / 150%，以及 `2560 × 1440` 的 150%。每个组合检查默认尺寸和最小尺寸。
+- 在最小尺寸、单栏布局下，六个导航入口、两个网关状态、当前页主操作和返回入口仍可见；表单不出现横向滚动；详情字段不被永久隐藏。
+- 125% / 150% 下检查：文字不被裁切、按钮不重叠、表格行不串位、抽屉可关闭、焦点环完整；阅读器挂载边界与原生子 WebView 对齐，切换 DPI 后不残留旧位置。
+- 托盘 16 px 图标在 100% / 125% / 150% 下保持可辨认的主轮廓和端点；菜单文字与状态提示不被截断。
+- 缩放验收使用逻辑窗口尺寸和真实 Windows 缩放设置，不以浏览器缩放或截图放大代替。
+
+## 11. 发布阻断验收
+
+每行都是对应工作台版本的发布阻断项；未执行或环境不足记「未验证」，不以静态检查、原型或截图代替。
+
+| # | 场景 | 可观察通过条件 |
+|---|---|---|
+| 1 | 干净 Windows 账户首次启动 | 只有一个应用和一个主窗口；提供三个显式起点；不读取现有 CC Switch 数据，不注册 `ccswitch://`；取消引导不写入业务配置；跳过后未配置的两种代理不显示就绪，文档仍由本机能力决定。 |
+| 2 | 引导预览与外部修改 | 应用前修改来源文件或目录，提交返回冲突且来源零写入；用户可重新预览；取消不产生部分数据目录。 |
+| 3 | 双状态与导航 | Agent 网关就绪、网络代理停用时，顶条两个标签文本与图标不同；六个导航项顺序固定；默认 Agent；打开「文档」不改变任一网关状态。 |
+| 4 | 125% / 150% 布局 | 第 10 节矩阵中，最小窗口下六个入口、两个状态、主操作和返回入口均可见；无横向滚动；键盘可达；阅读器边界偏差不超过 1 物理像素；托盘图标可辨。 |
+| 5 | 状态诚实性 | 用户停用网关显示 `disabled`，托管后端意外退出显示 `unavailable`，两者都不是 `loading`；未观测的用量显示未知而非 `0`；未知节点显示「未归因」；灰度/高对比度下仍能分辨状态。 |
+| 6 | 保存与验证分离 | 保存 Pi/OMP 配置后显示「已保存，待验证」；真实客户端请求成功后才显示「已验证」；修改路由后旧验证降级并保留历史；渠道探测和试请求不改变该状态。 |
+| 7 | 归因分离 | 同一请求分别显示配置策略、策略验证和请求归因；无连接证据时不显示实际节点；网络出站失败不提示重新接管 Agent。 |
+| 8 | 阅读器挂载与 ACL | 进入「文档」创建阅读器子 WebView，离开后原生确认释放；主工作台调用 `reader_read` 被原生拒绝且读取处理计数为零；主页面收不到会话、路径或字节；挂载失败显示明确原因，不出现主页面内嵌阅读器或本机 HTTP 回退。 |
+| 9 | 托盘 | 托盘提示与菜单分别显示两个网关状态；切换模型只影响新请求；不可用命令有原因；退出时若有在用 Agent 或未恢复网络设置，先提示并执行恢复；恢复失败不显示「已关闭」并保留恢复入口。 |
+| 10 | 既有工作流保留 | 从「设置 › 工具与扩展」完成一次 MCP、提示词、技能或供应商配置修改，重启后读回一致；CC Switch 数据只读预览后可应用到独立目录；主导航不增加旧应用入口，原字段和保存语义未被改名。 |
+| 11 | 键盘与读屏 | 不使用鼠标完成第 1、3、6、8 项的核心路径；读屏能读出区域名、状态、禁用原因和验证依据；切页与卸载阅读器后焦点回到正确位置；200% 文本不丢失操作。 |
+| 12 | 操作身份 | 同一意图重复提交只产生一次写入；回执丢失显示「结果未确认」，查询原 `operationId` 后只产生一次实际改动；新意图生成新身份；无读回不显示已保存，无真实请求不显示已验证。 |
+
+## 12. 未声明
+
+- 不宣称已符合 WCAG 2.2 AA；不以本文替代独立审计。
+- 不宣称阅读器、文件 IPC、工作台 UI、托盘重构或工具管理迁移已经实现；这些按独立计划验证。
+- 不增加 PDF 之外的格式、打印、批注、OCR 或系统文件关联；不改变旧程序、旧数据和系统默认打开方式。
+- 不新增模型、渠道、权限或请求交付语义；与设计稿冲突时以设计稿为准。

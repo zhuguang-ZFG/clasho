@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+  <title>Clasho · 本地文档</title>
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span aria-hidden="true">C</span> Clasho <small>文档</small></div>
+    <div class="row">
+      <span class="privacy">仅本地 · 不上传</span>
+      <button id="forget" type="button" class="quiet">清空阅读位置</button>
+      <button id="open" type="button" class="primary">打开 PDF</button>
+      <input type="file" id="files" accept=".pdf,application/pdf" multiple hidden>
+    </div>
+  </header>
+  <main id="drop-area">
+    <div id="tabs" role="tablist" aria-label="打开的 PDF" hidden></div>
+    <div id="tools" class="tools" hidden>
+      <div class="row" role="group" aria-label="页面">
+        <button id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar">目录与缩略图</button>
+        <button id="previous" type="button">上一页</button>
+        <form id="page-form" class="row">
+          <label class="sr" for="page">页码</label>
+          <input id="page" type="number" min="1" step="1" required>
+          <button type="submit" aria-label="跳转到页码">跳转</button>
+          <span id="page-count"></span>
+        </form>
+        <button id="next" type="button">下一页</button>
+        <label class="sr" for="zoom">缩放</label>
+        <select id="zoom">
+          <option value="page-width">适合宽度</option><option value="page-fit">适合页面</option>
+          <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+          <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option>
+        </select>
+      </div>
+      <form id="search" class="row" role="search" aria-label="文档搜索">
+        <label class="sr" for="query">搜索本文</label>
+        <input id="query" type="search" placeholder="搜索本文" maxlength="256" required>
+        <button id="find-previous" type="button" aria-label="上一个匹配">↑</button>
+        <button type="submit" aria-label="查找下一个匹配">查找</button>
+        <output id="matches" aria-live="polite"></output>
+      </form>
+    </div>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <div class="workspace" id="workspace">
+      <aside id="sidebar" aria-label="文档导航" hidden>
+        <div class="row sidebar-tools" role="group" aria-label="导航方式">
+          <button id="outline-toggle" type="button" aria-pressed="true">目录</button>
+          <button id="thumbnails-toggle" type="button" aria-pressed="false">缩略图</button>
+        </div>
+        <div id="sidebar-content"></div>
+      </aside>
+      <div id="stage" aria-label="阅读区">
+        <section id="empty" class="welcome">
+          <div class="file-icon" aria-hidden="true">PDF</div>
+          <h1>打开本地 PDF</h1>
+          <p>将文件拖到这里，或从电脑中选择。无需启动代理或 Agent。</p>
+          <button id="open-empty" class="primary" type="button">选择文件</button>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="unlock" aria-labelledby="unlock-title">
+    <form id="unlock-form" autocomplete="off">
+      <h2 id="unlock-title">打开受保护的 PDF</h2>
+      <p id="unlock-detail"></p>
+      <label for="password">文档密码</label>
+      <input id="password" type="password" autocomplete="off" required autofocus>
+      <div class="row dialog-actions">
+        <button id="cancel-unlock" type="button">取消打开</button>
+        <button type="submit" class="primary">解锁</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

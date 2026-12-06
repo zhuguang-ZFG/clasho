@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>合枢 Clasho · 品牌评审</title>
+<style>
+  :root {
+    color-scheme: light;
+    --petrol: #12323a; --deep: #17454d; --jade: #64d8b5;
+    --paper: #fafdf7; --line: #ceded8; --muted: #425d60;
+    font: 15px/1.65 'Microsoft YaHei UI', 'Segoe UI', system-ui, sans-serif;
+    color: var(--petrol);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); }
+  main { width: min(100%, 940px); margin-inline: auto; padding: clamp(18px, 5vw, 48px); }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; color: var(--muted); padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .top strong { color: var(--petrol); }
+  .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(20px, 5vw, 50px); align-items: center; padding-block: clamp(30px, 7vw, 62px); }
+  .tile { display: grid; place-items: center; background: var(--petrol); color: var(--jade); border-radius: 22%; }
+  .tile img { display: block; width: 100%; height: 100%; }
+  .hero-tile { width: clamp(96px, 20vw, 168px); aspect-ratio: 1; }
+  .hero-tile img { width: 85%; height: 85%; filter: brightness(0) saturate(100%) invert(81%) sepia(32%) saturate(661%) hue-rotate(101deg) brightness(92%) contrast(88%); }
+  h1, h2, p, figure { margin: 0; }
+  h1 { font-size: clamp(48px, 9vw, 92px); letter-spacing: .035em; line-height: 1.14; }
+  .wordmark { margin-top: 5px; color: var(--deep); font: 600 clamp(24px, 4.6vw, 38px)/1.1 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: .035em; }
+  .position { margin-top: 14px; color: var(--muted); }
+  .contexts { border-block: 1px solid var(--line); padding-block: 16px; }
+  .contexts h2 { margin-bottom: 8px; font-size: 16px; }
+  .samples { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  figure { min-width: 0; display: grid; justify-items: center; gap: 8px; padding: 13px 6px 10px; background: var(--paper); }
+  .surface { width: 100%; min-height: 46px; display: grid; place-items: center; }
+  .surface.dark { background: var(--petrol); }
+  .surface.dark img { filter: brightness(0) invert(1); }
+  figcaption { color: var(--muted); font-size: 13px; text-align: center; }
+  .note { margin-top: 14px; color: var(--muted); max-width: 60ch; }
+  @media (max-width: 500px) {
+    .hero { grid-template-columns: 1fr; gap: 14px; }
+    .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><strong>品牌评审稿</strong><span>Windows 桌面工作台</span></header>
+  <section class="hero" aria-labelledby="brand-name">
+    <div class="tile hero-tile"><img src="../../../assets/brand/clasho-mark.svg" alt="折线路径构成开放的 C，右侧为独立端点"></div>
+    <div>
+      <h1 id="brand-name">合枢</h1>
+      <p class="wordmark" lang="en">Clasho</p>
+      <p class="position">管理 Agent、模型渠道和网络，也能离线阅读本地文档。</p>
+    </div>
+  </section>
+  <section class="contexts" aria-labelledby="usage">
+    <h2 id="usage">小尺寸标志</h2>
+    <div class="samples">
+      <figure><div class="surface"><span class="tile"><img src="../../../assets/brand/clasho-mark.svg" width="32" height="32" style="width:32px;height:32px;filter:brightness(0) invert(1)" alt="深底白色标志"></span></div><figcaption>应用图标 · 32 px</figcaption></figure>
+      <figure><div class="surface"><img src="../../../assets/brand/clasho-mark.svg" width="24" height="24" alt="墨绿色单色标志"></div><figcaption>窗口标识 · 24 px</figcaption></figure>
+      <figure><div class="surface"><img src="../../../assets/brand/clasho-mark.svg" width="16" height="16" alt="浅底深色标志"></div><figcaption>浅底托盘 · 16 px</figcaption></figure>
+      <figure><div class="surface dark"><img src="../../../assets/brand/clasho-mark.svg" width="16" height="16" alt="深底白色标志"></div><figcaption>深底托盘 · 16 px</figcaption></figure>
+    </div>
+  </section>
+  <p class="note">「合」指功能聚合，「枢」指统一入口。图形只用轮廓与留白区分端点，小尺寸不依赖渐变、文字或彩色状态。</p>
+</main>
+</body>
+</html>
