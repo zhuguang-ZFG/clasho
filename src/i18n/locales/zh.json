@@ -1154,6 +1154,7 @@
     "localEnvCheck": "本地环境检查",
     "updateAllTools": "全部升级（{{count}}）",
     "currentVersion": "当前版本",
+    "upstreamProject": "上游项目：CC Switch",
     "latestVersion": "最新版本",
     "updateAvailableShort": "可升级",
     "toolInstall": "安装",

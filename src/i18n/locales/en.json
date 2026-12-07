@@ -1154,6 +1154,7 @@
     "localEnvCheck": "Local environment check",
     "updateAllTools": "Update All ({{count}})",
     "currentVersion": "Current Version",
+    "upstreamProject": "Upstream: CC Switch",
     "latestVersion": "Latest Version",
     "updateAvailableShort": "Update",
     "toolInstall": "Install",
