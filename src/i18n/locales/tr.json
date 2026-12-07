@@ -5833,6 +5833,7 @@
     "settingsIntro": "Etkin Ajan yolunu değiştirmeden uyumlu araçları ve tercihleri yönetin.",
     "tools": "Araçlar ve uzantılar",
     "toolsIntro": "Mevcut sağlayıcıları, hesapları, MCP'yi, istemleri, becerileri, eklentileri ve oturumları açın.",
+    "snapshotReadError": "Çalışma alanının durumu okunamadı. Lütfen tekrar deneyin.",
     "preferences": "Uygulama tercihleri",
     "preferencesIntro": "Dil, görünüm ve başlangıç için mevcut genel ayarları açın.",
     "backToWorkbench": "Çalışma alanına dön",

@@ -5818,6 +5818,7 @@
     "networkProxy": "Network proxy",
     "unavailable": "Unavailable",
     "unknown": "Unconfirmed",
+    "snapshotReadError": "The workbench status could not be read. Retry to check it again.",
     "agentIntro": "Inspect the local configuration for each Agent. A saved provider is not a verified route.",
     "agentList": "Agent clients",
     "agentScope": "Local configuration",

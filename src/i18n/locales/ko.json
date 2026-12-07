@@ -5833,6 +5833,7 @@
     "settingsIntro": "활성 에이전트 경로를 변경하지 않고 호환 도구와 기본 설정을 관리합니다.",
     "tools": "도구 및 확장 기능",
     "toolsIntro": "기존 공급자, 계정, MCP, 프롬프트, 스킬, 플러그인 및 세션을 엽니다.",
+    "snapshotReadError": "워크벤치 상태를 읽지 못했습니다. 다시 시도해 주세요.",
     "preferences": "애플리케이션 기본 설정",
     "preferencesIntro": "언어, 화면 모양 및 시작에 대한 기존 일반 설정을 엽니다.",
     "backToWorkbench": "워크벤치로 돌아가기",

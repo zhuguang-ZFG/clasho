@@ -5833,6 +5833,7 @@
     "settingsIntro": "Verwalten Sie kompatible Tools und Einstellungen, ohne die aktive Agent-Route zu ändern.",
     "tools": "Tools & Erweiterungen",
     "toolsIntro": "Öffnen Sie vorhandene Anbieter, Konten, MCP, Prompts, Skills, Plugins und Sitzungen.",
+    "snapshotReadError": "Der Status des Arbeitsbereichs konnte nicht gelesen werden. Bitte erneut versuchen.",
     "preferences": "Anwendungseinstellungen",
     "preferencesIntro": "Öffnen Sie die vorhandenen allgemeinen Einstellungen für Sprache, Darstellung und Start.",
     "backToWorkbench": "Zurück zum Arbeitsbereich",

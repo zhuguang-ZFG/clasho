@@ -1,6 +1,6 @@
 # Clasho 工作台界面契约：布局、状态与操作身份
 
-> 状态：目标契约。开发分支已接入六区导航、独立状态、Pi／OMP 默认提供商只读检查与兼容入口。原生快照、首次接管引导、托盘重构和阅读器尚未通过产品验收。本文列出的放行条件仍独立执行。
+> 状态：目标契约。开发分支已有六区导航、Pi／OMP 默认提供商只读检查、兼容入口，以及工作台和托盘共享的原生构建能力快照。运行状态、首次接管引导和阅读器仍按本规格验收。
 >
 > 关系：[项目总规格](./2026-12-06-clasho-design.md)定义业务与放行边界；[Windows 原生阅读器契约](./2026-12-06-clasho-native-reader.md)拥有文件与 ACL 契约。本文拥有窗口、导航、托盘、只读状态、操作展示和工作台侧挂载接口。
 
@@ -194,8 +194,12 @@
 
 首屏由一次快照渲染；快照只读，不包含写入命令。后续更新必须携带 `snapshotId` 和 `dataGeneration`，界面不得混用两代数据。
 
+当前构建提供 `get_workbench_snapshot()`，无请求参数，仅接受原生识别的 `main` WebView；其他标签返回 `workbench_access_denied`。同一运行进程提供同一个不可变快照及 `snapshotId`／`dataGeneration`，不读取代理状态、用户配置、数据库或外部网络。原生菜单、悬停提示（平台支持时）和每次托盘面板定位回执中的 `workbenchStatus` 用它生成两行文案，不依赖兼容工具的用量快照。此版 `label`、`reason`（导航）和 `explanation` 为本地化键；未注入构建标识、未观察客户区几何及未知计数用 `null`，不伪造值。
+
+首帧读取最多等 1.5 秒。命令拒绝、超时、未知版本或无效负载时，保留六区导航，两项状态置为「未确认」，桌面可手动重读；纯浏览器不调用原生命令。重读只接受一次完整响应，不能混用旧值。验收须分别观察正常回执、拒绝／超时、重读和托盘兼容数据读取失败；后者不能阻止两个构建状态出现。只有本版的 `unavailable / not_in_build` 可显示，不拿遗留代理的监听状态推断就绪。
+
 ```ts
-// workbench-contract.ts：目标类型，不是现有实现。
+// workbench-contract.ts：完整目标类型；本版仅产生构建能力状态。
 type Brand<T, K extends string> = T & { readonly __brand: K };
 
 export type IsoInstant = string; // RFC 3339；单调时钟不序列化进快照
@@ -308,11 +312,11 @@ export interface WorkbenchSnapshot {
   snapshotId: SnapshotId;
   capturedAt: IsoInstant;
   dataGeneration: string;
-  app: { version: string; buildId: string; channel: "dev" | "preview" | "stable" };
+  app: { version: string; buildId: string | null; channel: "dev" | "preview" | "stable" };
   gateway: GatewayStatus;
   network: NetworkStatus;
   navigation: WorkbenchNavigation;
-  geometryEpoch: number; // 原生客户区几何版本，参见 §8
+  geometryEpoch: number | null; // 未观察时为 null；挂载前需取得原生几何版本，见 §8
   summary: {
     agent: {
       profiles: Count; unverified: Count; needsReload: Count;

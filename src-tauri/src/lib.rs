@@ -76,6 +76,7 @@ mod usage_events;
 mod usage_script;
 mod window_fit;
 mod workbuddy_config;
+mod workbench;
 mod zcode_config;
 
 use crate::sync_utils::MutexExt;
@@ -1271,7 +1272,7 @@ pub fn run() {
                 .show_menu_on_left_click(tray::native_menu_on_left_click(native_menu));
             // 鼠标悬停提示（macOS 不设，见 `tray::TRAY_TOOLTIP_ENABLED`）
             if tray::TRAY_TOOLTIP_ENABLED {
-                tray_builder = tray_builder.tooltip(tray::DEFAULT_TRAY_TOOLTIP);
+                tray_builder = tray_builder.tooltip(tray::initial_tooltip());
             }
             if native_menu {
                 let menu = tray::create_tray_menu(app.handle(), &app_state)?;
@@ -1803,6 +1804,7 @@ pub fn run() {
             commands::set_proxy_route,
             commands::take_startup_attach_failures,
             tray::take_tray_navigation,
+            workbench::get_workbench_snapshot,
             tray_panel::tray_panel_state,
             tray_panel::tray_panel_placement,
             tray_panel::tray_panel_layout,

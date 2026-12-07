@@ -5818,6 +5818,7 @@
     "networkProxy": "网络代理",
     "unavailable": "不可用",
     "unknown": "未确认",
+    "snapshotReadError": "无法读取工作台状态，请重试。",
     "agentIntro": "检查每个 Agent 的本地配置。已保存的供应商并不等于已验证的路由。",
     "agentList": "Agent 客户端",
     "agentScope": "本地配置",

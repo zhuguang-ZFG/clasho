@@ -27,6 +27,12 @@ import { DeepLinkImportDialog } from "@/components/DeepLinkImportDialog";
 import { WindowControls } from "@/components/shell/WindowControls";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTrayNavigation } from "@/hooks/useTrayNavigation";
+import {
+  readWorkbenchSnapshot,
+  workbenchSections,
+  type WorkbenchSection as Area,
+  type WorkbenchSnapshot,
+} from "@/lib/api/workbench";
 import { setZoom, stepZoom } from "@/lib/interfacePrefs";
 import { DRAG_REGION_ATTR, isLinux, isWindows } from "@/lib/platform";
 import { usePiCurrentState } from "@/lib/query/pi";
@@ -36,25 +42,23 @@ import "./workbench.css";
 
 const CompatibilityTools = lazy(() => import("@/App"));
 
-const areas = [
-  { id: "agent", icon: Terminal },
-  { id: "channels", icon: Database },
-  { id: "network", icon: Network },
-  { id: "requests", icon: ChartNoAxesColumn },
-  { id: "documents", icon: FileText },
-  { id: "settings", icon: Settings2 },
-] as const;
-type Area = (typeof areas)[number]["id"];
+const areaIcons = {
+  agent: Terminal,
+  channels: Database,
+  network: Network,
+  requests: ChartNoAxesColumn,
+  documents: FileText,
+  settings: Settings2,
+} satisfies Record<Area, typeof Terminal>;
+const offlineSections = workbenchSections.map((id) => ({
+  id,
+  label: `workbench.${id}` as const,
+  reason: null,
+}));
 type AgentClient = "pi" | "omp";
 
 const agentNames = { pi: "Pi", omp: "Oh My Pi (OMP)" } as const;
 const agentClients = ["pi", "omp"] as const;
-const unavailableReasons = {
-  channels: "workbench.channelsReason",
-  network: "workbench.networkReason",
-  requests: "workbench.requestsReason",
-  documents: "workbench.documentsReason",
-} as const;
 
 function WorkbenchWindowControls() {
   const { data } = useSettingsQuery();
@@ -75,10 +79,19 @@ function WorkbenchWindowControls() {
   ) : null;
 }
 
-export function Workbench() {
+export function Workbench({
+  initialSnapshot,
+}: {
+  initialSnapshot: WorkbenchSnapshot | null;
+}) {
   const { t } = useTranslation();
   const desktop = isTauri();
-  const [area, setArea] = useState<Area>("agent");
+  const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const [readingSnapshot, setReadingSnapshot] = useState(false);
+  const sections = snapshot?.navigation.sections ?? offlineSections;
+  const [area, setArea] = useState<Area>(
+    initialSnapshot?.navigation.activeSection ?? "agent",
+  );
   const [entry, setEntry] = useState<CompatibilityEntry | null>(null);
   const [agent, setAgent] = useState<AgentClient>("pi");
   const [showAgentDetail, setShowAgentDetail] = useState(false);
@@ -152,7 +165,7 @@ export function Workbench() {
         event.key === ","
           ? "settings"
           : /^[1-6]$/.test(event.key)
-            ? areas[Number(event.key) - 1]?.id
+            ? sections[Number(event.key) - 1]?.id
             : undefined;
       if (next) {
         event.preventDefault();
@@ -211,7 +224,14 @@ export function Workbench() {
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
-  const title = t(`workbench.${area}`);
+  const activeSection = sections.find(({ id }) => id === area);
+  const title = t(activeSection?.label ?? `workbench.${area}`);
+  const stateLabel = readingSnapshot
+    ? t("common.loading")
+    : t("workbench.unknown");
+  const missingSnapshotReason = readingSnapshot
+    ? t("common.loading")
+    : t(desktop ? "workbench.snapshotReadError" : "workbench.desktopRequired");
   useEffect(() => {
     document.title = `${title} · Clasho`;
   }, [title]);
@@ -240,27 +260,53 @@ export function Workbench() {
         <span className="wb-top-section" {...DRAG_REGION_ATTR}>
           {title}
         </span>
-        <div className="wb-statuses" {...DRAG_REGION_ATTR}>
-          <div
-            className="wb-status"
-            data-state="unavailable"
-            title={t("workbench.gatewayReason")}
-          >
-            <Route aria-hidden="true" />
-            <span>{t("workbench.gateway")}</span>
-            <strong>{t("workbench.unavailable")}</strong>
-            <span className="sr-only">{t("workbench.gatewayReason")}</span>
-          </div>
-          <div
-            className="wb-status"
-            data-state="unavailable"
-            title={t("workbench.networkReason")}
-          >
-            <Network aria-hidden="true" />
-            <span>{t("workbench.networkProxy")}</span>
-            <strong>{t("workbench.unavailable")}</strong>
-            <span className="sr-only">{t("workbench.networkReason")}</span>
-          </div>
+        <div className="wb-statuses" {...DRAG_REGION_ATTR} aria-live="polite">
+          {(
+            [
+              ["workbench.gateway", Route, snapshot?.gateway],
+              ["workbench.networkProxy", Network, snapshot?.network],
+            ] as const
+          ).map(([label, Icon, service]) => {
+            const explanation = service
+              ? t(service.explanation)
+              : missingSnapshotReason;
+            return (
+              <div
+                className="wb-status"
+                key={label}
+                data-state={
+                  service?.state ?? (readingSnapshot ? "loading" : "unknown")
+                }
+                title={explanation}
+              >
+                <Icon aria-hidden="true" />
+                <span>{t(label)}</span>
+                <strong>
+                  {service ? t(`workbench.${service.state}`) : stateLabel}
+                </strong>
+                <span className="sr-only">{explanation}</span>
+              </div>
+            );
+          })}
+          {desktop && !snapshot && (
+            <button
+              type="button"
+              className="wb-back"
+              disabled={readingSnapshot}
+              onClick={async () => {
+                setReadingSnapshot(true);
+                try {
+                  setSnapshot(await readWorkbenchSnapshot());
+                } catch {
+                  setSnapshot(null);
+                } finally {
+                  setReadingSnapshot(false);
+                }
+              }}
+            >
+              {t("common.retry")}
+            </button>
+          )}
         </div>
         {desktop && <WorkbenchWindowControls />}
       </header>
@@ -272,15 +318,16 @@ export function Workbench() {
           {t("nav.skipToContent")}
         </a>
         <p className="wb-nav-caption">{t("workbench.area")}</p>
-        {areas.map(({ id, icon: Icon }, index) => {
-          const label = t(`workbench.${id}`);
+        {sections.map(({ id, label: labelKey, reason }, index) => {
+          const Icon = areaIcons[id];
+          const label = t(labelKey);
           return (
             <button
               className="wb-nav-item"
               type="button"
               key={id}
               aria-label={label}
-              title={label}
+              title={reason ? `${label} · ${t(reason)}` : label}
               aria-current={id === area ? "page" : undefined}
               aria-keyshortcuts={`Control+${index + 1}`}
               onClick={() => navigate(id)}
@@ -456,9 +503,15 @@ export function Workbench() {
               <section className="wb-card wb-status-card">
                 <h2>
                   <CircleMinus aria-hidden="true" />{" "}
-                  {t("workbench.unavailable")}
+                  {activeSection?.reason
+                    ? t("workbench.unavailable")
+                    : stateLabel}
                 </h2>
-                <p>{t(unavailableReasons[area])}</p>
+                <p>
+                  {activeSection?.reason
+                    ? t(activeSection.reason)
+                    : missingSnapshotReason}
+                </p>
                 {area === "requests" && desktop && (
                   <button
                     type="button"

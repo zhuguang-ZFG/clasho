@@ -114,6 +114,8 @@ export interface PanelPlacement {
   layout: "floating" | "joined";
   glass: "native" | "wayland-blur" | "frosted";
   texts: PanelTexts;
+  /** Projection of the native workbench snapshot, delivered with each placement. */
+  workbenchStatus?: [string, string];
 }
 
 export interface CardRect {

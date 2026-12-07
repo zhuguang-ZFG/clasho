@@ -1343,6 +1343,18 @@ export function TrayPanel() {
             <Settings className="h-4 w-4" />
           </button>
         </div>
+        {placement.workbenchStatus && (
+          <ul
+            data-other-item
+            className="shrink-0 space-y-1 px-4 pb-2 text-xs text-muted-foreground"
+          >
+            {placement.workbenchStatus.map((line) => (
+              <li key={line} className="break-words">
+                {line}
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div data-other-item className="shrink-0 px-3 pb-2">
           <div

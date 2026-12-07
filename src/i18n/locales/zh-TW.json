@@ -5835,6 +5835,7 @@
     "settingsIntro": "管理相容工具和偏好設定，而不變更目前的 Agent 路由。",
     "tools": "工具與擴充功能",
     "toolsIntro": "開啟現有的供應商、帳戶、MCP、提示詞、技能、外掛和工作階段。",
+    "snapshotReadError": "無法讀取工作台狀態，請重試。",
     "preferences": "應用程式偏好設定",
     "preferencesIntro": "開啟現有的一般設定，用於語言、外觀和啟動。",
     "backToWorkbench": "返回工作台",

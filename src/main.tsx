@@ -11,6 +11,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { MotionConfig } from "framer-motion";
 import { queryClient } from "@/lib/query/queryClient";
+import { readWorkbenchSnapshot } from "@/lib/api/workbench";
 import { settingsApi } from "@/lib/api/settings";
 import { Toaster } from "@/components/ui/sonner";
 import { listen } from "@tauri-apps/api/event";
@@ -125,6 +126,10 @@ async function bootstrap() {
     reportFrontendError("get_init_error", e);
   }
 
+  const initialSnapshot = desktop
+    ? await readWorkbenchSnapshot().catch(() => null)
+    : null;
+
   initializeWindowActivity();
   initializeInputModality();
 
@@ -148,7 +153,7 @@ async function bootstrap() {
               <MotionConfig reducedMotion="user">
                 {/* 全局悬停提示：移上去立即出现（HoverTip） */}
                 <TooltipProvider delayDuration={0} skipDelayDuration={0}>
-                  <Workbench />
+                  <Workbench initialSnapshot={initialSnapshot} />
                 </TooltipProvider>
               </MotionConfig>
               <Toaster />
