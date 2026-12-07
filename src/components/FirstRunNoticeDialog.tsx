@@ -11,6 +11,7 @@ import {
 } from "@/lib/onboardingTour";
 
 interface FirstRunNoticeDialogProps {
+  autoOpen?: boolean;
   /** 手动重看前把界面切到供应商页：要圈的侧栏、按钮、卡片都在这一页上 */
   onBeforeOpen?: () => void;
   /** 教程走到应用 / 用量 / 授权中心步骤时自动切过去，离开或结束时切回供应商页 */
@@ -23,6 +24,7 @@ interface FirstRunNoticeDialogProps {
  * 不沿用 firstRunNoticeConfirmed：关过旧欢迎弹窗的老用户也要看一次教程。
  */
 export function FirstRunNoticeDialog({
+  autoOpen = true,
   onBeforeOpen,
   onNavigatePage,
 }: FirstRunNoticeDialogProps = {}) {
@@ -33,7 +35,10 @@ export function FirstRunNoticeDialog({
   const [replaying, setReplaying] = useState(false);
 
   const firstRunPending =
-    !closed && settings != null && settings.onboardingTourSeen !== true;
+    autoOpen &&
+    !closed &&
+    settings != null &&
+    settings.onboardingTourSeen !== true;
   const isOpen = firstRunPending || replaying;
 
   // 手动重看（从设置 → 关于）时先回到供应商页；首次启动本来就停在供应商页，

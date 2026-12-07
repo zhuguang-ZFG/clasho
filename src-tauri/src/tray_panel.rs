@@ -263,6 +263,7 @@ impl PanelTexts {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub fn current() -> Self {
         Self::from_language(&crate::tray::tray_language())
     }
@@ -297,6 +298,8 @@ pub struct PanelPlacement {
     /// 网页自己画兼容的毛玻璃（半透明底色 + 高光描边）
     pub glass: &'static str,
     pub texts: PanelTexts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workbench_status: Option<[String; 2]>,
 }
 
 #[derive(Debug, Clone)]
@@ -383,6 +386,7 @@ fn place(
         layout: style::LAYOUT,
         glass: style::GLASS,
         texts,
+        workbench_status: None,
     };
     (x, y, placement)
 }
@@ -457,6 +461,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             .visible_on_all_workspaces(true)
             .visible(false)
             .focused(false)
+            .disable_drag_drop_handler()
             .build()?;
     platform::init(&window);
     #[cfg(target_os = "linux")]
@@ -537,13 +542,15 @@ fn show_at(app: &AppHandle, window: &WebviewWindow, icon: (f64, f64, f64, f64)) 
         return;
     };
     let seq = SEQ.fetch_add(1, Ordering::AcqRel) + 1;
-    let (x, y, placement) = place(
+    let language = crate::tray::tray_language();
+    let (x, y, mut placement) = place(
         (px / scale, py / scale, pw / scale, ph / scale),
         work,
         seq,
         scale,
-        PanelTexts::current(),
+        PanelTexts::from_language(&language),
     );
+    placement.workbench_status = Some(crate::workbench::tray_status_lines(&language));
     *ANCHOR.lock_recover() = Some(Anchor {
         x,
         y,
@@ -1210,6 +1217,12 @@ mod platform {
 }
 
 // ─── 命令 ──────────────────────────────────────────────────────────────────────
+
+/// 托盘用量页只需要显示偏好，不读取整份应用设置。
+#[tauri::command]
+pub(crate) fn tray_panel_usage_display() -> Option<crate::settings::UsageDisplaySettings> {
+    crate::settings::get_usage_display()
+}
 
 /// 收集要读库和设备文件，一次几十毫秒。同步命令跑在主线程上，弹出后那一串额度刷新
 /// 会接连卡住主线程，悬停、展开子面板都跟着掉帧；挪到阻塞线程池上做。

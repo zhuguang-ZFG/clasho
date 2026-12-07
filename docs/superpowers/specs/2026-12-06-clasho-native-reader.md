@@ -1,6 +1,6 @@
 # Clasho Windows 原生阅读器实现契约
 
-> 状态：目标实现契约，非现状说明。截至本稿，Windows 独立桌面底座与 MSI 生命周期已单独验证；125% 缩放下「两代子 WebView + 隔离自定义源 + 真实打包 PDF worker + 独立 ACL 合成命令」的独立合成门槛已通过。主工作台内的子 WebView 挂载、原生文件 IPC、阅读产品页与离线发行尚未实现。本文只约束实现与验收，不把合成门槛当作产品证据，也不修改测试、策略或产品代码。
+> 状态：实现与验收契约。Windows 工作台已接入隔离阅读页和原生只读文件会话。独立合成探针只证明 125% 缩放下的两代子 WebView、自定义源、PDF worker 与合成 ACL；调试候选不替代 P1–P6 发行验收。
 
 关联：[产品设计稿 · 本地文档阅读](./2026-12-06-clasho-design.md#本地文档阅读)、[桌面阅读器实施计划](../plans/2026-12-06-clasho-desktop-reader.md)。本文细化「同窗子 WebView + 原生文件授权」的跨层契约；产品范围、格式边界和替代条件以上述设计稿为准。
 
@@ -40,18 +40,18 @@ ReaderBinding {
 
 ### 2.3 已发布源与资源过滤
 
-- 注册应用级自定义协议 `clasho-reader`，构建子 WebView 时启用 `use_https_scheme(true)`。先创建空白 WebView，装好原生导航、资源、下载及弹窗拦截，再导航到固定入口 `https://clasho-reader.localhost/index.html`；任何步骤失败都中止挂载。应用级资源处理器按实际调用方标签和固定源授权，不服务发自主工作台或失效代际的请求。
-- 开发模式仍走该自定义协议，不用 `WebviewUrl::App`、`devUrl` 或回环 HTTP 载入阅读页面；开发服务器不能作为包内资源证据。
+- 只在阅读器子控制器上拦截固定的 HTTPS 源。先创建空白 WebView，装好原生资源、导航、下载、外部协议与弹窗拦截，再导航到 `https://clasho-reader.localhost/index.html`；任一步失败都中止挂载。不注册应用级阅读器处理器，不给工作台或失效代际提供该源。
+- 开发构建仍使用该控制器的随包资源，不用 `WebviewUrl::App`、`devUrl` 或回环 HTTP 加载阅读页面。Windows Tauri 构建启用 `bundled-reader`；不含该资源的构建报告 `capability_missing`，不挂载阅读器。
 - 协议处理器只服务构建期生成的相对路径清单（HTML、JS/MJS、CSS、worker、字体、CMap、WASM 解码器、图标）。按以下顺序拒绝：非 `GET`/`HEAD`；空路径；含 `\`、NUL、`..` 段、绝对盘符、UNC 前缀、重复编码后的穿越；不在清单内的路径；扩展名不在 MIME 白名单内。响应带确定的 `Content-Type`、`Content-Length` 和 `Content-Security-Policy`；不读磁盘任意路径，不做目录列表，不回退到应用资源包或 `asset:` 协议。
-- 文档和 worker 由协议响应提供 CSP。共同默认 `default-src 'none'`，脚本、worker 和样式只取 `'self'`；图片仅同源和渲染所需的 `blob:`/`data:`，字体仅同源和渲染所需的 `blob:`；禁止 frame、表单和自改 base。文档 `connect-src 'self' https://ipc.localhost`，worker `connect-src 'self'`，以允许随包字体、字符映射和解码资源，不给 worker IPC 入口。WASM 需要时只加 `'wasm-unsafe-eval'`，不加 `'unsafe-eval'` 或允许内联脚本。不得用更宽的 meta 策略替代响应头；若保留 meta，不能反向阻断同源资源或内部 IPC。
+- 文档和 worker 由协议响应提供 CSP。共同默认 `default-src 'none'`，脚本、worker 和样式只取 `'self'`；图片和字体仅允许同源及渲染所需的 `blob:`／`data:`。文档 `connect-src 'self'`，worker 只允许访问同源 `/pdf-resources/`。WASM 只使用 `'wasm-unsafe-eval'`；不允许内联脚本、frame、表单或自改 base。
 - 初始空白页只用于配置；随后仅允许固定文档入口及其同文档片段，不让脚本、文档或渲染内容成为新顶层文档。拒绝所有弹窗、下载、外部协议与跨源导航；不把拒绝变成在系统浏览器中打开。
-- 原生 WebView2 资源筛选在导航前安装，覆盖所有请求来源；只放行阅读器资源源和框架内部 IPC 源，并继续应用调用方权限和资源清单。外部访问被拒绝；浏览器 `asset:` 和工作台资源源都不提供给阅读器。拒绝时测试上游实际收到零次，不以页面的 JS 错误代替原生或网络证据。
+- 原生 WebView2 资源筛选在导航前安装，覆盖文档和 worker。只在该控制器内服务资源清单和文档的专用文件请求；不放行 WebMessage、通用 IPC 源、`asset:`、工作台源或外网。验证外部请求必须证明受控上游实际收到零次。
 
 ### 2.4 能力与拒绝顺序
 
 - `src-tauri/build.rs` 用 `AppManifest::commands` 登记应用的完整命令集，包括现有主/托盘命令、挂载控制命令及 `reader_pick`、`reader_read`、`reader_identity`、`reader_close`。启用应用清单后不能遗漏既有调用者；没有清单时应用命令不会默认被原生 ACL 隔离。
-- `src-tauri/capabilities/document-reader.json` 使用 `webviews: ["document-reader-*"]`，只授予四个文件命令和定向通知所需的最小事件许可。主能力使用 `webviews: ["main"]`，托盘绑定其自己的 WebView；移除所有会继承到阅读器的 `windows: ["main"]` 权限及任何重叠通配。阅读器不获 `core:default` 或通用窗口、对话框、文件、进程、剪贴板插件权限；文本复制仅走阅读器用户触发的本地选区复制。
-- 拒绝顺序：ACL（拒绝即未派发）→ 原生标签、代际与源 → 会话归属和状态（适用于会话命令）→ 范围和资源容量 → 文件操作。主工作台与阅读器越界调用时各自的对应 Rust 处理器计数必须为零。
+- 阅读器 capability 同时限制 `document-reader-*` 标签和 `https://clasho-reader.localhost` 源，只授予四个文件命令。主能力使用 `webviews: ["main"]`，托盘仅匹配其自身；不按窗口继承。拖放与焦点通知由原生向目标 WebView 定向投递，不开放通用事件 API。阅读器无通用窗口、对话框、文件、进程或剪贴板插件权限。
+- 拒绝顺序：控制器、固定源和当前代际 → Tauri 命令 ACL（拒绝即未派发）→ 专用传输及会话归属 → 范围和容量 → 文件操作。主工作台与阅读器越界调用的对应 Rust 处理器计数必须为零。
 
 ## 3. 现有底座迁移区域（阻断项）
 
@@ -72,17 +72,17 @@ ReaderBinding {
 ### 3.1 几何与 DPI
 
 - `ReaderArea` 提交 CSS 像素（工作台布局缩放固定为 `1.0` 时等同 DIP），相对 `main` 客户区；用一次可信原生 `window.scale_factor()` 分别转换两端坐标并取整，再以端点之差求尺寸。`geometryEpoch` 来自原生并按工作台挂载契约传回；`layoutRevision` 仅为挂载内顺序标识，两者都不提供 DPI 权威值。阅读器内容自己的 PDF 缩放不参与此换算。
-- 监听原生 `ScaleFactorChanged`、`Resized` 和容器 `ResizeObserver`。旧挂载、旧序号、非有限值与越出客户区的区域拒绝；零可见面积或 DPI 更新期间隐藏子 WebView 而不撤销文件会话，收到新有效布局再显示。跨屏不复用旧屏比例。
+- 监听原生 `ScaleFactorChanged`、`Resized` 和容器 `ResizeObserver`。拒绝旧代际、旧序号、非有限值及超过客户区 1 个物理像素的区域。CSS 视口取整造成的 1 像素差裁到原生客户区，不扩大覆盖面。零可见面积或 DPI 更新期间隐藏子 WebView；有效布局恢复后显示，期间不撤销文件会话。
 - 原生子 WebView 的每条边与「文档」的实际挂载区误差 ≤ 1 物理像素，而不是与整个工作台客户区重合。Windows 125% 和 150% 均为发行验收，其他布局组合随工作台矩阵验证。
 - 最小化/最大化/全屏由系统处理；`window_fit` 只修正原生窗口，修正完成后触发一次子 WebView 重排。窗口几何变化产生的迟到回调在代际销毁后丢弃。
 
 ## 4. 类型化文件接口
 
-所有命令都异步执行，返回结构化错误；文件字节用 Tauri 原始二进制回执，不把内容编码进 JSON。会话 ID 为 128 位随机不透明值。
+四个命令通过专用同源 `POST /__reader/ipc/<command>` 异步调用，经 Tauri ACL，不开放通用 IPC。结构化错误只含 `code`；文件读取回执为 `application/octet-stream`，不把文件编码进 JSON。会话 ID 为 128 位随机不透明值。
 
 ```text
-reader_pick() -> { sessionId, displayName, byteLength } | null
-reader-drop (native -> current reader only) -> { opened: FileGrant[]; rejected: ReaderError[] }
+reader_pick({ kind?: "document" | "image" }) -> { sessionId, displayName, byteLength } | null
+reader-drop (native -> current reader only) -> { opened: FileGrant[]; rejected: ReaderError[]; overflow: number }
 reader_read({ sessionId, offset, length }) -> binary
 reader_identity({ sessionId }) -> { index, version, byteLength }
 reader_close({ sessionId }) -> { revoked: true, released: bool }
@@ -90,11 +90,12 @@ reader_close({ sessionId }) -> { revoked: true, released: bool }
 
 ### 4.1 选择与原生拖放
 
-- `reader_pick()` 只打开一个原生 PDF 文件选择器并授权用户确认的一个文件；取消返回 `null`，不创建会话、不改变历史。扩展名只作筛选提示，不取代实际 PDF 解析。
-- 原生文件拖放通知按落下的次序逐个打开可接受的文件，并在既定 12 会话总额内返回 `opened` 和脱敏 `rejected`。文件授权由接到真实系统事件的原生代码完成，不创建前端须再兑换的 token，也不接受来自 DOM 的拖放路径、URL 或文本。
+- `reader_pick({})` 打开一个 PDF / Markdown 文件选择器，`reader_pick({kind: "image"})` 打开一个图片选择器，均只授权用户确认的一个文件。取消返回 `null`，不创建会话或改变历史。原生层按文件类别核对后缀；后缀不代表选中的文件内容可以解析。
+- 原生拖放只接受 PDF、`.md`、`.markdown`，按落下顺序在同一 12 会话总额内返回 `opened` 和脱敏 `rejected`。文件授权来自实际系统事件，不接受 DOM 发来的路径、URL 或文本。引用图片不走拖放或自动发现，须单独通过原生选择器授权。
 - 从可信本机卷逐个核对路径组件和最终对象，拒绝 UNC、映射网络卷、设备、目录、命名流、重解析点、离线和会召回内容的占位文件。用非跟随的文件打开方式和句柄属性复核；任何检查与打开之间的不一致均拒绝，不以绝对路径字符串、扩展名或盘符作为证明。未验证前不得读数据。
-- 打开前先占用一个会话槽，失败立即释放。检查最终大小 `<= 268435456` 字节。固定到只读句柄，允许共享读、不允许共享写/删除；不能取得即拒绝，不按路径重开。20,000 页上限由阅读器解析元数据后、呈现/索引页面前执行；超限撤销文件会话。取得元数据所需的少量有界读取是允许的，不可能在零读取时先知页数。
+- 会话槽在打开前预留，失败即释放。按已选类别检查非空和上限（PDF 256 MiB、Markdown 2 MiB、图片 8 MiB），再打开只读数据句柄。允许共享读、不允许共享写或删除；不能取得则拒绝，不按路径重开。PDF 的 20,000 页上限在解析元数据后且渲染前执行。
 - 只有该阅读器获得 `FileGrant = {sessionId, displayName, byteLength}`；`displayName` 是不含目录的文件名，不向工作台、诊断或历史披露。
+- 不支持的扩展名返回 `unsupported_type`；超过本类别上限返回 `limit_exceeded`；Markdown 编码不合法时由阅读页提示并撤销该授权。读图后即释放文件句柄；图片按实际格式和尺寸验证后显示，不接受 SVG。图片临时资源不写入阅读历史，移除图片或关闭文档时释放。
 
 ### 4.2 `reader_read`
 

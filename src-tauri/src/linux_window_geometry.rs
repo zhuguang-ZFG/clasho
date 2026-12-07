@@ -1,6 +1,7 @@
 //! Track normal content size and maximization on GTK. Tao's Linux resize
 //! events can include client-side decorations, but GTK takes content sizes.
 
+use crate::main_window::{restore_position, LegacyMainGeometry, LABEL};
 use crate::sync_utils::MutexExt;
 use gtk::gdk::WindowState;
 use gtk::prelude::{GtkWindowExt, ObjectExt, WidgetExt};
@@ -11,8 +12,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, RunEvent, Window, Wry};
-use tauri_plugin_window_state::{StateFlags, WindowExt};
+use tauri::{AppHandle, Manager, Window, WindowEvent, Wry};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 struct ContentSize {
@@ -30,6 +30,8 @@ impl ContentSize {
 struct Geometry {
     normal_size: Option<ContentSize>,
     maximized: bool,
+    #[serde(default)]
+    position: Option<[i32; 2]>,
 }
 
 struct SavedGeometry {
@@ -49,44 +51,51 @@ pub(crate) fn init() -> tauri::plugin::TauriPlugin<Wry> {
             Ok(())
         })
         .on_window_ready(attach)
-        .on_event(|app, event| {
-            if matches!(event, RunEvent::Exit) {
-                save(app);
-            }
-        })
         .build()
 }
 
 fn read_geometry(path: &Path, directory: &Path) -> Geometry {
-    match std::fs::read(path) {
-        Ok(bytes) => match serde_json::from_slice(&bytes) {
-            Ok(geometry) => return geometry,
-            Err(error) => log::warn!("Failed to parse Linux window geometry: {error}"),
+    let saved = match std::fs::read(path) {
+        Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+            Ok(value) => {
+                let can_migrate = value.get("position").is_none();
+                match serde_json::from_value::<Geometry>(value) {
+                    Ok(geometry) if !can_migrate => return geometry,
+                    Ok(geometry) => Some(geometry),
+                    Err(error) => {
+                        log::warn!("无法解析 Linux 窗口几何: {error}");
+                        return Geometry::default();
+                    }
+                }
+            }
+            Err(error) => {
+                log::warn!("无法读取 Linux 窗口几何 JSON: {error}");
+                return Geometry::default();
+            }
         },
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => log::warn!("Failed to read Linux window geometry: {error}"),
-    }
-
-    // Legacy width and height can already contain several rounds of
-    // decoration growth. Use the configured normal size on the first launch.
-    let maximized = std::fs::read(directory.join(".window-state.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|state| state.pointer("/main/maximized")?.as_bool())
-        .unwrap_or_default();
-    Geometry {
-        maximized,
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => {
+            log::warn!("无法读取 Linux 窗口几何: {error}");
+            return Geometry::default();
+        }
+    };
+    let legacy = LegacyMainGeometry::read(directory);
+    let mut geometry = saved.unwrap_or_else(|| Geometry {
+        // 旧通用记录混有装饰尺寸；只迁移最大化状态和位置。
+        maximized: legacy.as_ref().is_some_and(|state| state.maximized),
         ..Geometry::default()
-    }
+    });
+    geometry.position = legacy.as_ref().map(LegacyMainGeometry::position);
+    geometry
 }
 
 fn attach(window: Window<Wry>) {
-    if window.label() != "main" {
+    if window.label() != LABEL {
         return;
     }
     let app = window.app_handle();
     let saved = app.state::<SavedGeometry>();
-    let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main") else {
+    let Some(config) = app.config().app.windows.iter().find(|w| w.label == LABEL) else {
         return;
     };
     let minimum = (
@@ -102,10 +111,17 @@ fn attach(window: Window<Wry>) {
         }
     };
 
-    if let Err(error) = window.restore_state(StateFlags::POSITION) {
-        log::warn!("Failed to restore Linux window position: {error}");
-    }
     let initial = *saved.geometry.lock_recover();
+    if let Some(position) = initial.position {
+        restore_position(&window, position);
+    }
+    let geometry = Arc::clone(&saved.geometry);
+    let native = window.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Moved(_)) {
+            record_position(&native, &geometry);
+        }
+    });
     if let Some(size) = initial.normal_size.filter(|s| s.meets_minimum(minimum)) {
         // Override Tao's pending config resize before the first map.
         gtk_window.resize(size.width, size.height);
@@ -168,8 +184,23 @@ fn attach(window: Window<Wry>) {
     });
 }
 
+fn record_position(window: &Window, geometry: &Mutex<Geometry>) {
+    if matches!(window.is_minimized(), Ok(false))
+        && matches!(window.is_maximized(), Ok(false))
+        && matches!(window.is_fullscreen(), Ok(false))
+    {
+        if let Ok(position) = window.outer_position() {
+            geometry.lock_recover().position = Some([position.x, position.y]);
+        }
+    }
+}
+
 pub(crate) fn save(app: &AppHandle) {
     let saved = app.state::<SavedGeometry>();
+    let Some(window) = crate::main_window::native(app, "保存 Linux 窗口几何") else {
+        return;
+    };
+    record_position(&window, &saved.geometry);
     let geometry = saved.geometry.lock_recover();
     match serde_json::to_vec(&*geometry) {
         Ok(bytes) => {

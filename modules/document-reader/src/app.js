@@ -1,11 +1,14 @@
 import './reader.css';
+import { browserFile, fileError, nativeReader, readWhole, selectBrowserImage } from './file-source.js';
 
+const desktop = nativeReader !== null;
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
 const zooms = new Set([...ui.zoom.options].map(option => option.value));
 const documents = [];
 const narrow = matchMedia('(max-width: 720px)');
 const maxFiles = 12;
-const maxSize = 256 * 1024 * 1024;
+const documentLimits = { pdf: 256 * 1024 * 1024, markdown: 2 * 1024 * 1024 };
+const pageZooms = [...ui.zoom.options].filter(option => option.value.startsWith('page-'));
 let engine;
 let positions;
 let active;
@@ -13,6 +16,7 @@ let sidebarJob;
 let sidebarMode = 'outline';
 let unlockOwner;
 let sequence = 0;
+let selecting = false;
 
 function notice(message = '', error = false) {
   ui.notice.textContent = message;
@@ -35,12 +39,19 @@ function refreshControls() {
   ui.empty.hidden = !!active;
   ui.tabs.hidden = !documents.length;
   if (!ready) return;
+  const pdf = active.kind === 'pdf';
+  ui['pdf-navigation'].hidden = !pdf;
+  ui['thumbnails-toggle'].hidden = !pdf;
+  ui['outline-toggle'].setAttribute('aria-pressed', String(!pdf || sidebarMode === 'outline'));
+  ui['sidebar-toggle'].textContent = pdf ? '目录与缩略图' : '目录';
+  for (const option of pageZooms) option.hidden = !pdf;
+  ui.zoom.value = active.zoom;
+  if (!pdf) return;
   ui.page.value = active.page;
   ui.page.max = active.pdf.numPages;
   ui['page-count'].textContent = `/ ${active.pdf.numPages}`;
   ui.previous.disabled = active.page === 1;
   ui.next.disabled = active.page === active.pdf.numPages;
-  ui.zoom.value = active.zoom;
 }
 
 function setSidebar(open) {
@@ -55,8 +66,29 @@ function refreshSidebar() {
   ui['sidebar-content'].replaceChildren();
   const doc = active;
   if (ui.sidebar.hidden || !doc?.ready) return;
-  const { signal } = (sidebarJob = new AbortController());
   const panel = ui['sidebar-content'];
+  if (doc.kind === 'markdown') {
+    const outline = document.createElement('ul');
+    outline.className = 'outline md-outline';
+    for (const { label, depth, target } of doc.view.outline) {
+      const item = document.createElement('li');
+      const jump = button(label, label, () => {
+        if (narrow.matches) setSidebar(false);
+        doc.view.jump(target);
+      });
+      jump.dataset.depth = depth;
+      item.append(jump);
+      outline.append(item);
+    }
+    if (outline.childElementCount) panel.append(outline);
+    else {
+      const hint = document.createElement('p');
+      hint.textContent = '这份 Markdown 没有标题。';
+      panel.append(hint);
+    }
+    return;
+  }
+  const { signal } = (sidebarJob = new AbortController());
   const onPage = number => {
     if (active !== doc) return;
     navigate(number);
@@ -86,16 +118,34 @@ function refreshSidebar() {
 }
 
 function persist(doc) {
-  if (doc.id && !doc.saved && doc.ready && doc.displayed) positions.savePosition(doc.id, doc.page, doc.zoom);
+  if (!doc.id || doc.saved || !doc.ready || !doc.displayed) return;
+  if (doc.kind === 'markdown') positions.saveMarkdownPosition(doc.id, doc.scroll, doc.zoom);
+  else positions.savePosition(doc.id, doc.page, doc.zoom);
+}
+
+function captureScroll(doc) {
+  if (doc.kind !== 'markdown' || !doc.ready || doc !== active || doc.viewport.hidden) return;
+  const scroll = doc.viewport.scrollTop;
+  if (doc.scroll === scroll) return;
+  doc.scroll = scroll;
+  doc.interacted = true;
+  doc.saved = null;
+  clearTimeout(doc.scrollSave);
+  doc.scrollSave = setTimeout(() => persist(doc), 180);
 }
 
 function restore(doc) {
   if (!doc.ready || !doc.saved || doc.interacted || active !== doc) return;
-  const { page, zoom } = doc.saved;
+  const saved = doc.saved;
   doc.saved = null;
-  doc.zoom = zooms.has(zoom) ? zoom : 'page-width';
+  const markdown = doc.kind === 'markdown';
+  doc.zoom = zooms.has(saved.zoom) && !(markdown && saved.zoom.startsWith('page-'))
+    ? saved.zoom : markdown ? '1' : 'page-width';
   doc.view.zoom(doc.zoom);
-  doc.view.page(Math.min(page, doc.pdf.numPages));
+  if (markdown) {
+    doc.viewport.scrollTop = saved.scroll;
+    doc.scroll = doc.viewport.scrollTop;
+  } else doc.view.page(Math.min(saved.page, doc.pdf.numPages));
   refreshControls();
 }
 
@@ -126,8 +176,9 @@ function fail(doc, message) {
   doc.state = 'error';
   doc.ready = false;
   doc.view?.close();
-  doc.view = doc.pdf = doc.file = doc.passwordRequest = null;
+  doc.view = doc.pdf = doc.passwordRequest = null;
   doc.controller.abort();
+  void release(doc).catch(() => {}); // Keep the tab so a failed close can be retried.
   doc.viewport.hidden = true;
   if (unlockOwner === doc) closeUnlock();
   if (active === doc) { setSidebar(false); refreshControls(); }
@@ -177,12 +228,53 @@ function makeViewer(doc) {
   doc.view.attach(doc.pdf);
 }
 
+function loadIdentity(doc) {
+  const { signal } = doc.controller;
+  void doc.file.identity(signal).then(id => {
+    if (signal.aborted || doc.keepHistory === false) return;
+    doc.id = id;
+    if (!doc.interacted) doc.saved = doc.kind === 'markdown'
+      ? positions.loadMarkdownPosition(id) : positions.loadPosition(id);
+    if (doc.saved) restore(doc);
+    else persist(doc);
+  }).catch(error => {
+    if (!signal.aborted && error.name === 'NotReadableError') fail(doc, '文件不可读或已被替换。请重新打开。');
+  });
+}
+
+async function loadMarkdown(doc) {
+  const { signal } = doc.controller;
+  const [{ decodeMarkdown, makeMarkdownView }, history, bytes] = await Promise.all([
+    import('./markdown-view.js'), import('./positions.js'), readWhole(doc.file, signal),
+  ]);
+  if (signal.aborted) return;
+  positions = history;
+  doc.view = makeMarkdownView(doc.viewport, decodeMarkdown(bytes),
+    nativeReader ? () => nativeReader.select('image') : selectBrowserImage, signal, () => {
+      doc.interacted = true;
+      doc.saved = null;
+    });
+  doc.viewport.addEventListener('scroll', () => captureScroll(doc), { passive: true, signal });
+  signal.addEventListener('abort', () => clearTimeout(doc.scrollSave), { once: true });
+  doc.state = 'reading';
+  doc.ready = doc.displayed = true;
+  doc.view.zoom(doc.zoom);
+  setStatus(doc, '');
+  if (active === doc) {
+    refreshControls();
+    refreshSidebar();
+  }
+  loadIdentity(doc);
+}
+
 async function load(doc) {
   doc.state = 'loading';
-  setStatus(doc, '正在打开 PDF…');
+  const markdown = doc.kind === 'markdown';
+  setStatus(doc, markdown ? '正在打开 Markdown…' : '正在打开 PDF…');
   const file = doc.file;
   const { signal } = doc.controller;
   try {
+    if (markdown) { await loadMarkdown(doc); return; }
     const [pdfEngine, history, navigation] = await Promise.all([
       (engine ??= import('./pdf-session.js')),
       import('./positions.js'),
@@ -191,35 +283,32 @@ async function load(doc) {
     if (signal.aborted) return;
     positions = history;
     doc.engine = { ...pdfEngine, ...navigation };
-    // Start rendering before hashing completes; don't move a user who has begun reading.
-    void history.fileIdentity(file, signal).then(id => {
-      if (signal.aborted || doc.keepHistory === false) return;
-      doc.id = id;
-      if (!doc.interacted) doc.saved = history.loadPosition(id);
-      if (doc.saved) restore(doc);
-      else persist(doc);
-    }).catch(error => {
-      if (!signal.aborted && error.name === 'NotReadableError') fail(doc, '文件不可读或已被替换。请重新打开。');
-    });
-    doc.pdf = await pdfEngine.openPdf(file, signal, (submit, reason) => {
+    if (!desktop) loadIdentity(doc);
+    const pdf = await pdfEngine.openPdf(file, signal, (submit, reason) => {
+      if (signal.aborted) return;
       doc.passwordRequest = { submit, reason };
       showUnlock(doc);
     }, message => fail(doc, message));
-    doc.file = doc.passwordRequest = null;
     if (signal.aborted) return;
+    doc.pdf = pdf;
+    doc.passwordRequest = null;
     if (unlockOwner === doc) closeUnlock();
     if (doc.pdf.numPages > 20000) { fail(doc, '文件超过本阅读器的 20,000 页限制。'); return; }
+    if (desktop) loadIdentity(doc);
     await doc.pdf.getPage(1);
     if (signal.aborted) return;
     doc.state = 'reading';
     if (active === doc) makeViewer(doc);
   } catch (error) {
-    fail(doc, error.name === 'NotReadableError' ? '文件不可读或已被替换。请重新打开。' : '无法打开 PDF：文件损坏、加密格式不支持或解析未完成。');
+    const invalid = markdown ? '无法打开 Markdown。' : '无法打开 PDF：文件损坏、加密格式不支持或解析未完成。';
+    fail(doc, error.code ? fileError(error) : error.name === 'NotReadableError' ? '文件不可读或已被替换。请重新打开。' : invalid);
   }
 }
 
 function activate(doc, focus = false) {
   if (active && active !== doc) {
+    captureScroll(active);
+    if (active.kind === 'markdown') persist(active);
     active.viewport.hidden = true;
     active.view?.suspend();
     active.tab.setAttribute('aria-selected', 'false');
@@ -229,13 +318,16 @@ function activate(doc, focus = false) {
   if (doc) {
     doc.tab.setAttribute('aria-selected', 'true');
     doc.tab.tabIndex = 0;
-    doc.viewport.hidden = doc.state === 'error';
+    doc.viewport.hidden = doc.closing || doc.state === 'error';
     ui.query.value = doc.query;
     ui.matches.textContent = doc.matchStatus;
-    if (doc.state === 'pending') void load(doc);
-    else if (doc.state === 'reading' && !doc.view) makeViewer(doc);
+    if (!doc.closing) {
+      if (doc.state === 'pending') void load(doc);
+      else if (doc.kind === 'pdf' && doc.state === 'reading' && !doc.view) makeViewer(doc);
+    }
     if (doc.ready) {
       if (doc.zoom.startsWith('page-')) doc.view.zoom(doc.zoom);
+      if (doc.kind === 'markdown') doc.viewport.scrollTop = doc.scroll;
       restore(doc);
       doc.view.resume();
     }
@@ -248,16 +340,40 @@ function activate(doc, focus = false) {
   refreshControls();
 }
 
-function closeDocument(doc) {
-  const index = documents.indexOf(doc);
-  if (index < 0) return;
-  const wasActive = active === doc;
-  if (wasActive) sidebarJob?.abort();
+function release(doc) {
+  doc.release ??= doc.file.close().catch(error => {
+    doc.release = undefined;
+    throw error;
+  });
+  return doc.release;
+}
+
+async function closeDocument(doc) {
+  if (!doc || doc.closing || !documents.includes(doc)) return;
+  captureScroll(doc);
+  doc.closing = true;
+  if (active === doc) sidebarJob?.abort();
   if (unlockOwner === doc) closeUnlock();
   if (!doc.saved) persist(doc);
   doc.view?.close();
   doc.controller.abort();
-  doc.file = doc.pdf = doc.view = doc.passwordRequest = null;
+  doc.pdf = doc.view = doc.passwordRequest = null;
+  doc.ready = false;
+  doc.viewport.hidden = true;
+  if (desktop) {
+    setStatus(doc, '正在释放文件访问权限…');
+    if (active === doc) { setSidebar(false); refreshControls(); }
+  }
+  try {
+    await release(doc);
+  } catch (error) {
+    doc.closing = false;
+    doc.state = 'error';
+    setStatus(doc, fileError(error), true);
+    return;
+  }
+  const index = documents.indexOf(doc);
+  const wasActive = active === doc;
   doc.viewport.remove();
   doc.tab.parentElement.remove();
   documents.splice(index, 1);
@@ -273,13 +389,17 @@ function openFiles(files) {
   const errors = [];
   let selected;
   for (const file of files) {
-    if (!/\.pdf$/i.test(file.name)) { errors.push('仅支持本地 PDF 文件。'); continue; }
-    if (file.size === 0 || file.size > maxSize) { errors.push('文件为空或超过 256 MiB。'); continue; }
-    if (documents.length >= maxFiles) { errors.push('最多打开 12 份 PDF。'); break; }
+    const kind = /\.pdf$/i.test(file.name) ? 'pdf' : /\.(md|markdown)$/i.test(file.name) ? 'markdown' : null;
+    if (!kind || file.size === 0 || file.size > documentLimits[kind] || documents.length >= maxFiles) {
+      errors.push(documents.length >= maxFiles ? '最多打开 12 份文档。' : !kind ? '请选择 PDF、.md 或 .markdown 文件。'
+        : kind === 'pdf' ? '请选择非空且不超过 256 MiB 的 PDF 文件。' : '请选择非空且不超过 2 MiB 的 Markdown 文件。');
+      void file.close().catch(error => notice(fileError(error), true));
+      continue;
+    }
     const id = `doc-${++sequence}`;
     const doc = {
-      file, name: file.name, controller: new AbortController(),
-      state: 'pending', page: 1, zoom: 'page-width', query: '', matchStatus: '', message: '',
+      file, kind, name: file.name, controller: new AbortController(),
+      state: 'pending', page: 1, scroll: 0, zoom: kind === 'pdf' ? 'page-width' : '1', query: '', matchStatus: '', message: '',
     };
     const pair = document.createElement('div');
     pair.className = 'tab-pair';
@@ -301,9 +421,11 @@ function openFiles(files) {
     doc.viewport.setAttribute('aria-labelledby', doc.tab.id);
     doc.viewport.tabIndex = 0;
     doc.viewport.hidden = true;
-    const pages = document.createElement('div');
-    pages.className = 'pdfViewer';
-    doc.viewport.append(pages);
+    if (kind === 'pdf') {
+      const pages = document.createElement('div');
+      pages.className = 'pdfViewer';
+      doc.viewport.append(pages);
+    }
     ui.stage.append(doc.viewport);
     documents.push(doc);
     selected ??= doc;
@@ -313,7 +435,7 @@ function openFiles(files) {
 }
 
 function navigate(page) {
-  if (!active?.ready || !Number.isInteger(page) || page < 1 || page > active.pdf.numPages) return;
+  if (!active?.ready || active.kind !== 'pdf' || !Number.isInteger(page) || page < 1 || page > active.pdf.numPages) return;
   active.interacted = true;
   active.saved = null;
   active.view.page(page);
@@ -347,6 +469,10 @@ function find(previous) {
   const doc = active;
   doc.interacted = true;
   doc.saved = null;
+  if (doc.kind === 'markdown') {
+    setMatch(doc, doc.view.find(query, previous));
+    return;
+  }
   doc.textCheck = null;
   setMatch(doc, '正在搜索…');
   const again = query === doc.lastFind;
@@ -354,18 +480,89 @@ function find(previous) {
   doc.view.find(query, previous, again);
 }
 
-ui.open.addEventListener('click', () => ui.files.click());
-ui['open-empty'].addEventListener('click', () => ui.files.click());
-ui.files.addEventListener('change', () => { openFiles(ui.files.files); ui.files.value = ''; });
-window.addEventListener('dragover', event => {
-  event.preventDefault();
-  if (event.dataTransfer?.types.includes('Files')) ui['drop-area'].classList.add('dragging');
+async function chooseFile() {
+  if (!desktop) { ui.files.click(); return; }
+  if (selecting) return;
+  const opener = document.activeElement;
+  selecting = true;
+  try {
+    const source = await nativeReader.select();
+    if (source) openFiles([source]);
+    else if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  } catch (error) { notice(fileError(error), true); }
+  finally { selecting = false; }
+}
+ui.open.addEventListener('click', chooseFile);
+ui['open-empty'].addEventListener('click', chooseFile);
+if (desktop) {
+  let lastFocus;
+  document.addEventListener('focusin', event => {
+    if (!ui.unlock.contains(event.target)) lastFocus = event.target;
+  });
+  window.addEventListener('clasho-reader-focus', () => {
+    if (ui.unlock.open) return;
+    const target = lastFocus?.isConnected && !lastFocus.matches(':disabled') && lastFocus.getClientRects().length
+      ? lastFocus : ui.open;
+    target.focus();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || ui.unlock.open) return;
+    const stops = [...document.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+      .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length);
+    const first = stops[0];
+    const last = stops.at(-1);
+    if (!first) return;
+    const focused = document.activeElement;
+    if (!stops.includes(focused) || focused === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
+  window.addEventListener('reader-drop', event => {
+    const { opened, rejected, overflow } = event.detail;
+    openFiles(opened.map(nativeReader.fromGrant));
+    const errors = [...new Set(rejected.map(fileError))];
+    if (overflow) errors.push(`另有 ${overflow} 项未处理。`);
+    if (errors.length) notice(errors.join(' '), true);
+  });
+  globalThis.clashoReaderStart = async () => {
+    const response = await fetch('/__reader/ready', { method: 'POST', mode: 'same-origin', credentials: 'omit', redirect: 'error', referrerPolicy: 'same-origin' });
+    if (!response.ok) throw new Error('Reader mount acknowledgment rejected');
+  };
+} else {
+  ui.files.addEventListener('change', () => { openFiles([...ui.files.files].map(browserFile)); ui.files.value = ''; });
+  window.addEventListener('dragover', event => {
+    event.preventDefault();
+    if (event.dataTransfer?.types.includes('Files')) ui['drop-area'].classList.add('dragging');
+  });
+  window.addEventListener('dragleave', event => { if (!event.relatedTarget) ui['drop-area'].classList.remove('dragging'); });
+  window.addEventListener('drop', event => {
+    event.preventDefault();
+    ui['drop-area'].classList.remove('dragging');
+    if (event.dataTransfer?.files.length) openFiles([...event.dataTransfer.files].map(browserFile));
+  });
+}
+window.addEventListener('pagehide', () => {
+  if (active?.kind !== 'markdown') return;
+  captureScroll(active);
+  persist(active);
 });
-window.addEventListener('dragleave', event => { if (!event.relatedTarget) ui['drop-area'].classList.remove('dragging'); });
-window.addEventListener('drop', event => {
-  event.preventDefault();
-  ui['drop-area'].classList.remove('dragging');
-  if (event.dataTransfer?.files.length) openFiles(event.dataTransfer.files);
+window.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.altKey || ui.unlock.open) return;
+  if (event.ctrlKey || event.metaKey) {
+    const key = event.key.toLowerCase();
+    if (key === 'o' && desktop) { event.preventDefault(); void chooseFile(); }
+    else if (key === 'w' && active && desktop) { event.preventDefault(); void closeDocument(active); }
+    else if (key === 'f' && active?.ready) { event.preventDefault(); ui.query.focus(); }
+  } else if (event.key === 'Escape') {
+    if (!ui.sidebar.hidden) { setSidebar(false); ui['sidebar-toggle'].focus(); }
+    else if (document.activeElement === ui.query) active?.viewport.focus();
+  } else if (active?.ready && !event.shiftKey && !event.target.closest?.('input, textarea, select, [contenteditable]') && (event.key === 'PageDown' || event.key === 'PageUp')) {
+    event.preventDefault();
+    const direction = event.key === 'PageDown' ? 1 : -1;
+    if (active.kind === 'pdf') navigate(active.page + direction);
+    else active.viewport.scrollBy({ top: direction * active.viewport.clientHeight * 0.9 });
+  }
 });
 ui.previous.addEventListener('click', () => navigate(active.page - 1));
 ui.next.addEventListener('click', () => navigate(active.page + 1));
@@ -376,6 +573,7 @@ ui.zoom.addEventListener('change', () => {
   active.saved = null;
   active.zoom = ui.zoom.value;
   active.view.zoom(active.zoom);
+  captureScroll(active);
   persist(active);
 });
 ui['sidebar-toggle'].addEventListener('click', () => setSidebar(ui.sidebar.hidden));

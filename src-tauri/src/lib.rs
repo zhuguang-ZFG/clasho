@@ -19,6 +19,8 @@ mod copilot_config;
 mod copilot_vscode;
 mod database;
 mod deeplink;
+#[cfg(target_os = "windows")]
+mod document_reader;
 mod dsh_config;
 mod error;
 #[cfg(test)]
@@ -43,6 +45,7 @@ mod linux_window_geometry;
 pub mod live;
 #[cfg(target_os = "macos")]
 mod macos_tray_window;
+mod main_window;
 mod mcode_config;
 mod mcp;
 pub mod mode;
@@ -68,6 +71,8 @@ mod sync_utils;
 #[cfg(test)]
 mod test_support;
 
+#[cfg(target_os = "windows")]
+mod agent_workbench;
 mod tray;
 #[cfg(target_os = "windows")]
 mod tray_compat;
@@ -75,6 +80,9 @@ mod tray_panel;
 mod usage_events;
 mod usage_script;
 mod window_fit;
+#[cfg(not(target_os = "linux"))]
+mod window_geometry;
+mod workbench;
 mod workbuddy_config;
 mod zcode_config;
 
@@ -111,9 +119,8 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fmt, sync::Arc};
 use tauri::tray::TrayIconBuilder;
+use tauri::Manager;
 use tauri::RunEvent;
-use tauri::{Emitter, Manager};
-use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 #[cfg(target_os = "windows")]
 fn set_windows_app_user_model_id(app: &tauri::AppHandle) {
@@ -354,14 +361,11 @@ fn handle_deeplink_url(
     };
     crate::deeplink::set_pending_deeplink(pending);
 
-    if let Err(e) = app.emit("deeplink-pending", ()) {
-        log::error!("✗ Failed to emit deeplink-pending event: {e}");
-    }
+    main_window::notify_renderer(app, "deeplink-pending");
 
     if focus_main_window {
-        if let Some(window) = app.get_webview_window("main") {
+        if let Some(window) = main_window::native(app, "显示深链目标") {
             tray::reveal_main_window(&window, "deeplink");
-            log::info!("✓ Window shown and focused");
         }
     }
 
@@ -468,7 +472,7 @@ fn handle_second_instance(app: &tauri::AppHandle, args: Vec<String>) {
     }
 
     // Show and focus window regardless
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = main_window::native(app, "唤回单实例窗口") {
         tray::reveal_main_window(&window, "single-instance");
     }
 }
@@ -483,6 +487,10 @@ pub fn run() {
     panic_hook::setup_panic_hook();
 
     let mut builder = tauri::Builder::default();
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.manage(agent_workbench::AgentWorkbench::default());
+    }
 
     // WebView settings are per-view: apply this to initial and recreated windows,
     // including the lightweight tray panel (#9216), before they are shown.
@@ -496,9 +504,14 @@ pub fn run() {
         builder = builder.manage(rendering);
         builder = builder.plugin(linux_window_geometry::init());
     }
+    #[cfg(not(target_os = "linux"))]
+    {
+        builder = builder.plugin(window_geometry::init());
+    }
 
     #[cfg(target_os = "windows")]
     {
+        builder = builder.plugin(document_reader::init());
         builder = builder.plugin(
             tauri::plugin::Builder::<_, ()>::new("windows-general-autofill")
                 .on_webview_ready(|webview| {
@@ -527,39 +540,34 @@ pub fn run() {
     {
         let startup_page_handled = AtomicBool::new(false);
         builder = builder.on_page_load(move |webview, payload| {
-            if webview.label() == "main"
+            document_reader::main_page_load(webview, payload);
+            if webview.label() == main_window::LABEL
                 && payload.event() == tauri::webview::PageLoadEvent::Finished
                 && payload.url().scheme() != "about"
                 && !startup_page_handled.swap(true, Ordering::Relaxed)
                 && !crate::settings::get_settings().silent_startup
             {
                 let window = webview.window();
-                if let Some(main) = webview.app_handle().get_webview_window("main") {
-                    window_fit::fit_to_work_area(&main);
-                }
+                window_fit::fit_to_work_area(&window);
                 if window.show().is_ok() {
-                    let _ = window.emit("main-window-visibility-changed", ());
+                    main_window::notify_visibility(&window);
                 }
                 log::info!("主页面加载完成，主窗口已显示");
             }
         });
     }
 
-    let window_state = tauri_plugin_window_state::Builder::default()
-        .with_state_flags(window_state_flags())
-        .with_denylist(&[tray_panel::PANEL_LABEL]);
-    #[cfg(target_os = "linux")]
-    let window_state = window_state.skip_initial_state("main");
-
     let builder = builder
         // 注册 deep-link 插件（处理 macOS AppleEvent 和其他平台的深链接）
         .plugin(tauri_plugin_deep_link::init())
         // 拦截窗口关闭：根据设置决定是否最小化到托盘
         .on_window_event(|window, event| {
-            // 托盘面板自己处理关闭（只隐藏），不走主窗口的「最小化到托盘 / 退出」
-            if window.label() == tray_panel::PANEL_LABEL {
+            // 辅助窗口自行管理关闭，不得触发主窗口的隐藏或应用退出。
+            if window.label() != main_window::LABEL {
                 return;
             }
+            #[cfg(target_os = "windows")]
+            document_reader::window_event(window, event);
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 log::info!("收到窗口关闭请求: label={}", window.label());
                 // 数据库版本过新的恢复模式下没有托盘可唤回，关闭即退出，避免应用隐身后台
@@ -592,7 +600,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::new().build())
-        .plugin(window_state.build())
         .setup(|app| {
             let _ = rustls::crypto::ring::default_provider().install_default();
 
@@ -722,13 +729,13 @@ pub fn run() {
                         supported_version: Some(crate::database::SCHEMA_VERSION),
                     });
                     // 主窗口默认 visible:false，恢复界面必须强制显示
-                    if let Some(window) = app.get_webview_window("main") {
+                    if let Some(window) = main_window::native(app.handle(), "显示数据库恢复界面") {
                         #[cfg(target_os = "windows")]
                         {
                             let _ = window.set_skip_taskbar(false);
                         }
                         #[cfg(not(target_os = "linux"))]
-                        window_fit::fit_to_work_area(&window);
+                        window_geometry::restore(&window);
                         let _ = window.show();
                         let _ = window.set_focus();
                     }
@@ -1271,7 +1278,7 @@ pub fn run() {
                 .show_menu_on_left_click(tray::native_menu_on_left_click(native_menu));
             // 鼠标悬停提示（macOS 不设，见 `tray::TRAY_TOOLTIP_ENABLED`）
             if tray::TRAY_TOOLTIP_ENABLED {
-                tray_builder = tray_builder.tooltip(tray::DEFAULT_TRAY_TOOLTIP);
+                tray_builder = tray_builder.tooltip(tray::initial_tooltip());
             }
             if native_menu {
                 let menu = tray::create_tray_menu(app.handle(), &app_state)?;
@@ -1532,7 +1539,7 @@ pub fn run() {
 
             // 静默启动：根据设置决定是否显示主窗口
             let settings = crate::settings::get_settings();
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = main_window::native(app.handle(), "初始化主窗口") {
                 // 在窗口首次显示前同步装饰状态，避免前端加载后再切换导致标题栏闪烁
                 // Linux：由设置决定（解决 Wayland 下系统窗口按钮不可用的问题）
                 #[cfg(target_os = "linux")]
@@ -1543,10 +1550,9 @@ pub fn run() {
                     let _ = window.set_decorations(false);
                     let _ = window.set_shadow(true);
                 }
-                // window-state 插件恢复的位置可能压在任务栏 / Dock 下面，首次显示前收回工作区。
-                // 放在装饰设置之后，按最终的窗口外框计算。
+                // 以当前窗口装饰恢复常态几何，再按工作区收缩。
                 #[cfg(not(target_os = "linux"))]
-                window_fit::fit_to_work_area(&window);
+                window_geometry::restore(&window);
                 // 上次退出时在轻量模式：照旧只留托盘。由深链接冷启动的要给用户看导入对话框，正常启动。
                 if settings.lightweight_mode && !startup_deeplink {
                     if let Err(e) = crate::lightweight::enter_lightweight_mode(app.handle()) {
@@ -1557,7 +1563,7 @@ pub fn run() {
                 } else if settings.silent_startup {
                     // 静默启动模式：保持窗口隐藏
                     if window.hide().is_ok() {
-                        let _ = window.emit("main-window-visibility-changed", ());
+                        main_window::notify_visibility(&window);
                     }
                     #[cfg(target_os = "windows")]
                     let _ = window.set_skip_taskbar(true);
@@ -1568,7 +1574,7 @@ pub fn run() {
                     // 正常启动模式：显示窗口
                     #[cfg(not(target_os = "windows"))]
                     if window.show().is_ok() {
-                        let _ = window.emit("main-window-visibility-changed", ());
+                        main_window::notify_visibility(&window);
                     }
                     #[cfg(target_os = "windows")]
                     log::info!("正常启动模式：等待主页面加载完成后显示主窗口");
@@ -1588,6 +1594,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            // IPC: main
             commands::get_providers,
             commands::get_unreadable_providers,
             commands::get_current_provider,
@@ -1803,11 +1810,54 @@ pub fn run() {
             commands::set_proxy_route,
             commands::take_startup_attach_failures,
             tray::take_tray_navigation,
+            workbench::get_workbench_snapshot,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_snapshot,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_tools,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_pick_project,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_pick_executable,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_start,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_read,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_input,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_resize,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_stop,
+            #[cfg(target_os = "windows")]
+            agent_workbench::agent_workbench_remove,
+            #[cfg(target_os = "windows")]
+            document_reader::reader_mount,
+            #[cfg(target_os = "windows")]
+            document_reader::reader_layout,
+            #[cfg(target_os = "windows")]
+            document_reader::reader_unmount,
+            // IPC: reader
+            #[cfg(target_os = "windows")]
+            document_reader::file_ipc::reader_pick,
+            #[cfg(target_os = "windows")]
+            document_reader::file_ipc::reader_read,
+            #[cfg(target_os = "windows")]
+            document_reader::file_ipc::reader_identity,
+            #[cfg(target_os = "windows")]
+            document_reader::file_ipc::reader_close,
+            // IPC: tray-panel
             tray_panel::tray_panel_state,
             tray_panel::tray_panel_placement,
             tray_panel::tray_panel_layout,
             tray_panel::tray_panel_hide,
             tray_panel::tray_panel_action,
+            tray_panel::tray_panel_usage_display,
+            // IPC: shared
+            commands::get_usage_summary,
+            commands::get_usage_trends,
+            commands::get_usage_first_date,
+            // IPC: main
             tray::tray_app_page_seen,
             commands::exit_proxy_apps_in_mode,
             commands::get_proxy_status,
@@ -1834,11 +1884,8 @@ pub fn run() {
             commands::get_auto_failover_enabled,
             commands::set_auto_failover_enabled,
             // Usage statistics
-            commands::get_usage_summary,
             commands::get_session_usage_summary,
             commands::get_usage_summary_by_app,
-            commands::get_usage_trends,
-            commands::get_usage_first_date,
             commands::get_provider_stats,
             commands::get_model_stats,
             commands::get_request_logs,
@@ -2017,23 +2064,8 @@ pub fn run() {
                     api.prevent_exit();
                     return;
                 }
-                // code 为 RESTART_EXIT_CODE：app.restart() 发起的重启（本应用自己的重启
-                // 都走 restart_process，不经过这里，此分支只兜底）。
-                // 这条路径上 prevent_exit() 会被 Tauri 忽略，事件循环必定退出，随后由
-                // Tauri 在 RunEvent::Exit 后用新二进制 re-exec（macOS 会按更新后的
-                // Info.plist 解析可执行名）。
-                //
-                // 绝不能复用下面的异步清理任务：该任务在 tokio 线程调 save_window_state，
-                // 持有 window-state 插件锁的同时向主线程查询窗口几何；而主线程此刻正在
-                // 退出事件循环，并在插件自带的 RunEvent::Exit 钩子里等待同一把锁——双方
-                // 互等造成进程永久卡死（更新已安装但应用冻结、不再重启，见 #3998）。
-                //
-                // 重启路径交还 Tauri 默认流程即可：
-                //   - 窗口状态：插件 Exit 钩子在主线程保存（同线程读取窗口几何，无死锁）
-                //   - 托盘图标：Tauri 内部 cleanup_before_exit 清理，正常走 Drop
-                //   - 代理/Live 配置：无需恢复，重启后新实例立即接管并恢复代理状态
-                //   - 100ms 落盘等待：重启前的 DB 写入均为命令驱动、此刻已完成，
-                //     与所有 Tauri 应用默认重启路径的行为一致，无需额外等待
+                // Tauri 重启交由事件循环处理；在 RunEvent::Exit 保存原生几何，
+                // 不等待可能需要主线程的异步代理清理。
                 ExitRequestAction::DeferToTauriRestart => {
                     log::info!("收到重启请求 (code={code:?})，交由 Tauri 默认重启流程 re-exec");
                     RESTART_REQUESTED.store(true, Ordering::SeqCst);
@@ -2043,6 +2075,10 @@ pub fn run() {
                 // 此时执行清理后退出。
                 ExitRequestAction::CleanupAndExit => {}
             }
+            #[cfg(target_os = "windows")]
+            document_reader::release_for_window(app_handle);
+            #[cfg(target_os = "windows")]
+            agent_workbench::request_shutdown(app_handle);
 
             log::info!("收到用户主动退出请求 (code={code:?})，开始清理...");
             api.prevent_exit();
@@ -2050,6 +2086,8 @@ pub fn run() {
             let app_handle = app_handle.clone();
             tauri::async_runtime::spawn(async move {
                 save_window_state_before_exit(&app_handle);
+                #[cfg(target_os = "windows")]
+                agent_workbench::wait_for_shutdown(&app_handle).await;
                 cleanup_before_exit(&app_handle).await;
                 // 先于 std::process::exit 显式移除托盘图标。
                 // 进程直接退出时 Tauri 运行时不走正常 Drop 流程，
@@ -2072,6 +2110,11 @@ pub fn run() {
         // RunEvent::Exit，回调一返回进程就结束，只能在这里同步补做退出清理。重启也会走到
         // 这里，照上面 DeferToTauriRestart 的约定交还 Tauri 默认流程，不清理。
         if matches!(event, RunEvent::Exit) {
+            #[cfg(target_os = "windows")]
+            document_reader::release_for_window(app_handle);
+            #[cfg(target_os = "windows")]
+            agent_workbench::request_shutdown(app_handle);
+            save_window_state_before_exit(app_handle);
             if !RESTART_REQUESTED.load(Ordering::SeqCst) {
                 cleanup_before_system_exit(app_handle);
             } else {
@@ -2438,23 +2481,12 @@ fn classify_exit_request(code: Option<i32>) -> ExitRequestAction {
 // 在应用主动退出前显式持久化窗口状态
 // ============================================================
 
-fn window_state_flags() -> StateFlags {
-    let flags = StateFlags::POSITION | StateFlags::MAXIMIZED;
-    #[cfg(not(target_os = "linux"))]
-    let flags = flags | StateFlags::SIZE;
-    flags
-}
-
-/// 当前应用的退出路径会拦截 `ExitRequested` 并最终直接 `std::process::exit(0)`，
-/// 这里需要在真正结束进程前手动落盘，避免 window-state 插件的默认退出钩子被绕过。
+/// 在直接退出、系统退出或重启路径保存主窗口几何。
 pub fn save_window_state_before_exit(app_handle: &tauri::AppHandle) {
     #[cfg(target_os = "linux")]
     linux_window_geometry::save(app_handle);
-    if let Err(err) = app_handle.save_window_state(window_state_flags()) {
-        log::error!("退出前保存窗口状态失败: {err}");
-    } else {
-        log::info!("已在退出前保存窗口状态");
-    }
+    #[cfg(not(target_os = "linux"))]
+    window_geometry::save(app_handle);
 }
 
 /// 主动释放 single-instance 锁。

@@ -1,4 +1,10 @@
-export default {
+export default ({ mode }) => ({
+  plugins: mode === 'desktop' ? [{
+    name: 'native-reader-entry',
+    transformIndexHtml(html) {
+      return html.replace(/^\s*<input type="file" id="files"[^>]*>\r?\n/m, '');
+    },
+  }] : [],
   // Keep the standalone reader independent of the desktop app's PostCSS plugins.
   css: { postcss: { plugins: [] } },
   preview: {
@@ -8,4 +14,4 @@ export default {
       'X-Content-Type-Options': 'nosniff',
     },
   },
-};
+});

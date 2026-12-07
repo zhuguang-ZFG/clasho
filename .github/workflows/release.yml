@@ -82,7 +82,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: ${{ runner.os == 'Windows' && '24' || '20' }}
 
       # rust-toolchain.toml 是编译器版本的唯一来源：直接装它，免得先装 stable 再被 rustup 换掉
       - name: Read pinned Rust toolchain
@@ -160,6 +160,10 @@ jobs:
 
       - name: Install frontend deps
         run: pnpm install --frozen-lockfile
+
+      - name: Install Windows reader build dependencies
+        if: runner.os == 'Windows'
+        run: npm --prefix modules/document-reader ci
 
       - name: Prepare Tauri signing key
         uses: ./.github/actions/prepare-tauri-signing-key

@@ -128,3 +128,5 @@ pub(crate) use misc::tool_process::{
     run_detected_tool_command_with_timeout, terminate_child_tree,
 };
 pub(crate) use misc::tool_version::local_tool_version;
+#[cfg(target_os = "windows")]
+pub(crate) use misc::{effective_path_string, tool_discovery::locate_cli_for_terminal};

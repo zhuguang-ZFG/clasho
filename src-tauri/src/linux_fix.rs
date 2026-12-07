@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::WebviewWindow;
+use tauri::{Manager, Window};
 
 static IS_NUDGING: AtomicBool = AtomicBool::new(false);
 
@@ -44,7 +44,7 @@ static PENDING_NUDGE: LatestSlot<PendingNudge> = LatestSlot::new();
 const REALIZE_WAIT: Duration = Duration::from_millis(200);
 
 struct PendingNudge {
-    window: WebviewWindow,
+    window: Window,
     reason: &'static str,
 }
 
@@ -87,11 +87,11 @@ fn decorations_need_restore(current: bool, desired: bool) -> bool {
     current != desired
 }
 
-fn is_window_alive(window: &WebviewWindow) -> bool {
+fn is_window_alive(window: &Window) -> bool {
     window.is_visible().is_ok()
 }
 
-fn is_window_visible(window: &WebviewWindow) -> bool {
+fn is_window_visible(window: &Window) -> bool {
     window.is_visible().unwrap_or(false)
 }
 
@@ -120,7 +120,7 @@ impl Drop for NudgeGuard {
 /// `reason` 标识触发来源（startup / tray-show-main 等），用于日志排障。
 ///
 /// 同一时刻只跑一条序列。后续请求覆盖排队，当前序列结束后再处理最新请求。
-pub(crate) fn nudge_main_window(window: WebviewWindow, reason: &'static str) {
+pub(crate) fn nudge_main_window(window: Window, reason: &'static str) {
     let _ = window.set_focus();
     PENDING_NUDGE.store(PendingNudge { window, reason });
 
@@ -160,7 +160,7 @@ pub(crate) fn nudge_main_window(window: WebviewWindow, reason: &'static str) {
 }
 
 async fn run_nudge_sequence(
-    window: WebviewWindow,
+    window: Window,
     reason: &'static str,
     allow_delayed_focus: bool,
 ) -> bool {
@@ -194,11 +194,15 @@ async fn run_nudge_sequence(
     // 最大化按钮会闪一下，也不是重绑 subsurface 的 API。
     patch_wayland_header_event_box(&window);
 
-    if let Err(error) = window.with_webview(|webview| {
-        use gtk::prelude::WidgetExt;
-        webview.inner().queue_resize();
-    }) {
-        log::warn!("Linux: 无法刷新主 WebView 的输入区: {error}");
+    if let Some(webview) = window.app_handle().get_webview(crate::main_window::LABEL) {
+        if let Err(error) = webview.with_webview(|platform| {
+            use gtk::prelude::WidgetExt;
+            platform.inner().queue_resize();
+        }) {
+            log::warn!("Linux: 无法刷新主 WebView 的输入区: {error}");
+        }
+    } else if is_window_alive(&window) {
+        log::warn!("Linux: 主窗口没有可刷新布局的主 WebView");
     }
 
     if is_window_alive(&window) {
@@ -212,7 +216,7 @@ async fn run_nudge_sequence(
     }
 }
 
-fn restore_decorations_if_needed(window: &WebviewWindow) {
+fn restore_decorations_if_needed(window: &Window) {
     let desired = !crate::settings::get_settings().use_app_window_controls;
     match window.is_decorated() {
         Ok(current) if decorations_need_restore(current, desired) => {
@@ -240,7 +244,7 @@ fn restore_decorations_if_needed(window: &WebviewWindow) {
 ///
 /// 必须在 GTK 主线程改 widget。`run_on_main_thread` + `gtk_window()` 在主线程
 /// 上会走 wry 的 inline `handle_user_message`，不会自己等自己。
-fn patch_wayland_header_event_box(window: &WebviewWindow) {
+fn patch_wayland_header_event_box(window: &Window) {
     let window = window.clone();
     if let Err(e) = window.clone().run_on_main_thread(move || {
         apply_wayland_header_event_box_patch(&window);
@@ -249,7 +253,7 @@ fn patch_wayland_header_event_box(window: &WebviewWindow) {
     }
 }
 
-fn apply_wayland_header_event_box_patch(window: &WebviewWindow) {
+fn apply_wayland_header_event_box_patch(window: &Window) {
     use gtk::prelude::{Cast, EventBoxExt, GtkWindowExt};
 
     let gtk_window = match window.gtk_window() {

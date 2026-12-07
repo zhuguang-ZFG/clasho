@@ -8,7 +8,7 @@
 [项目规格](../docs/superpowers/specs/README.md) · [快速开始](#快速开始) · [路线图](#路线图) · [提交反馈](https://github.com/zhuguang-ZFG/clasho/issues)
 
 > [!NOTE]
-> 当前是开发源码，不是可安装的公开发行版。独立浏览器 PDF 阅读器已可运行；新的桌面工作台和原生 PDF 接入尚未发布。
+> 当前提供开发源码，不是可安装的公开发行版。下列桌面功能在 Windows 调试构建上可用，尚未完成正式发行验收。
 
 ## 为什么做 Clasho
 
@@ -19,8 +19,8 @@
 | 能力 | 进度 |
 | --- | --- |
 | Windows 桌面底座 | x64 调试构建已在临时账户实测启动、托盘运行及 MSI 安装和卸载。 |
-| 本地 PDF | [浏览器阅读器](../modules/document-reader/README.md)支持多标签、目录、搜索和阅读位置。Windows 同窗 WebView2 已有独立可行性验证，尚未接入桌面。 |
-| Agent、渠道、网络与请求诊断 | 原创工作台及 NewAPI、Mihomo 等产品接入仍在设计和开发，不是现有发行功能。 |
+| 本地文档 | Windows 同窗和[独立浏览器阅读器](../modules/document-reader/README.md)支持只读 PDF 与 Markdown、混合标签、目录、查找及同版位置恢复。仍待正式离线安装包验收。 |
+| 原创工作台 | 六区导航、Pi／OMP 默认提供商只读检查及「设置 → 工具与扩展」。Windows 支持本机会话、独立或共用工作目录、分屏、定向广播和进程清理。托管 NewAPI、Mihomo 和请求归因尚未开放。 |
 
 桌面开发版保留 Gemini CLI 额度查询，但不替 Gemini CLI 刷新登录；凭据到期后请先在 Gemini CLI 续期，再查询。
 
@@ -35,7 +35,7 @@ git clone https://github.com/zhuguang-ZFG/clasho.git
 cd clasho
 ```
 
-### 运行浏览器 PDF 阅读器
+### 运行浏览器文档阅读器
 
 需要 Node.js 24 和 npm。从仓库根目录执行：
 
@@ -45,14 +45,15 @@ npm --prefix modules/document-reader run build
 npm --prefix modules/document-reader run preview -- --base ./
 ```
 
-打开终端给出的本机地址，手动选择 PDF。首次安装依赖需要联网；阅读使用本地随包资源，不上传文档。[阅读器说明](../modules/document-reader/README.md)
+打开终端给出的本机地址，选择 PDF、`.md` 或 `.markdown`。首次安装依赖需要联网；之后使用本地构建资源，不上传文档。[阅读器说明](../modules/document-reader/README.md)
 
 ### 构建 Windows 调试版
 
-需要 pnpm `10.12.3`、Rust `1.95`、MSVC C++ 工具链、Windows SDK 和 WebView2。从 x64 Developer PowerShell 执行：
+需要 Node.js 24、pnpm `10.12.3`、Rust `1.95`、MSVC C++ 工具链、Windows SDK 和 WebView2。从 x64 Developer PowerShell 执行：
 
 ```powershell
 pnpm install --frozen-lockfile
+npm --prefix modules/document-reader ci
 pnpm typecheck
 pnpm tauri build --debug --target x86_64-pc-windows-msvc --no-bundle -- --locked
 ```
@@ -62,7 +63,7 @@ pnpm tauri build --debug --target x86_64-pc-windows-msvc --no-bundle -- --locked
 ## 路线图
 
 1. 原创工作台：按 Agent、渠道、网络、请求与用量、文档、设置组织操作。
-2. [桌面阅读器](../docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md)：先验收实际工作台的 WebView 权限隔离，再开放本地文件句柄。
+2. [桌面 PDF](../docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md)与 [Markdown 阅读](../docs/superpowers/plans/2026-12-07-clasho-markdown-reader.md)：继续验收权限隔离、离线与候选安装包。
 3. [连接与恢复验证](../docs/superpowers/plans/2026-12-06-clasho-phase0.md)：先在隔离环境验证初始化、同域出站、防重放和系统恢复，再进入真实 Agent 产品链。
 
 ## 贡献与许可

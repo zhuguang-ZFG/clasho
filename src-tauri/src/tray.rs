@@ -3220,6 +3220,14 @@ pub fn create_tray_menu(
 
     let mut handles = HashMap::new();
     let mut builder = MenuBuilder::new(app);
+    for (id, text) in ["workbench:gateway", "workbench:network"]
+        .into_iter()
+        .zip(crate::workbench::tray_status_lines(&tray_language()))
+    {
+        let item = MenuItem::with_id(app, id, &text, false, None::<&str>).map_err(menu_error)?;
+        builder = builder.item(&item);
+    }
+    builder = builder.separator();
     // Linux 点图标只能出原生菜单，最上面放一项打开托盘面板。
     #[cfg(target_os = "linux")]
     {
@@ -3343,7 +3351,7 @@ fn icon_with_problem_dot(icon: &Image<'_>, template: bool) -> Image<'static> {
 /// 出现在鼠标停留的别处，只有退出应用才消失。macOS 上出问题时照样有图标圆点，点开面板能看到问题区。
 pub const TRAY_TOOLTIP_ENABLED: bool = cfg!(not(target_os = "macos"));
 
-/// 托盘默认悬停提示（构建托盘时已设置；无问题时与之相同，启动首轮无需再调 `set_tooltip`）。
+/// Plain baseline used to format compatibility problems and by indicator bookkeeping.
 pub const DEFAULT_TRAY_TOOLTIP: &str = "Clasho";
 
 /// 悬停提示：平时 `Clasho`，出问题时 `Clasho · 需要处理：<问题区第一条>`。额度不算问题。
@@ -3358,6 +3366,34 @@ fn tray_tooltip(texts: &TrayTexts, problems: &[TrayProblem]) -> String {
             MAX_TOOLTIP_CHARS,
         ),
     }
+}
+
+fn workbench_tooltip(language: &str, texts: &TrayTexts, problems: &[TrayProblem]) -> String {
+    let [gateway, network] = crate::workbench::tray_status_lines(language);
+    let mut tooltip = format!("{gateway}\n{network}");
+    if !problems.is_empty() {
+        let legacy = tray_tooltip(texts, problems);
+        if let Some(problem) = legacy.strip_prefix("Clasho · ") {
+            tooltip.push('\n');
+            let mut remaining = 127usize.saturating_sub(tooltip.encode_utf16().count());
+            tooltip.extend(problem.chars().take_while(|character| {
+                let width = character.len_utf16();
+                if width > remaining {
+                    return false;
+                }
+                remaining -= width;
+                true
+            }));
+        }
+    }
+    tooltip
+}
+
+pub(crate) fn initial_tooltip() -> String {
+    let language = tray_language();
+    let tooltip = workbench_tooltip(&language, &TrayTexts::from_language(&language), &[]);
+    *APPLIED_INDICATOR.lock_recover() = Some((false, tooltip.clone()));
+    tooltip
 }
 
 /// 现在托盘上的（有没有圆点，悬停提示）；`None` = 托盘图标还是建图标时的样子（无圆点、默认提示）。
@@ -3389,9 +3425,8 @@ fn plan_indicator_update(
     (icon_changed, tooltip_changed)
 }
 
-/// 问题区有内容时托盘图标加圆点、悬停提示写第一条问题（macOS 不设提示，见
-/// `TRAY_TOOLTIP_ENABLED`）；问题都消失后换回原图标和提示。只在变了时才动（Linux 每次换图标
-/// 都要写临时文件）。
+/// Keep both workbench statuses visible; an inherited problem is supplemental.
+/// macOS avoids tooltips, so its status is visible in the menu and panel.
 fn update_problem_indicator(app: &tauri::AppHandle, texts: &TrayTexts, problems: &[TrayProblem]) {
     // 启动时第一次建菜单那会儿托盘图标还没建，等下一次重建。
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
@@ -3399,7 +3434,7 @@ fn update_problem_indicator(app: &tauri::AppHandle, texts: &TrayTexts, problems:
     };
     let has_dot = !problems.is_empty();
     let tooltip = if TRAY_TOOLTIP_ENABLED {
-        tray_tooltip(texts, problems)
+        workbench_tooltip(&tray_language(), texts, problems)
     } else {
         String::new()
     };
@@ -3680,9 +3715,7 @@ fn navigate(app: &tauri::AppHandle, navigation: TrayNavigation) {
     }
     show_main_window(app);
     if pending {
-        if let Err(e) = app.emit("tray-navigate", ()) {
-            log::error!("发射 tray-navigate 事件失败: {e}");
-        }
+        crate::main_window::notify_renderer(app, "tray-navigate");
     }
     refresh_tray_menu(app);
 }
@@ -3693,7 +3726,7 @@ pub(crate) fn hide_main_to_tray(window: &tauri::Window) -> bool {
         return false;
     }
     // An already-unfocused window may emit no blur/resize.
-    let _ = window.emit("main-window-visibility-changed", ());
+    crate::main_window::notify_visibility(window);
     #[cfg(target_os = "windows")]
     let _ = window.set_skip_taskbar(true);
     #[cfg(target_os = "macos")]
@@ -3703,19 +3736,23 @@ pub(crate) fn hide_main_to_tray(window: &tauri::Window) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn reveal_main_window(window: &tauri::WebviewWindow, _source: &'static str) {
+pub(crate) fn reveal_main_window(window: &tauri::Window, _source: &'static str) {
     crate::macos_tray_window::show(window);
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn reveal_main_window(window: &tauri::WebviewWindow, _source: &'static str) {
+pub(crate) fn reveal_main_window(window: &tauri::Window, _source: &'static str) {
     // 从托盘或静默启动唤回时，同时恢复 Windows 任务栏图标。
     #[cfg(target_os = "windows")]
     let _ = window.set_skip_taskbar(false);
     let _ = window.unminimize();
     #[cfg(not(target_os = "linux"))]
     crate::window_fit::fit_to_work_area(window);
-    let _ = window.show();
+    if let Err(error) = window.show() {
+        log::warn!("唤回主窗口失败 ({_source}): {error}");
+        return;
+    }
+    crate::main_window::notify_visibility(window);
     let _ = window.set_focus();
     #[cfg(target_os = "linux")]
     crate::linux_fix::nudge_main_window(window.clone(), _source);
@@ -3723,7 +3760,7 @@ pub(crate) fn reveal_main_window(window: &tauri::WebviewWindow, _source: &'stati
 
 /// 显示并聚焦主窗口；轻量模式下重建窗口。
 pub fn show_main_window(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = crate::main_window::native(app, "从托盘唤回主窗口") {
         reveal_main_window(&window, "tray-show-main");
     } else if crate::lightweight::is_lightweight_mode() {
         if let Err(e) = crate::lightweight::exit_lightweight_mode(app) {
@@ -4035,7 +4072,9 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
             });
         }
         "open_upstream" => {
-            if let Err(e) = crate::host_open::open_url(app, "https://github.com/farion1231/cc-switch") {
+            if let Err(e) =
+                crate::host_open::open_url(app, "https://github.com/farion1231/cc-switch")
+            {
                 log::error!("打开上游项目失败: {e}");
             }
         }

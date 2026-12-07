@@ -1,7 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "tray-panel",
-  "description": "托盘面板：只读数据、发事件，用不到主窗口的其它权限",
-  "windows": ["tray-panel"],
-  "permissions": ["core:default"]
+  "description": "托盘面板的专用命令、用量查询与通知监听",
+  "webviews": ["tray-panel"],
+  "permissions": [
+    "tray-panel-commands",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

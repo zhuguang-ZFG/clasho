@@ -7,10 +7,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type MutableRefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ExternalLink,
@@ -53,8 +54,14 @@ import { useUsageCacheBridge } from "@/hooks/useUsageCacheBridge";
 import {
   useTrayAppPageSeen,
   useTrayNavigation,
+  type TrayNavigation,
 } from "@/hooks/useTrayNavigation";
 import { useTauriEvent } from "@/hooks/useTauriEvent";
+import {
+  MODELS_DEV_SYNC_CONFIG_QUERY_KEY,
+  syncModelsDevPricingOnStartup,
+} from "@/lib/modelsDevAutoSync";
+import { reportFrontendError } from "@/lib/frontendLogger";
 import {
   CODEX_UNIFY_MIGRATION_FINISHED_EVENT,
   showCodexUnifyMigrationFinished,
@@ -235,14 +242,30 @@ const getInitialApp = (): AppId => {
   return "claude";
 };
 
-function App() {
+export type CompatibilityEntry =
+  | { kind: "tools" | "preferences" | "usage" }
+  | { kind: "tray"; navigation: TrayNavigation };
+
+interface AppProps {
+  embedded?: {
+    entry: CompatibilityEntry;
+    leaveGuard: MutableRefObject<((proceed: () => void) => void) | null>;
+  };
+}
+
+function App({ embedded }: AppProps = {}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { hasUpdate } = useUpdate();
 
   const [activeApp, setActiveApp] = useState<AppId>(getInitialApp);
   const sharedFeatureApp = sharedFeatureAppOf(activeApp);
-  const [currentView, setCurrentView] = useState<View>(readStoredView);
+  const [currentView, setCurrentView] = useState<View>(() => {
+    if (embedded?.entry.kind === "preferences") return "settings";
+    if (embedded?.entry.kind === "usage") return "usage";
+    const stored = readStoredView();
+    return embedded && stored === "settings" ? "providers" : stored;
+  });
   const [settingsSection, setSettingsSection] =
     useState<SettingsSection>("general");
   const [appConfigScrollTarget, setAppConfigScrollTarget] = useState<AppId>();
@@ -289,8 +312,8 @@ function App() {
   const [promptNavigationBusy, setPromptNavigationBusy] = useState(false);
 
   useEffect(() => {
-    storeView(currentView);
-  }, [currentView]);
+    if (!embedded || currentView !== "settings") storeView(currentView);
+  }, [currentView, Boolean(embedded)]);
 
   const { data: settingsData } = useSettingsQuery();
   useCopilotVscodeSyncNotifications(settingsData?.copilotVscode);
@@ -340,6 +363,30 @@ function App() {
     startupToolCheckDoneRef.current = true;
     void checkToolUpdatesInBackground();
   }, [checkToolUpdatesOnStartup]);
+
+  const inCompatibilityTools = embedded !== undefined;
+  useEffect(() => {
+    if (!inCompatibilityTools || !isTauri()) return;
+    void syncModelsDevPricingOnStartup()
+      .then(({ skipped }) => {
+        if (!skipped) {
+          void queryClient.invalidateQueries({ queryKey: ["usage"] });
+          void queryClient.invalidateQueries({
+            queryKey: MODELS_DEV_SYNC_CONFIG_QUERY_KEY,
+          });
+        }
+      })
+      .catch((error) => {
+        reportFrontendError("models_dev_startup_sync", error);
+        void import("@/lib/backgroundTaskNotice").then(
+          ({ notifyBackgroundTaskFailed }) =>
+            notifyBackgroundTaskFailed("modelsDevSync", error),
+        );
+        void queryClient.invalidateQueries({
+          queryKey: MODELS_DEV_SYNC_CONFIG_QUERY_KEY,
+        });
+      });
+  }, [inCompatibilityTools, queryClient]);
 
   // 启动时没能接上路由 / 聚合、已退回直连的应用：在对应的应用页提示一次并给「重试」
   const [startupFailures, setStartupFailures] = useState<
@@ -684,6 +731,7 @@ function App() {
   );
 
   useEffect(() => {
+    if (embedded) return;
     // settingsData 未加载时跳过，避免用 fallback false 覆盖 Rust 侧已设好的装饰状态
     if (!settingsData) return;
 
@@ -696,7 +744,7 @@ function App() {
     };
 
     void syncWindowDecorations();
-  }, [useAppWindowControls, settingsData]);
+  }, [useAppWindowControls, settingsData, Boolean(embedded)]);
 
   useEffect(() => {
     if (!isLinux() || !useAppWindowControls) return;
@@ -1019,7 +1067,8 @@ function App() {
   };
   useTrayAppPageSeen(currentView === "providers" ? activeApp : null);
 
-  useTrayNavigation((navigation) => {
+  const handleTrayNavigation = (navigation: TrayNavigation) => {
+    if (managementBusyRef.current) return;
     const navigate = () => {
       if (navigation.section) {
         openSettings(navigation.section);
@@ -1037,8 +1086,33 @@ function App() {
         });
       }
     };
-    if (managementBusyRef.current || !confirmLeave(navigate)) navigate();
-  });
+    if (!confirmLeave(navigate)) navigate();
+  };
+  useTrayNavigation(handleTrayNavigation, !embedded);
+
+  const trayHandler = useRef(handleTrayNavigation);
+  trayHandler.current = handleTrayNavigation;
+  const trayEntry = embedded?.entry;
+  const lastTrayEntry = useRef<CompatibilityEntry>();
+  useEffect(() => {
+    if (trayEntry?.kind !== "tray" || trayEntry === lastTrayEntry.current)
+      return;
+    lastTrayEntry.current = trayEntry;
+    trayHandler.current(trayEntry.navigation);
+  }, [trayEntry]);
+
+  const leaveGuard = embedded?.leaveGuard;
+  useLayoutEffect(() => {
+    if (!leaveGuard) return;
+    leaveGuard.current = (proceed) => {
+      if (managementBusyRef.current) return;
+      if (hasUnsavedChanges()) setPendingLeave(() => proceed);
+      else proceed();
+    };
+    return () => {
+      leaveGuard.current = null;
+    };
+  }, [leaveGuard]);
 
   // 侧栏、⌘K 进用量统计看全部应用；只有应用页 ⋯ 进来时带应用筛选
   const openPageFromNav = (page: GlobalPage | "settings") => {
@@ -1058,7 +1132,7 @@ function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key === ",") {
+      if (!embedded && mod && event.key === ",") {
         event.preventDefault();
         openSettingsRef.current("general");
         return;
@@ -1101,7 +1175,7 @@ function App() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [Boolean(embedded)]);
 
   const [launchDashboardOpen, setLaunchDashboardOpen] = useState(false);
   const openHermesWebUI = useOpenHermesWebUI(() =>
@@ -1939,9 +2013,11 @@ function App() {
 
   return (
     <WindowControlsContext.Provider
-      value={useAppWindowControls ? <WindowControls /> : null}
+      value={!embedded && useAppWindowControls ? <WindowControls /> : null}
     >
-      <div className="flex h-screen overflow-hidden bg-app text-fg-1 selection:bg-action/25">
+      <div
+        className={`flex overflow-hidden bg-app text-fg-1 selection:bg-action/25 ${embedded ? "min-h-0 flex-1" : "h-screen"}`}
+      >
         <Sidebar
           activeApp={activeApp}
           view={currentView}
@@ -1961,6 +2037,7 @@ function App() {
         <main
           ref={mainScrollRef}
           id="content-area"
+          tabIndex={embedded ? -1 : undefined}
           className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden bg-app"
         >
           {showEnvBanner && envConflicts.length > 0 && (
@@ -2096,8 +2173,9 @@ function App() {
         onCancel={() => setLaunchDashboardOpen(false)}
       />
 
-      <DeepLinkImportDialog />
+      {!embedded && <DeepLinkImportDialog />}
       <FirstRunNoticeDialog
+        autoOpen={!embedded}
         onBeforeOpen={() => {
           // 教程要圈的元素都在供应商页上：从设置 → 关于重新打开时先回到这一页
           closeProviderPanels();
@@ -2109,8 +2187,8 @@ function App() {
           setCurrentView(page);
         }}
       />
-      <NewLayoutDialog />
-      <WhatsNewNotice />
+      {!embedded && <NewLayoutDialog />}
+      {!embedded && <WhatsNewNotice />}
     </WindowControlsContext.Provider>
   );
 }

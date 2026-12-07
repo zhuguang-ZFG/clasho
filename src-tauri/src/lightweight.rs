@@ -5,24 +5,18 @@ use tauri::Manager;
 static LIGHTWEIGHT_MODE: AtomicBool = AtomicBool::new(false);
 
 pub fn enter_lightweight_mode(app: &tauri::AppHandle) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.set_skip_taskbar(true);
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        crate::tray::apply_tray_policy(app, false);
-    }
-
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = crate::main_window::native(app, "进入轻量模式") {
+        #[cfg(target_os = "windows")]
+        crate::document_reader::release_for_window(app);
         crate::save_window_state_before_exit(app);
         window
             .destroy()
             .map_err(|e| format!("销毁主窗口失败: {e}"))?;
+    } else if !is_lightweight_mode() {
+        return Err("主窗口不存在，无法进入轻量模式".into());
     }
-    // else: already in lightweight mode or window not found, just set the flag
+    #[cfg(target_os = "macos")]
+    crate::tray::apply_tray_policy(app, false);
 
     LIGHTWEIGHT_MODE.store(true, Ordering::Release);
     crate::session_manager::cache::global().set_enabled(false);
@@ -37,33 +31,27 @@ pub fn enter_lightweight_mode(app: &tauri::AppHandle) -> Result<(), String> {
 pub fn exit_lightweight_mode(app: &tauri::AppHandle) -> Result<(), String> {
     use tauri::WebviewWindowBuilder;
 
-    if let Some(window) = app.get_webview_window("main") {
-        crate::tray::reveal_main_window(&window, "lightweight-exit");
-        LIGHTWEIGHT_MODE.store(false, Ordering::Release);
-        crate::session_manager::cache::global().set_enabled(true);
-        persist_lightweight_mode(false);
-        crate::tray::refresh_tray_menu(app);
-        log::info!("退出轻量模式");
-        return Ok(());
-    }
-
-    let window_config = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|w| w.label == "main")
-        .ok_or("主窗口配置未找到")?;
-
-    WebviewWindowBuilder::from_config(app, window_config)
-        .map_err(|e| format!("加载主窗口配置失败: {e}"))?
-        .build()
-        .map_err(|e| format!("创建主窗口失败: {e}"))?;
-
-    if let Some(window) = app.get_webview_window("main") {
-        // 重建会重新注册平台的窗口状态恢复钩子。
-        crate::tray::reveal_main_window(&window, "lightweight-recreated");
-    }
+    let (window, source) = if let Some(window) = app.get_window(crate::main_window::LABEL) {
+        (window, "lightweight-exit")
+    } else {
+        let window_config = app
+            .config()
+            .app
+            .windows
+            .iter()
+            .find(|w| w.label == crate::main_window::LABEL)
+            .ok_or("主窗口配置未找到")?;
+        let window = WebviewWindowBuilder::from_config(app, window_config)
+            .map_err(|e| format!("加载主窗口配置失败: {e}"))?
+            .build()
+            .map_err(|e| format!("创建主窗口失败: {e}"))?
+            .as_ref()
+            .window();
+        #[cfg(not(target_os = "linux"))]
+        crate::window_geometry::restore(&window);
+        (window, "lightweight-recreated")
+    };
+    crate::tray::reveal_main_window(&window, source);
 
     LIGHTWEIGHT_MODE.store(false, Ordering::Release);
     crate::session_manager::cache::global().set_enabled(true);

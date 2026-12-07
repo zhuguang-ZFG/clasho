@@ -3,13 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "vite build --base ./ && node scripts/stage-pdf-assets.mjs",
+    "build:desktop": "vite build --base ./ --mode desktop --outDir dist-desktop && node scripts/stage-pdf-assets.mjs dist-desktop",
     "preview": "vite preview --host 127.0.0.1 --strictPort"
   },
   "dependencies": {
     "@noble/hashes": "2.0.1",
+    "dompurify": "3.5.1",
+    "highlight.js": "11.11.1",
+    "image-size": "2.3.0",
+    "marked": "18.4.0",
+    "marked-footnote": "1.4.0",
     "pdfjs-dist": "5.7.284"
   },
   "devDependencies": {

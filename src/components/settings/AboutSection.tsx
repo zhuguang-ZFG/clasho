@@ -178,9 +178,7 @@ export function AboutSection({
           }
         >
           <ExternalLink className="h-3.5 w-3.5" />
-          {t("settings.upstreamProject", {
-            defaultValue: "Upstream: CC Switch",
-          })}
+          {t("settings.upstreamProject")}
         </Button>
       </div>
     </div>

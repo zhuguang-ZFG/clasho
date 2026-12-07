@@ -1,0 +1,283 @@
+//! Windows reader boundary regressions. All documents and paths are synthetic.
+
+use std::{fs, path::Path, task::Poll, time::Duration};
+
+use tauri::PhysicalSize;
+use uuid::Uuid;
+use windows::Win32::Foundation::{STG_E_REVERTED, S_OK};
+
+use super::{
+    files::{self, FileError, Files},
+    stream, ReaderArea, Reason,
+};
+
+const MIB: u64 = 1024 * 1024;
+
+fn local_scratch() -> tempfile::TempDir {
+    // The Windows-under-WSL job intentionally points TEMP at a network path.
+    // The positive controls here must be on a local volume.
+    tempfile::Builder::new()
+        .prefix("clasho-reader-test-")
+        .tempdir_in(dirs::data_local_dir().expect("Windows local application data"))
+        .expect("temporary local reader fixtures")
+}
+
+fn pdf(text: &str) -> Vec<u8> {
+    use std::fmt::Write;
+
+    let contents = format!("BT /F1 18 Tf 20 40 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        format!("<< /Length {} >>\nstream\n{contents}\nendstream", contents.len()),
+    ];
+    let mut document = String::from("%PDF-1.4\n");
+    let mut offsets = [0; 5];
+    for (i, object) in objects.iter().enumerate() {
+        offsets[i] = document.len();
+        write!(document, "{} 0 obj\n{object}\nendobj\n", i + 1).unwrap();
+    }
+    let xref = document.len();
+    document.push_str("xref\n0 6\n0000000000 65535 f \n");
+    for offset in offsets {
+        writeln!(document, "{offset:010} 00000 n ").unwrap();
+    }
+    write!(
+        document,
+        "trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n{xref}\n%%EOF\n"
+    )
+    .unwrap();
+    document.into_bytes()
+}
+
+fn open(files: &Files, path: &Path) -> Uuid {
+    let grant = serde_json::to_value(files.open(path).expect("file selected")).unwrap();
+    Uuid::parse_str(grant["sessionId"].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn rounded_viewport_cannot_extend_the_native_surface() {
+    for (scale, viewport, client) in [(1.25, 651.0, 813), (1.50, 651.0, 976)] {
+        let area = ReaderArea {
+            x: 0.0,
+            y: 90.0,
+            width: 940.0,
+            height: viewport - 90.0,
+            layout_revision: 1,
+            geometry_epoch: 1,
+        };
+        let size = PhysicalSize::new((940.0_f64 * scale).round() as u32, client);
+        let rect = area.physical_bounds(size, scale).unwrap().unwrap();
+        let origin = rect.position.to_physical::<i32>(scale);
+        let extent = rect.size.to_physical::<u32>(scale);
+        assert_eq!(origin.y, (90.0 * scale).round() as i32);
+        assert_eq!(
+            (extent.width, origin.y as u32 + extent.height),
+            (size.width, client)
+        );
+        assert!(matches!(
+            ReaderArea {
+                height: area.height + 2.0,
+                ..area
+            }
+            .physical_bounds(size, scale),
+            Err(Reason::LayoutInvalid)
+        ));
+    }
+}
+
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn positioned_reads_stay_on_the_selected_object_and_generation() {
+    let scratch = local_scratch();
+    let first = scratch.path().join("alpha.pdf");
+    let second = scratch.path().join("bravo.pdf");
+    let a = pdf("alpha");
+    let b = pdf("bravo");
+    fs::write(&first, &a).unwrap();
+    fs::write(&second, &b).unwrap();
+    let files = Files::default();
+    let next = Files::default();
+    let id = open(&files, &first);
+    let other_id = open(&files, &second);
+    assert_eq!(
+        files.session(Uuid::new_v4()).err(),
+        Some(FileError::SessionClosed)
+    );
+    assert_eq!(next.session(id).err(), Some(FileError::SessionClosed));
+    let session = files.session(id).unwrap();
+    let other = files.session(other_id).unwrap();
+    let (head, tail, entire_other) = tokio::join!(
+        files::read(session.clone(), 0, 27),
+        files::read(session.clone(), 27, a.len() as u64 - 27),
+        files::read(other, 0, b.len() as u64),
+    );
+    head.unwrap()
+        .while_open(|bytes| assert_eq!(bytes, &a[..27]))
+        .unwrap();
+    tail.unwrap()
+        .while_open(|bytes| assert_eq!(bytes, &a[27..]))
+        .unwrap();
+    entire_other
+        .unwrap()
+        .while_open(|bytes| assert_eq!(bytes, &b))
+        .unwrap();
+    for (offset, length) in [(0, 0), (0, MIB + 1), (u64::MAX, 2), (a.len() as u64, 1)] {
+        assert_eq!(
+            files::read(session.clone(), offset, length).await.err(),
+            Some(FileError::RangeInvalid)
+        );
+    }
+    files::read(session.clone(), a.len() as u64 - 1, 1)
+        .await
+        .unwrap()
+        .while_open(|bytes| assert_eq!(bytes, &a[a.len() - 1..]))
+        .unwrap();
+
+    let renamed = scratch.path().join("retired.pdf");
+    assert_eq!(
+        fs::rename(&first, &renamed).unwrap_err().raw_os_error(),
+        Some(32)
+    );
+    let closed = serde_json::to_value(files.close(id).await.unwrap()).unwrap();
+    assert_eq!(
+        closed,
+        serde_json::json!({"revoked": true,"released": true})
+    );
+    assert_eq!(
+        files::read(session, 0, 1).await.err(),
+        Some(FileError::SessionClosed)
+    );
+    fs::rename(&first, renamed).unwrap();
+    fs::write(&first, &b).unwrap();
+    let replacement = open(&next, &first);
+    assert_ne!(replacement, id);
+    files::read(next.session(replacement).unwrap(), 0, b.len() as u64)
+        .await
+        .unwrap()
+        .while_open(|bytes| assert_eq!(bytes, &b))
+        .unwrap();
+    files.revoke();
+    assert!(files.drained());
+    assert_eq!(
+        files.session(other_id).err(),
+        Some(FileError::SessionClosed)
+    );
+}
+
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn file_count_is_shared_by_reader_generations() {
+    let scratch = local_scratch();
+    let path = scratch.path().join("fixture.pdf");
+    fs::write(&path, pdf("fixture")).unwrap();
+    let first = Files::default();
+    let second = Files::default();
+    for _ in 0..3 {
+        let sessions: Vec<_> = (0..12).map(|_| open(&first, &path)).collect();
+        assert_eq!(second.open(&path).err(), Some(FileError::LimitExceeded));
+        for id in sessions {
+            assert_eq!(
+                serde_json::to_value(first.close(id).await.unwrap()).unwrap()["released"],
+                true
+            );
+        }
+        let id = open(&second, &path);
+        second.close(id).await.unwrap();
+    }
+    fs::rename(&path, scratch.path().join("reopened.pdf")).unwrap();
+}
+
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes() {
+    let scratch = local_scratch();
+    let path = scratch.path().join("fixture.pdf");
+    let expected = pdf("queued response");
+    fs::write(&path, &expected).unwrap();
+    let files = Files::default();
+    let id = open(&files, &path);
+    let session = files.session(id).unwrap();
+    let mut streams = Vec::new();
+    for _ in 0..4 {
+        streams.push(stream::response_stream(
+            files::read(session.clone(), 0, expected.len() as u64)
+                .await
+                .unwrap(),
+        ));
+    }
+    let mut queued: Vec<_> = (0..8)
+        .map(|_| Box::pin(files::read(session.clone(), 0, 1)))
+        .collect();
+    for read in &mut queued {
+        assert!(matches!(futures::poll!(read), Poll::Pending));
+    }
+    assert_eq!(
+        files::read(session.clone(), 0, 1).await.err(),
+        Some(FileError::Busy)
+    );
+
+    let mut output = vec![0u8; expected.len()];
+    let mut count = 0;
+    let completed = streams.pop().unwrap();
+    assert_eq!(
+        unsafe {
+            completed.Read(
+                output.as_mut_ptr().cast(),
+                output.len() as u32,
+                Some(&mut count),
+            )
+        },
+        S_OK
+    );
+    assert_eq!(count as usize, expected.len());
+    assert_eq!(output, expected);
+    let first = queued.remove(0).await.unwrap();
+    first.while_open(|bytes| assert_eq!(bytes, b"%")).unwrap();
+    // Hold the newly admitted result so no queue entry can get ahead of close.
+    files.close(id).await.unwrap();
+    for read in queued {
+        assert_eq!(read.await.err(), Some(FileError::SessionClosed));
+    }
+    let held = streams.pop().unwrap();
+    count = 8;
+    assert_eq!(
+        unsafe { held.Read(output.as_mut_ptr().cast(), 8, Some(&mut count)) },
+        STG_E_REVERTED
+    );
+    assert_eq!(count, 0);
+    assert_eq!(
+        first.while_open(|_| ()).err(),
+        Some(FileError::SessionClosed)
+    );
+}
+
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn queued_read_deadline_does_not_release_an_in_flight_response() {
+    let scratch = local_scratch();
+    let path = scratch.path().join("fixture.pdf");
+    fs::write(&path, pdf("timeout")).unwrap();
+    let files = Files::default();
+    let session = files.session(open(&files, &path)).unwrap();
+    let mut held = Vec::new();
+    for _ in 0..4 {
+        held.push(files::read(session.clone(), 0, 1).await.unwrap());
+    }
+    tokio::time::pause();
+    let mut queued = Box::pin(files::read(session.clone(), 1, 1));
+    assert!(matches!(futures::poll!(&mut queued), Poll::Pending));
+    tokio::time::advance(Duration::from_millis(4_999)).await;
+    assert!(matches!(futures::poll!(&mut queued), Poll::Pending));
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert_eq!(queued.await.err(), Some(FileError::Busy));
+    tokio::time::resume();
+    drop(held.pop());
+    files::read(session, 1, 1)
+        .await
+        .unwrap()
+        .while_open(|bytes| assert_eq!(bytes, b"P"))
+        .unwrap();
+}
