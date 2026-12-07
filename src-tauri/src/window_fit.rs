@@ -1,13 +1,8 @@
 //! 恢复主窗口的可用尺寸，并收回显示器工作区内。
 //!
-//! window-state 插件恢复位置时只检查窗口是否和某个显示器的整块区域有交集，
-//! 不看任务栏 / Dock 占掉的部分。窗口底部若曾被拖到任务栏下面，每次启动都会
-//! 恢复到同一位置，底部按钮（例如更新弹窗的按钮）一直被挡住。
-//! 插件也会原样恢复异常小的非零尺寸（#9496），不能只依赖系统的最小尺寸限制。
+//! 工作区排除任务栏和 Dock；旧位置与小屏尺寸都必须在显示前校正。
 
 use tauri::utils::config::WindowConfig;
-#[cfg(not(target_os = "linux"))]
-use tauri::WebviewWindow;
 use tauri::{LogicalSize, Manager, PhysicalPosition, PhysicalSize, Runtime, Window};
 
 /// 物理像素下的矩形。
@@ -97,8 +92,8 @@ fn fit_into(
 
 /// 窗口状态恢复后、首次显示或从托盘唤回时调用。
 #[cfg(not(target_os = "linux"))]
-pub fn fit_to_work_area<R: Runtime>(window: &WebviewWindow<R>) {
-    fit_window_to_work_area(&window.as_ref().window(), None);
+pub fn fit_to_work_area<R: Runtime>(window: &Window<R>) {
+    fit_window_to_work_area(window, None);
 }
 
 #[cfg(target_os = "linux")]

@@ -3715,9 +3715,7 @@ fn navigate(app: &tauri::AppHandle, navigation: TrayNavigation) {
     }
     show_main_window(app);
     if pending {
-        if let Err(e) = app.emit("tray-navigate", ()) {
-            log::error!("发射 tray-navigate 事件失败: {e}");
-        }
+        crate::main_window::notify_renderer(app, "tray-navigate");
     }
     refresh_tray_menu(app);
 }
@@ -3728,7 +3726,7 @@ pub(crate) fn hide_main_to_tray(window: &tauri::Window) -> bool {
         return false;
     }
     // An already-unfocused window may emit no blur/resize.
-    let _ = window.emit("main-window-visibility-changed", ());
+    crate::main_window::notify_visibility(window);
     #[cfg(target_os = "windows")]
     let _ = window.set_skip_taskbar(true);
     #[cfg(target_os = "macos")]
@@ -3738,19 +3736,23 @@ pub(crate) fn hide_main_to_tray(window: &tauri::Window) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn reveal_main_window(window: &tauri::WebviewWindow, _source: &'static str) {
+pub(crate) fn reveal_main_window(window: &tauri::Window, _source: &'static str) {
     crate::macos_tray_window::show(window);
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn reveal_main_window(window: &tauri::WebviewWindow, _source: &'static str) {
+pub(crate) fn reveal_main_window(window: &tauri::Window, _source: &'static str) {
     // 从托盘或静默启动唤回时，同时恢复 Windows 任务栏图标。
     #[cfg(target_os = "windows")]
     let _ = window.set_skip_taskbar(false);
     let _ = window.unminimize();
     #[cfg(not(target_os = "linux"))]
     crate::window_fit::fit_to_work_area(window);
-    let _ = window.show();
+    if let Err(error) = window.show() {
+        log::warn!("唤回主窗口失败 ({_source}): {error}");
+        return;
+    }
+    crate::main_window::notify_visibility(window);
     let _ = window.set_focus();
     #[cfg(target_os = "linux")]
     crate::linux_fix::nudge_main_window(window.clone(), _source);
@@ -3758,7 +3760,7 @@ pub(crate) fn reveal_main_window(window: &tauri::WebviewWindow, _source: &'stati
 
 /// 显示并聚焦主窗口；轻量模式下重建窗口。
 pub fn show_main_window(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = crate::main_window::native(app, "从托盘唤回主窗口") {
         reveal_main_window(&window, "tray-show-main");
     } else if crate::lightweight::is_lightweight_mode() {
         if let Err(e) = crate::lightweight::exit_lightweight_mode(app) {
@@ -4070,7 +4072,9 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
             });
         }
         "open_upstream" => {
-            if let Err(e) = crate::host_open::open_url(app, "https://github.com/farion1231/cc-switch") {
+            if let Err(e) =
+                crate::host_open::open_url(app, "https://github.com/farion1231/cc-switch")
+            {
                 log::error!("打开上游项目失败: {e}");
             }
         }

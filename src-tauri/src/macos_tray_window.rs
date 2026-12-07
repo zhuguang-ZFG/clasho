@@ -13,7 +13,7 @@ use objc2_app_kit::{
     NSWindow, NSWindowDidExitFullScreenNotification, NSWindowWillCloseNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSOperationQueue};
-use tauri::{Manager, WebviewWindow, Window};
+use tauri::{Manager, Window};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -130,7 +130,7 @@ pub fn close_to_tray(window: &Window) -> bool {
 }
 
 /// A second instance or a deep link can also request a show from a worker thread.
-pub fn show(window: &WebviewWindow) {
+pub fn show(window: &Window) {
     let handle = window.clone();
     if let Err(error) = window.run_on_main_thread(move || {
         crate::tray::apply_tray_policy(handle.app_handle(), true);
@@ -140,6 +140,7 @@ pub fn show(window: &WebviewWindow) {
             log::warn!("Could not show the main window: {error}");
             return;
         }
+        crate::main_window::notify_visibility(&handle);
         let _ = handle.set_focus();
         let Ok(ptr) = handle.ns_window() else { return };
         let window_id = ptr as usize;

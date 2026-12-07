@@ -3903,10 +3903,7 @@ fn grok_bound_card_leaves_auth_alone_when_cli_already_uses_the_account() {
     ProviderService::switch(&state, AppType::GrokBuild, "grok-a").expect("switch");
 
     assert_eq!(std::fs::read(&auth_path).unwrap(), auth);
-    assert!(!home
-        .join(".clasho")
-        .join("grok-login-stash.json")
-        .exists());
+    assert!(!home.join(".clasho").join("grok-login-stash.json").exists());
 }
 
 #[test]

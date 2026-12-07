@@ -1184,6 +1184,10 @@ pub fn get_settings() -> AppSettings {
     read_settings().clone()
 }
 
+pub(crate) fn get_usage_display() -> Option<UsageDisplaySettings> {
+    read_settings().usage_display.clone()
+}
+
 pub fn get_settings_for_frontend() -> AppSettings {
     let mut settings = get_settings();
     if let Some(sync) = &mut settings.webdav_sync {

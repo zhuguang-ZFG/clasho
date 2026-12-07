@@ -13,14 +13,15 @@ import {
 } from "recharts";
 import { Loader2 } from "lucide-react";
 import { usageApi } from "@/lib/api";
-import { useMoneyFormat } from "@/hooks/useMoneyFormat";
-import { useSettingsQuery } from "@/lib/query/settings";
 import { resolveUsageRange, getUsageRangePresetLabel } from "@/lib/usageRange";
 import {
   fmtInt,
   formatHitRatePercent,
+  formatMoney,
+  formatMoneyTick,
   formatTokensCompact,
   getLocaleFromLanguage,
+  resolveMoneyDisplay,
   resolveTrendChartType,
 } from "@/components/usage/format";
 import {
@@ -31,6 +32,7 @@ import {
 } from "@/components/usage/UsageTrendChart";
 import type { DailyStats, UsageSummary } from "@/types/usage";
 import { cn } from "@/lib/utils";
+import { trayPanelApi } from "./api";
 
 const RANGES = ["today", "7d", "30d", "all"] as const;
 type Range = (typeof RANGES)[number];
@@ -201,9 +203,15 @@ export function UsageTab({
   visible: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const { money, moneyTick, rate } = useMoneyFormat();
-  // 柱形图 / 曲线面积图跟主窗口用量「设置」里选的一样
-  const { data: settings } = useSettingsQuery();
+  // 托盘有独立的 QueryClient；每次弹出会使其设置缓存失效。
+  const { data: settings } = useQuery({
+    queryKey: ["settings"],
+    queryFn: async () => ({
+      usageDisplay: (await trayPanelApi.usageDisplay()) ?? undefined,
+    }),
+  });
+  const display = resolveMoneyDisplay(settings?.usageDisplay);
+  const { rate } = display;
   const chartType = resolveTrendChartType(settings?.usageDisplay);
   const Chart = chartType === "bar" ? BarChart : AreaChart;
   const [range, setRange] = useState<Range>(() =>
@@ -245,7 +253,7 @@ export function UsageTab({
 
   const summary = data?.summary;
   // 显示币种的符号（从 0 的刻度里取，跟着设置里的币种）
-  const currencySymbol = moneyTick(0).replace(/[\d.,\s-]/g, "");
+  const currencySymbol = formatMoneyTick(0, display).replace(/[\d.,\s-]/g, "");
   const rangeLabel = getUsageRangePresetLabel(range, t);
   const dataKey =
     metric === "cost"
@@ -255,7 +263,7 @@ export function UsageTab({
         : "tokens";
   const formatValue = (point: UsageTrendChartPoint) =>
     metric === "cost"
-      ? money(point.cost, 4)
+      ? formatMoney(point.cost, 4, display)
       : metric === "requests"
         ? fmtInt(point.requests, locale)
         : formatTokensCompact(point.tokens, locale);
@@ -289,7 +297,7 @@ export function UsageTab({
           <div className="grid grid-cols-2 gap-1.5">
             <Stat
               label={t("usage.totalCost")}
-              value={money(summary.totalCost, 2)}
+              value={formatMoney(summary.totalCost, 2, display)}
             />
             <Stat
               label={t("usage.totalRequests")}

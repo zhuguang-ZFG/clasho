@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 一个主窗口、一个安装包；新增「文档」页，不能另开 SumatraPDF、浏览器窗口或常驻监听端口。
-- 仅只读 PDF，不加打印、批注、OCR、其他格式或系统文件关联。不发送文档给 Agent，不接触现有服务配置、系统代理、生产凭据或真实敏感文档。
+- 本计划只验收 PDF，不加打印、批注、OCR 或系统文件关联。[Markdown 阅读](2026-12-07-clasho-markdown-reader.md)共用文档页，按独立计划验收。不发送文档给 Agent，不接触现有服务配置、系统代理、生产凭据或真实敏感文档。
 - 独立于 [阶段 0](2026-12-06-clasho-phase0.md) 和[芯舟客户端](2026-12-06-clasho-chipdeck-config-client.md)；不能用本计划的结果放行模型或网络功能。
 - 已有浏览器预览继续走浏览器 `File` 对象；不把原生桥暴露给浏览器版本，不把 WebView DOM 文件选择当作桌面权限证据。
 - 测试、执行入口及策略遵循操作员基线。新用例先走审查；未获认可或 `task_verify run` 未实际覆盖，单列未验证。关闭权限控制来跑通测试不是通过。
@@ -33,10 +33,10 @@
 | 文件 | 职责 |
 |---|---|
 | `src-tauri/Cargo.toml`、`Cargo.lock`（在同目录）、`build.rs`、`tauri.conf.json`、`capabilities/default.json` | 固定运行时、登记完整的应用命令 ACL，主页面权限按 WebView 标签而非原生窗口继承。 |
-| `src-tauri/src/lib.rs`、`src-tauri/src/document_reader/{mod,assets,files,tests}.rs`、`src-tauri/capabilities/document-reader.json` | 接线、受限资源源、原生选择／拖放、会话及二进制读、用例和阅读器最小权限。 |
-| `src/App.tsx`、`src/features/document-reader/ReaderPane.tsx` | 同一窗口的导航、内容区域边界及挂载销毁。 |
-| `modules/document-reader/src/{app,pdf-session,positions,file-source}.js` | 浏览器／桌面文件来源适配，复用现有 UI、懒加载渲染和历史逻辑。 |
-| `modules/document-reader/scripts/stage-pdf-assets.mjs`、根 `vite.config.ts`、根 `package.json` | 阅读构建产物接入桌面生产打包，包括 decoder、CMap、字体和许可。保持现有独立阅读构建可运行。 |
+| `src-tauri/src/document_reader.rs`、`src-tauri/src/document_reader/`、`src-tauri/capabilities/document-reader.json` | 独立源、原生选择／拖放、会话、二进制读与最小权限。 |
+| `src/components/workbench/{Workbench,ReaderPane}.tsx` | 同窗导航、内容区边界、挂载销毁与焦点落点。 |
+| `modules/document-reader/src/{app,pdf-session,positions,file-source}.js`、`src/lib/api/nativeReaderFiles.ts` | 两种文件来源，复用一套界面、懒加载和阅读历史。 |
+| `modules/document-reader/scripts/stage-pdf-assets.mjs`、`src-tauri/{tauri.windows.conf.json,reader_assets_build.rs}` | Windows 构建嵌入阅读资源、许可证及解码依赖；保留独立浏览器构建。 |
 
 共享前端契约：`FileSource` 提供 `name: string`、`size: number`、`read(offset, length, signal): Promise<Uint8Array>`、`identity(signal): Promise<string>`、`close(): Promise<void>`。读取每段 `1..1_048_576` 字节且 `offset + length <= size`。桌面 `read` 用有界二进制回执，不把文件编码进 JSON；浏览器适配器继续对已选文件分段读。身份由各自运行环境产生，只有本地阅读位置使用，不跨环境迁移。
 
@@ -54,7 +54,7 @@
 独立探针已在 Windows WebView2 的 125% 缩放下验证同窗两代子 WebView、包内 PDF worker 与合成 ACL；以下仍为真实产品验证，探针不接主工作台、托盘或文件 IPC。
 
 - [ ] 按[原生阅读器迁移契约](../specs/2026-12-06-clasho-native-reader.md#3-现有底座迁移区域阻断项)迁移主窗口查找、轻量模式、托盘和几何。通过真实工作台以 `https://clasho-reader.localhost` 挂载独立 `document-reader-*` 子 WebView，确认关闭再打开使用新代际，实际缩放、导航和准许的资源行为成立。
-- [ ] 为应用命令使用 `AppManifest::commands` 及精确 capability；把原来针对 `windows: ["main"]` 的主权限改为命中主 WebView 的独立规则，清点其他窗口／WebView 通配与插件默认授权。阅读器只给前述命令和回执，调用方身份必须由原生传输与当前代际核对。包内资产从固定 `dist/reader/` 清单解析，不接受磁盘路径。对 HTML、脚本及 worker 设置各自 CSP；禁止非资源源的加载、导航、弹窗和下载，不混用主工作台的外网规则。
+- [ ] 为应用命令使用 `AppManifest::commands` 及精确 capability，权限按 WebView 匹配，不能由父窗口继承。专用传输核对固定源与当前代际，只允许四个文件命令，不开放通用 IPC。`dist-desktop/` 从锁定源码生成，将清单内资源嵌入 Windows 可执行文件；运行时不接受磁盘路径。分别约束文档和 worker，禁止外部请求、导航、弹窗及下载。
 - [ ] 用真实候选的两类页面验证：主工作台已有无副作用的配置查询仍成功，阅读器调用同命令明确被拒且原生处理次数为零；主页面或已销毁的阅读器代际也不能消费该阅读器会话。使用独立无副作用测试样本核对外部链接和资源请求不离开阅读器。若专用源、worker 或 ACL 无法在锁定 Windows 基线上同时成立，停止并修设计，不共享主工作台权限或改绑定回环服务。
 
 ## 任务 2：原生文件授权、分段读与撤销

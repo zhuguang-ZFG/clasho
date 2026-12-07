@@ -13,23 +13,25 @@
     <div class="row">
       <span class="privacy">仅本地 · 不上传</span>
       <button id="forget" type="button" class="quiet">清空阅读位置</button>
-      <button id="open" type="button" class="primary">打开 PDF</button>
-      <input type="file" id="files" accept=".pdf,application/pdf" multiple hidden>
+      <button id="open" type="button" class="primary">打开文档</button>
+      <input type="file" id="files" accept=".pdf,.md,.markdown,application/pdf,text/markdown" multiple hidden>
     </div>
   </header>
   <main id="drop-area">
-    <div id="tabs" role="tablist" aria-label="打开的 PDF" hidden></div>
+    <div id="tabs" role="tablist" aria-label="打开的文档" hidden></div>
     <div id="tools" class="tools" hidden>
-      <div class="row" role="group" aria-label="页面">
+      <div class="row" role="group" aria-label="阅读导航">
         <button id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar">目录与缩略图</button>
-        <button id="previous" type="button">上一页</button>
-        <form id="page-form" class="row">
-          <label class="sr" for="page">页码</label>
-          <input id="page" type="number" min="1" step="1" required>
-          <button type="submit" aria-label="跳转到页码">跳转</button>
-          <span id="page-count"></span>
-        </form>
-        <button id="next" type="button">下一页</button>
+        <div id="pdf-navigation" class="row" role="group" aria-label="页面">
+          <button id="previous" type="button">上一页</button>
+          <form id="page-form" class="row">
+            <label class="sr" for="page">页码</label>
+            <input id="page" type="number" min="1" step="1" required>
+            <button type="submit" aria-label="跳转到页码">跳转</button>
+            <span id="page-count"></span>
+          </form>
+          <button id="next" type="button">下一页</button>
+        </div>
         <label class="sr" for="zoom">缩放</label>
         <select id="zoom">
           <option value="page-width">适合宽度</option><option value="page-fit">适合页面</option>
@@ -56,9 +58,9 @@
       </aside>
       <div id="stage" aria-label="阅读区">
         <section id="empty" class="welcome">
-          <div class="file-icon" aria-hidden="true">PDF</div>
-          <h1>打开本地 PDF</h1>
-          <p>将文件拖到这里，或从电脑中选择。无需启动代理或 Agent。</p>
+          <div class="file-icon" aria-hidden="true">PDF / MD</div>
+          <h1>打开本地文档</h1>
+          <p>选择或拖入 PDF、.md 或 .markdown 文件。无需联网或启动 Agent。</p>
           <button id="open-empty" class="primary" type="button">选择文件</button>
         </section>
       </div>

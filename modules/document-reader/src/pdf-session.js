@@ -4,15 +4,17 @@ import {
 import { EventBus, FindState, PDFFindController, PDFLinkService, PDFSinglePageViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url&no-inline';
 import 'pdfjs-dist/web/pdf_viewer.css';
+import { fileError } from './file-source.js';
 
 const resources = new URL(`${import.meta.env.BASE_URL}pdf-resources/`, document.baseURI);
 const chunkSize = 64 * 1024;
 const maxReadSize = 1024 * 1024;
 
 class SelectedFileRange extends PDFDataRangeTransport {
-  constructor(file, initial, onFailure) {
+  constructor(file, initial, signal, onFailure) {
     super(file.size, initial, true);
     this.file = file;
+    this.signal = signal;
     this.onFailure = onFailure;
   }
 
@@ -24,7 +26,7 @@ class SelectedFileRange extends PDFDataRangeTransport {
         throw new RangeError();
       }
       const read = async (offset, length) => {
-        const data = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+        const data = await file.read(offset, length, this.signal);
         if (data.length !== length) throw new Error('File changed');
         return data;
       };
@@ -38,8 +40,8 @@ class SelectedFileRange extends PDFDataRangeTransport {
         }
       }
       if (this.file) this.onDataRange(begin, bytes);
-    } catch {
-      if (this.file) this.onFailure('文件不可读或已被替换。请重新打开。');
+    } catch (error) {
+      if (this.file) this.onFailure(error.code ? fileError(error) : '文件不可读或已被替换。请重新打开。');
     }
   }
 
@@ -47,9 +49,9 @@ class SelectedFileRange extends PDFDataRangeTransport {
 }
 
 export async function openPdf(file, signal, onPassword, onFailure) {
-  const initial = new Uint8Array(await file.slice(0, chunkSize).arrayBuffer());
+  const initial = await file.read(0, Math.min(file.size, chunkSize), signal);
   signal.throwIfAborted();
-  const range = new SelectedFileRange(file, initial, onFailure);
+  const range = new SelectedFileRange(file, initial, signal, onFailure);
   const port = new Worker(workerUrl, { type: 'module' });
   const worker = PDFWorker.create({ port, verbosity: VerbosityLevel.ERRORS });
   const task = getDocument({

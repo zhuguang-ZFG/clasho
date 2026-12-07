@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AppId } from "@/lib/api/types";
 import type { AppMode } from "@/types/proxy";
+import type { UsageDisplaySettings } from "@/types";
 
 /** 面板文案（后端 `tray_panel::PanelTexts`），随方位一起下发。 */
 export interface PanelTexts {
@@ -147,4 +148,6 @@ export const trayPanelApi = {
     invoke<void>("tray_panel_layout", { layout }),
   hide: () => invoke<void>("tray_panel_hide"),
   action: (id: string) => invoke<void>("tray_panel_action", { id }),
+  usageDisplay: () =>
+    invoke<UsageDisplaySettings | null>("tray_panel_usage_display"),
 };

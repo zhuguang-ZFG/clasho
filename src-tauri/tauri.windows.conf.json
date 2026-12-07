@@ -1,5 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "features": ["bundled-reader"],
+    "beforeBuildCommand": "npm --prefix modules/document-reader run build:desktop && pnpm run build:renderer",
+    "beforeDevCommand": "npm --prefix modules/document-reader run build:desktop && pnpm run dev:renderer"
+  },
   "app": {
     "windows": [
       {
@@ -15,7 +20,8 @@
         "minHeight": 480,
         "resizable": true,
         "fullscreen": false,
-        "center": true
+        "center": true,
+        "dragDropEnabled": false
       }
     ]
   }

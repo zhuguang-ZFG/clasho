@@ -36,3 +36,5 @@
 *.ttf binary
 *.exe binary
 *.dll binary
+
+modules/document-reader/**/*.mjs text eol=lf

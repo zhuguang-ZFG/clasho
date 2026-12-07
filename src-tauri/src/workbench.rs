@@ -5,6 +5,8 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use tauri::webview::Webview;
+#[cfg(target_os = "windows")]
+use tauri::Manager;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -35,6 +37,16 @@ impl Unavailable {
             explanation,
         }
     }
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum CommandAvailability {
+    #[cfg(target_os = "windows")]
+    Available {
+        state: Availability,
+    },
+    Unavailable(Unavailable),
 }
 
 #[derive(Serialize)]
@@ -81,11 +93,23 @@ pub(crate) struct WorkbenchSnapshot {
     gateway: ServiceStatus,
     network: ServiceStatus,
     navigation: Navigation,
-    geometry_epoch: Option<u64>,
     summary: serde_json::Value,
-    commands: BTreeMap<&'static str, Unavailable>,
+    commands: BTreeMap<&'static str, CommandAvailability>,
     notices: [(); 0],
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkbenchProjection {
+    #[serde(flatten)]
+    snapshot: &'static WorkbenchSnapshot,
+    geometry_epoch: Option<u64>,
+}
+
+#[cfg(target_os = "windows")]
+const READER_BUNDLED: bool = crate::document_reader::BUNDLED;
+#[cfg(not(target_os = "windows"))]
+const READER_BUNDLED: bool = false;
 
 static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
     let captured_at = Utc::now();
@@ -114,7 +138,7 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
         (
             "documents",
             "workbench.documents",
-            Some("workbench.documentsReason"),
+            (!READER_BUNDLED).then_some("workbench.documentsReason"),
         ),
         ("settings", "workbench.settings", None),
     ]
@@ -159,10 +183,33 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
     ]
     .into_iter()
     .flat_map(|(keys, reason)| {
-        keys.iter()
-            .map(move |&key| (key, Unavailable::not_in_build(reason)))
+        keys.iter().map(move |&key| {
+            (
+                key,
+                CommandAvailability::Unavailable(Unavailable::not_in_build(reason)),
+            )
+        })
     })
-    .collect();
+    .collect::<BTreeMap<_, _>>();
+    #[cfg(target_os = "windows")]
+    let commands = {
+        let mut commands = commands;
+        if READER_BUNDLED {
+            commands.insert(
+                "reader.mount",
+                CommandAvailability::Available {
+                    state: Availability::Available,
+                },
+            );
+        }
+        commands.insert(
+            "agent.sessions",
+            CommandAvailability::Available {
+                state: Availability::Available,
+            },
+        );
+        commands
+    };
     let unknown = serde_json::json!({ "value": null, "observedAt": null });
     WorkbenchSnapshot {
         schema_version: 1,
@@ -181,7 +228,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
             active_section: "agent",
             settings_section: None,
         },
-        geometry_epoch: None,
         summary: serde_json::json!({
             "agent": { "profiles": unknown, "unverified": unknown, "needsReload": unknown,
                        "pendingRestore": unknown, "conflicts": unknown },
@@ -197,11 +243,17 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
 #[tauri::command]
 pub(crate) fn get_workbench_snapshot(
     webview: Webview,
-) -> Result<&'static WorkbenchSnapshot, &'static str> {
+) -> Result<WorkbenchProjection, &'static str> {
     if webview.label() != "main" {
         return Err("workbench_access_denied");
     }
-    Ok(&SNAPSHOT)
+    Ok(WorkbenchProjection {
+        snapshot: &SNAPSHOT,
+        #[cfg(target_os = "windows")]
+        geometry_epoch: Some(crate::document_reader::epoch(webview.app_handle())),
+        #[cfg(not(target_os = "windows"))]
+        geometry_epoch: None,
+    })
 }
 
 const STATUS_TEXT: &[(&str, [&str; 3])] =

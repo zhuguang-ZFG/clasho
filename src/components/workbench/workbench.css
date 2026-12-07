@@ -176,6 +176,17 @@
   padding: clamp(18px, 3vw, 40px);
 }
 
+.wb-reader-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.wb-reader-region {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 .wb-heading {
   margin-bottom: 20px;
 }
@@ -203,6 +214,9 @@
   display: grid;
   gap: 14px;
   align-items: start;
+}
+.wb-session-workbench + .wb-agent {
+  margin-top: 24px;
 }
 .wb-settings {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));

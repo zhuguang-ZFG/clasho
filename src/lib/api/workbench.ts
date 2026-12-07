@@ -20,6 +20,8 @@ export interface WorkbenchSnapshot {
   schemaVersion: 1;
   snapshotId: string;
   dataGeneration: string;
+  geometryEpoch?: number | null;
+  commands?: Record<string, { state: "available" | "unavailable" }>;
   gateway: {
     state: "unavailable";
     reason: "not_in_build";
@@ -49,6 +51,16 @@ const areaReasons: Readonly<Partial<Record<WorkbenchSection, AreaReason>>> = {
 };
 
 const SNAPSHOT_WAIT_MS = 1500;
+
+export function readerGeometryEpoch(snapshot: WorkbenchSnapshot | null) {
+  const epoch = snapshot?.geometryEpoch;
+  return snapshot?.commands?.["reader.mount"]?.state === "available" &&
+    typeof epoch === "number" &&
+    Number.isSafeInteger(epoch) &&
+    epoch > 0
+    ? epoch
+    : null;
+}
 
 export async function readWorkbenchSnapshot(): Promise<WorkbenchSnapshot> {
   let timeout: number | undefined;
@@ -82,7 +94,10 @@ export async function readWorkbenchSnapshot(): Promise<WorkbenchSnapshot> {
       snapshot.navigation.sections.length !== workbenchSections.length ||
       !workbenchSections.every((id, index) => {
         const section = snapshot.navigation.sections[index];
-        const reason = areaReasons[id] ?? null;
+        const reason =
+          id === "documents" && readerGeometryEpoch(snapshot) !== null
+            ? null
+            : (areaReasons[id] ?? null);
         return (
           section?.id === id &&
           section.label === `workbench.${id}` &&

@@ -83,7 +83,13 @@ function initialActivation(request: DeepLinkImportRequest): boolean {
   return request.enabled === true;
 }
 
-export function DeepLinkImportDialog() {
+export function DeepLinkImportDialog({
+  beforeOpen,
+}: { beforeOpen?: () => Promise<boolean> } = {}) {
+  const beforeOpenRef = useRef(beforeOpen);
+  useEffect(() => {
+    beforeOpenRef.current = beforeOpen;
+  }, [beforeOpen]);
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [request, setRequest] = useState<DeepLinkImportRequest | null>(null);
@@ -134,7 +140,8 @@ export function DeepLinkImportDialog() {
     // 返回是否真的显示了；被卸载打断时返回 false，链接留在后端等下次读取
     const showPending = async (pending: PendingDeepLink): Promise<boolean> => {
       if (pending.kind === "error") {
-        if (disposed) return false;
+        const prepare = beforeOpenRef.current;
+        if ((prepare && !(await prepare())) || disposed) return false;
         console.error("Deep link error:", pending);
         toast.error(tRef.current("deeplink.parseError"), {
           description: pending.error,
@@ -157,7 +164,8 @@ export function DeepLinkImportDialog() {
           return true;
         }
       }
-      if (disposed) return false;
+      const prepare = beforeOpenRef.current;
+      if ((prepare && !(await prepare())) || disposed) return false;
       // 与请求一起初始化，避免弹窗先显示旧开关状态，再由 effect 更新。
       setActivateAfterImport(initialActivation(next));
       shownRequestRef.current = next;
@@ -202,8 +210,8 @@ export function DeepLinkImportDialog() {
       }
     };
 
-    const unlisten = listen("deeplink-pending", () => {
-      void processPending();
+    const unlisten = listen("deeplink-pending", () => void processPending(), {
+      target: { kind: "Webview", label: "main" },
     });
     // 冷启动或窗口重建时，链接早于本组件挂载到达，挂载后主动读一次
     void unlisten.then(() => processPending());

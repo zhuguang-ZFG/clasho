@@ -564,8 +564,7 @@ mod tests {
             ["account", "fallback"]
         );
 
-        let writer =
-            rusqlite::Connection::open(home.path().join(".clasho/cc-switch.db")).unwrap();
+        let writer = rusqlite::Connection::open(home.path().join(".clasho/cc-switch.db")).unwrap();
         writer.execute(
             "UPDATE providers SET settings_config = json_remove(settings_config, '$.auth.OPENAI_API_KEY')
              WHERE app_type = 'codex' AND id = 'account'",

@@ -499,7 +499,8 @@ pub async fn get_auto_update_status(
 pub async fn download_app_update(
     app: AppHandle,
 ) -> Result<Option<crate::app_update::ReadyUpdate>, String> {
-    if !crate::app_update::channel_configured(&app) || !crate::app_update::auto_install_supported() {
+    if !crate::app_update::channel_configured(&app) || !crate::app_update::auto_install_supported()
+    {
         return Ok(None);
     }
     crate::app_update::download_latest(&app).await
@@ -525,7 +526,9 @@ pub async fn check_app_update_available(app: AppHandle) -> Result<AppUpdateAvail
         .await
         .map_err(|e| format!("检查更新失败: {e}"))?;
     Ok(match update {
-        Some(update) => AppUpdateAvailability::Available { version: update.version },
+        Some(update) => AppUpdateAvailability::Available {
+            version: update.version,
+        },
         None => AppUpdateAvailability::UpToDate,
     })
 }

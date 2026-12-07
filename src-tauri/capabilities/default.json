@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
-  "windows": ["main"],
+  "description": "主工作台的应用命令与桌面能力，仅授予主 WebView",
+  "webviews": ["main"],
   "permissions": [
+    "main-commands",
     "core:default",
     "opener:default",
     "updater:default",

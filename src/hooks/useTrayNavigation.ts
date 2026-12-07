@@ -67,7 +67,9 @@ export function useTrayNavigation(
 
     void (async () => {
       try {
-        const off = await listen("tray-navigate", () => void take());
+        const off = await listen("tray-navigate", () => void take(), {
+          target: { kind: "Webview", label: "main" },
+        });
         if (disposed) {
           off();
           return;

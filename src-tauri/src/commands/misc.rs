@@ -905,7 +905,7 @@ fn default_flag_for_shell(shell: &str) -> &'static str {
 /// so a Node that only exists in `fnm env` shells is still visible, while every
 /// explicit PATH entry keeps precedence.
 #[cfg(target_os = "windows")]
-pub(super) fn effective_path_string() -> String {
+pub(crate) fn effective_path_string() -> String {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use winreg::RegKey;
 

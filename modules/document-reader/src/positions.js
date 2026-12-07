@@ -8,15 +8,15 @@ const entries = new Map();
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
   if (Array.isArray(saved)) {
-    for (const [id, page, zoom] of saved.slice(-limit)) {
-      if (typeof id === 'string' && Number.isSafeInteger(page) && page > 0 && typeof zoom === 'string') {
-        entries.set(id, { page, zoom });
+    for (const [id, location, zoom] of saved.slice(-limit)) {
+      if (typeof id === 'string' && Number.isSafeInteger(location) && location >= (id.startsWith('md:') ? 0 : 1) && typeof zoom === 'string') {
+        entries.set(id, { location, zoom });
       }
     }
   }
 } catch { /* Storage may be unavailable in a private or restricted context. */ }
 
-export async function fileIdentity(file, signal) {
+export async function browserIdentity(file, signal) {
   const hash = sha256.create().update(new TextEncoder().encode(`${file.name}\0`));
   const reader = file.stream().getReader();
   const cancel = () => { void reader.cancel().catch(() => {}); };
@@ -36,15 +36,27 @@ export async function fileIdentity(file, signal) {
   }
 }
 
-export function loadPosition(id) { return entries.get(id); }
+export function loadPosition(id) {
+  const entry = entries.get(id);
+  return entry && { page: entry.location, zoom: entry.zoom };
+}
 
-export function savePosition(id, page, zoom) {
+export function loadMarkdownPosition(id) {
+  const entry = entries.get(`md:${id}`);
+  return entry && { scroll: entry.location, zoom: entry.zoom };
+}
+
+export function savePosition(id, page, zoom) { save(id, page, zoom); }
+
+export function saveMarkdownPosition(id, scroll, zoom) { save(`md:${id}`, Math.round(scroll), zoom); }
+
+function save(id, location, zoom) {
   const old = entries.get(id);
-  if (old?.page === page && old.zoom === zoom) return;
+  if (old?.location === location && old.zoom === zoom) return;
   entries.delete(id);
-  entries.set(id, { page, zoom });
+  entries.set(id, { location, zoom });
   if (entries.size > limit) entries.delete(entries.keys().next().value);
-  try { localStorage.setItem(storageKey, JSON.stringify(Array.from(entries, ([key, p]) => [key, p.page, p.zoom]))); }
+  try { localStorage.setItem(storageKey, JSON.stringify(Array.from(entries, ([key, p]) => [key, p.location, p.zoom]))); }
   catch { /* This session can still read without persistent history. */ }
 }
 

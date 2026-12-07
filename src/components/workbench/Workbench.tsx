@@ -28,6 +28,7 @@ import { WindowControls } from "@/components/shell/WindowControls";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTrayNavigation } from "@/hooks/useTrayNavigation";
 import {
+  readerGeometryEpoch,
   readWorkbenchSnapshot,
   workbenchSections,
   type WorkbenchSection as Area,
@@ -38,9 +39,11 @@ import { DRAG_REGION_ATTR, isLinux, isWindows } from "@/lib/platform";
 import { usePiCurrentState } from "@/lib/query/pi";
 import { useSettingsQuery } from "@/lib/query/settings";
 import { isTextEditableTarget } from "@/utils/domUtils";
+import { ReaderPane, type LeaveReader } from "./ReaderPane";
 import "./workbench.css";
 
 const CompatibilityTools = lazy(() => import("@/App"));
+const AgentWorkbenchPane = lazy(() => import("./AgentWorkbenchPane"));
 
 const areaIcons = {
   agent: Terminal,
@@ -86,6 +89,7 @@ export function Workbench({
 }) {
   const { t } = useTranslation();
   const desktop = isTauri();
+  const hasLocalSessions = desktop && isWindows();
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [readingSnapshot, setReadingSnapshot] = useState(false);
   const sections = snapshot?.navigation.sections ?? offlineSections;
@@ -101,6 +105,8 @@ export function Workbench({
   const currentState = usePiCurrentState(false, agent);
   const returnArea = useRef<Exclude<Area, "settings">>("agent");
   const leaveGuard = useRef<((proceed: () => void) => void) | null>(null);
+  const leaveReader = useRef<LeaveReader | null>(null);
+  const closeReader = async () => (await leaveReader.current?.()) ?? true;
   const heading = useRef<HTMLHeadingElement>(null);
   const agentHeading = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLElement>(null);
@@ -117,7 +123,11 @@ export function Workbench({
       setEntry(tools);
       setArea(next);
     };
-    if (entry && leaveGuard.current) leaveGuard.current(commit);
+    if (leaveReader.current) {
+      void closeReader().then((released) => {
+        if (released) commit();
+      });
+    } else if (entry && leaveGuard.current) leaveGuard.current(commit);
     else commit();
   };
 
@@ -225,6 +235,8 @@ export function Workbench({
   }, []);
 
   const activeSection = sections.find(({ id }) => id === area);
+  const readerEpoch = desktop ? readerGeometryEpoch(snapshot) : null;
+  const showReader = area === "documents" && readerEpoch !== null;
   const title = t(activeSection?.label ?? `workbench.${area}`);
   const stateLabel = readingSnapshot
     ? t("common.loading")
@@ -326,6 +338,7 @@ export function Workbench({
               className="wb-nav-item"
               type="button"
               key={id}
+              data-workbench-section={id}
               aria-label={label}
               title={reason ? `${label} · ${t(reason)}` : label}
               aria-current={id === area ? "page" : undefined}
@@ -376,15 +389,28 @@ export function Workbench({
           ref={content}
           tabIndex={-1}
         >
-          <div className="wb-page">
+          <div className={`wb-page${showReader ? " wb-reader-page" : ""}`}>
             <header className="wb-heading">
               <p className="wb-eyebrow">{t("workbench.area")}</p>
               <h1 ref={heading} tabIndex={-1}>
                 {title}
               </h1>
-              {area === "agent" && <p>{t("workbench.agentIntro")}</p>}
+              {area === "agent" && (
+                <p>
+                  {t(
+                    hasLocalSessions
+                      ? "workbench.sessions.intro"
+                      : "workbench.agentIntro",
+                  )}
+                </p>
+              )}
               {area === "settings" && <p>{t("workbench.settingsIntro")}</p>}
             </header>
+            {area === "agent" && hasLocalSessions && (
+              <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+                <AgentWorkbenchPane />
+              </Suspense>
+            )}
             {area === "agent" && (
               <div className="wb-agent" data-agent-detail={showAgentDetail}>
                 <section
@@ -499,7 +525,10 @@ export function Workbench({
                 </div>
               </>
             )}
-            {area !== "agent" && area !== "settings" && (
+            {showReader && (
+              <ReaderPane geometryEpoch={readerEpoch} leave={leaveReader} />
+            )}
+            {area !== "agent" && area !== "settings" && !showReader && (
               <section className="wb-card wb-status-card">
                 <h2>
                   <CircleMinus aria-hidden="true" />{" "}
@@ -526,7 +555,7 @@ export function Workbench({
           </div>
         </main>
       )}
-      {desktop && <DeepLinkImportDialog />}
+      {desktop && <DeepLinkImportDialog beforeOpen={closeReader} />}
     </div>
   );
 }

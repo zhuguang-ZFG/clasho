@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "document-reader",
+  "description": "Only the isolated document WebView can request native PDF file operations.",
+  "local": false,
+  "remote": { "urls": ["https://clasho-reader.localhost"] },
+  "webviews": ["document-reader-*"],
+  "platforms": ["windows"],
+  "permissions": ["reader-commands"]
+}
