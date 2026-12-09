@@ -5900,6 +5900,7 @@
         "executable_not_selected": "請重新選擇執行檔。",
         "tool_not_found": "找不到所選工具，請重新尋找已安裝的工具。",
         "pi_launch_failed": "無法準備隔離的 Pi 設定檔，未啟動 Pi 處理程序。",
+        "pi_agent_dir_override": "Pi 工作階段使用隔離的受管目錄，請移除 --agent-dir 後再啟動。",
         "pi_model_override": "Pi 工作階段使用已儲存的受管預設模型，請移除 --model 後再啟動。",
         "host_failed": "本機終端機意外停止。",
         "terminal_start_failed": "Windows 無法在終端機啟動所選工具。",
