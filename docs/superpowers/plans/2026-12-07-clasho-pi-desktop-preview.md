@@ -47,7 +47,7 @@
 
 ## 任务 0：锁定前置与桌面候选身份
 
-- [x] 确认 `evidence/phase0/` 中 P0-1…P0-4 均有 `result: pass`，且指向同一输入锁与候选产物；任一缺失、`unverified` 或哈希不一致则停止，本计划全部保持未验证。2026-12-09 已核对：`final-status` 四项 PASS，同一锁／ISO，`bindings` 16/16；后续桌面候选与 Pi 身份仍按下列任务记录。
+- [x] 确认 `evidence/phase0/` 中 P0-1…P0-4 均有 `result: pass`，且指向同一输入锁与候选产物；任一缺失、`unverified` 或哈希不一致则停止，本计划全部保持未验证。2026-12-09 已核对：`final-status` 四项 PASS，同一锁／ISO，`bindings` 16/16；后续桌面候选与 Pi 身份仍按下列任务记录。**已知缺口：P0-4 verifier 46/46 PASS，但 phase0 计划中的独立 proxy-only 与代理命中子断言未验证；本计划可按该缺口继续开发，`PI-PREVIEW` 放行前须关闭或明确接受风险。**
 - [ ] 记录桌面工作树 `sourceCommit`、前后端锁文件摘要、Windows／WebView2 版本、隔离数据目录与构建入口；确认候选不自动连接生产上游、不读取用户现有 `~/.cc-switch`。
 - [ ] 固定 Pi 可执行文件／包 SHA-256 与 `--version`；准备空的隔离 `PI_CODING_AGENT_DIR` 与无项目级模型覆盖的夹具设置。
 - [ ] 建立或审查 `validation/pi-desktop-preview/` 输入锁；预检仪器：已知合法请求能被上游计数，已知越权路径计数保持 0。
