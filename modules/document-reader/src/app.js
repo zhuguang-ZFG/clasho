@@ -139,8 +139,11 @@ function refreshSidebar() {
 
 function persist(doc) {
   if (!doc.id || doc.saved || !doc.ready || !doc.displayed) return;
-  if (doc.kind === 'markdown') positions.saveMarkdownPosition(doc.id, doc.scroll, doc.zoom);
-  else positions.savePosition(doc.id, doc.page, doc.zoom);
+  if (doc.kind === 'markdown') {
+    positions.saveMarkdownPosition(doc.id,
+      positions.scrollRatio(doc.viewport.scrollTop, doc.viewport.scrollHeight, doc.viewport.clientHeight),
+      doc.zoom);
+  } else positions.savePosition(doc.id, doc.page, doc.zoom);
 }
 
 function captureScroll(doc) {
@@ -163,7 +166,8 @@ function restore(doc) {
     ? saved.zoom : markdown ? '1' : 'page-width';
   doc.view.zoom(doc.zoom);
   if (markdown) {
-    doc.viewport.scrollTop = saved.scroll;
+    doc.viewport.scrollTop = positions.scrollTopForRatio(saved.scrollRatio,
+      doc.viewport.scrollHeight, doc.viewport.clientHeight);
     doc.scroll = doc.viewport.scrollTop;
   } else doc.view.page(Math.min(saved.page, doc.pdf.numPages));
   refreshControls();
