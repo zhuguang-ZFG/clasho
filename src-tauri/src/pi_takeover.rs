@@ -113,12 +113,14 @@ struct TakeoverRecord {
     applied_at: String,
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ManagedRoute {
     pub(crate) generation: String,
     pub(crate) model: String,
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Debug)]
 pub(crate) struct PreparedLaunch {
     pub(crate) dir: PathBuf,
