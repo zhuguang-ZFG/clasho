@@ -39,7 +39,9 @@ describe("managed NewAPI resource status", () => {
 
     render(<ManagedBackendCard desktop />);
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    const retry = screen.getByRole("button", { name: "common.retry" });
+    await waitFor(() => expect(retry).toBeEnabled());
+    fireEvent.click(retry);
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
     expect(invoke).toHaveBeenNthCalledWith(1, "managed_newapi_status");
     expect(invoke).toHaveBeenNthCalledWith(2, "managed_newapi_status");

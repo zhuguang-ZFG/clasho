@@ -274,14 +274,19 @@ struct AttemptEvidence<'a> {
     profile_id: Option<&'a str>,
     caller_key_id: Option<String>,
     grant_revision: Option<&'a str>,
+    /// Alias supplied by the caller; never the actual upstream model identity.
     requested_model: Option<&'a str>,
-    upstream_model: Option<&'a str>,
+    /// Actual upstream model ID, only after linked evidence confirms it.
+    upstream_model_id: Option<&'a str>,
     outcome: Option<&'a str>,
     http_status: Option<u16>,
     attempt_count: u32,
     delivery: Option<&'a str>,
     stream: Option<bool>,
     channel: Option<String>,
+    /// Trusted backend request identifier from `X-Oneapi-Request-Id`.
+    backend_request_id: Option<String>,
+    /// Downstream reference only when its provenance is independently known.
     upstream_request_id: Option<String>,
 }
 
@@ -301,13 +306,14 @@ impl AttemptEvidence<'_> {
             caller_key_id: None,
             grant_revision: None,
             requested_model: None,
-            upstream_model: None,
+            upstream_model_id: None,
             outcome: Some(outcome),
             http_status,
             attempt_count,
             delivery: None,
             stream: None,
             channel: None,
+            backend_request_id: None,
             upstream_request_id: None,
         }
     }
@@ -581,7 +587,6 @@ async fn chat_completions(
     intent.caller_key_id = Some(key_id.to_string());
     intent.grant_revision = Some(&grant.route_revision);
     intent.requested_model = Some(model);
-    intent.upstream_model = Some(model);
     intent.delivery = Some("pending");
     intent.stream = stream;
     state.evidence.record(&intent);
@@ -610,7 +615,6 @@ async fn chat_completions(
             evidence.caller_key_id = Some(key_id.to_string());
             evidence.grant_revision = Some(&grant.route_revision);
             evidence.requested_model = Some(model);
-            evidence.upstream_model = Some(model);
             evidence.delivery = Some(if error.is_connect() {
                 "not_sent"
             } else {
@@ -628,10 +632,9 @@ async fn chat_completions(
     };
 
     let status = response.status();
-    let upstream_request_id = response
+    let backend_request_id = response
         .headers()
         .get("x-oneapi-request-id")
-        .or_else(|| response.headers().get("x-request-id"))
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
     let content_type = response.headers().get(header::CONTENT_TYPE).cloned();
@@ -650,10 +653,9 @@ async fn chat_completions(
     evidence.caller_key_id = Some(key_id.to_string());
     evidence.grant_revision = Some(&grant.route_revision);
     evidence.requested_model = Some(model);
-    evidence.upstream_model = Some(model);
     evidence.delivery = Some("started");
     evidence.stream = stream;
-    evidence.upstream_request_id = upstream_request_id;
+    evidence.backend_request_id = backend_request_id;
     state.evidence.record(&evidence);
 
     let stream = response
@@ -770,6 +772,13 @@ mod tests {
     }
 
     async fn spawn_upstream(status: u16) -> Upstream {
+        spawn_upstream_with_backend_request_id(status, None).await
+    }
+
+    async fn spawn_upstream_with_backend_request_id(
+        status: u16,
+        backend_request_id: Option<&'static str>,
+    ) -> Upstream {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let count = Arc::new(AtomicUsize::new(0));
@@ -786,10 +795,18 @@ mod tests {
                         async move {
                             count.fetch_add(1, Ordering::SeqCst);
                             *last_body.lock().unwrap() = Some(body);
-                            (
+                            let mut response = (
                                 StatusCode::from_u16(status).unwrap(),
                                 Json(json!({"id": "upstream-response", "ok": true})),
                             )
+                                .into_response();
+                            if let Some(id) = backend_request_id {
+                                response.headers_mut().insert(
+                                    "x-oneapi-request-id",
+                                    id.parse().expect("backend request id header"),
+                                );
+                            }
+                            response
                         }
                     },
                 ),
@@ -950,8 +967,12 @@ mod tests {
         let text = fs::read_to_string(path).unwrap();
         let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
         assert_eq!(last["outcome"], "upstream_unavailable");
+        assert_eq!(last["requestedModel"], "clasho-chat");
         assert_eq!(last["delivery"], "not_sent");
         assert_eq!(last["attemptCount"], 1);
+        assert!(last["upstreamModelId"].is_null());
+        assert!(last["backendRequestId"].is_null());
+        assert!(last["upstreamRequestId"].is_null());
     }
 
     #[tokio::test]
@@ -1082,6 +1103,8 @@ mod tests {
         assert_eq!(value["requestId"], "request-1");
         assert_eq!(value["attemptCount"], 0);
         assert!(value["channel"].is_null());
+        assert!(value["upstreamModelId"].is_null());
+        assert!(value["backendRequestId"].is_null());
         assert!(value["upstreamRequestId"].is_null());
         assert!(value["profileId"].is_null());
         assert!(value["delivery"].is_null());
@@ -1115,6 +1138,34 @@ mod tests {
         assert_eq!(last["requestedModel"], "clasho-chat");
         assert_eq!(last["delivery"], "started");
         assert!(last["channel"].is_null());
+        assert!(last["upstreamModelId"].is_null());
+        assert!(last["backendRequestId"].is_null());
+        assert!(last["upstreamRequestId"].is_null());
+    }
+
+    #[tokio::test]
+    async fn backend_request_id_is_not_recorded_as_upstream_request_id() {
+        let upstream = spawn_upstream_with_backend_request_id(200, Some("backend-request-1")).await;
+        let temp = tempdir().unwrap();
+        let evidence_root = temp.path().join("evidence");
+        let gateway = AgentGateway::start(config(upstream.addr, &evidence_root), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"model": "clasho-chat", "messages": [], "stream": false}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let text = fs::read_to_string(path).unwrap();
+        let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
+        assert_eq!(last["requestedModel"], "clasho-chat");
+        assert_eq!(last["backendRequestId"], "backend-request-1");
+        assert!(last["upstreamModelId"].is_null());
         assert!(last["upstreamRequestId"].is_null());
     }
 
