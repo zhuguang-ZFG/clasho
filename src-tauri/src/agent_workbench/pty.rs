@@ -200,12 +200,19 @@ pub(super) struct Pty {
     process: OwnedHandle,
 }
 
+#[derive(Default)]
+pub(super) struct EnvOverrides {
+    pub(super) set: Vec<(OsString, OsString)>,
+    pub(super) remove: Vec<OsString>,
+}
+
 impl Pty {
     pub(super) fn start(
         program: &Path,
         args: &[OsString],
         cwd: &Path,
         path: &OsStr,
+        env: &EnvOverrides,
         cols: u16,
         rows: u16,
         output: impl FnMut(&[u8]) + Send + 'static,
@@ -219,7 +226,7 @@ impl Pty {
             quote(&mut command, arg);
         }
         command.push(0);
-        let environment = environment(path)?;
+        let environment = environment(path, env)?;
         let raw_job = unsafe { CreateJobObjectW(null(), null()) };
         if raw_job.is_null() {
             return Err(io::Error::last_os_error());
@@ -389,7 +396,7 @@ impl Drop for Environment {
     }
 }
 
-fn environment(path: &OsStr) -> io::Result<Vec<u16>> {
+fn environment(path: &OsStr, overrides: &EnvOverrides) -> io::Result<Vec<u16>> {
     let raw = unsafe { GetEnvironmentStringsW() };
     if raw.is_null() {
         return Err(io::Error::last_os_error());
@@ -406,12 +413,23 @@ fn environment(path: &OsStr) -> io::Result<Vec<u16>> {
                 end = end.add(1);
             }
             let entry = std::slice::from_raw_parts(start, end.offset_from(start) as usize);
-            if compare_name(entry, &path) != std::cmp::Ordering::Equal {
+            let overridden = overrides
+                .set
+                .iter()
+                .map(|(key, _)| key)
+                .chain(overrides.remove.iter())
+                .any(|key| matches_key(entry, key));
+            if !overridden && compare_name(entry, &path) != std::cmp::Ordering::Equal {
                 entries.push(entry);
             }
             start = end.add(1);
         }
     }
+    let mut set_entries = Vec::with_capacity(overrides.set.len());
+    for (key, value) in &overrides.set {
+        set_entries.push(environment_entry(key, value)?);
+    }
+    entries.extend(set_entries.iter().map(Vec::as_slice));
     entries.sort_unstable_by(|a, b| compare_name(a, b));
     let mut block =
         Vec::with_capacity(1 + entries.iter().map(|entry| entry.len() + 1).sum::<usize>());
@@ -421,6 +439,37 @@ fn environment(path: &OsStr) -> io::Result<Vec<u16>> {
     }
     block.push(0);
     Ok(block)
+}
+
+fn environment_entry(key: &OsStr, value: &OsStr) -> io::Result<Vec<u16>> {
+    let key: Vec<u16> = key.encode_wide().collect();
+    let value: Vec<u16> = value.encode_wide().collect();
+    if key.is_empty() || key.iter().chain(&value).any(|&unit| unit == 0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid environment entry",
+        ));
+    }
+    if key.contains(&u16::from(b'=')) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "environment name contains '='",
+        ));
+    }
+    let mut entry = Vec::with_capacity(key.len() + value.len() + 1);
+    entry.extend_from_slice(&key);
+    entry.push(u16::from(b'='));
+    entry.extend_from_slice(&value);
+    Ok(entry)
+}
+
+fn matches_key(entry: &[u16], key: &OsStr) -> bool {
+    let mut prefix: Vec<u16> = key.encode_wide().collect();
+    if prefix.is_empty() || prefix.contains(&u16::from(b'=')) {
+        return false;
+    }
+    prefix.push(u16::from(b'='));
+    compare_name(entry, &prefix) == std::cmp::Ordering::Equal
 }
 
 fn compare_name(a: &[u16], b: &[u16]) -> std::cmp::Ordering {
@@ -433,4 +482,53 @@ fn compare_name(a: &[u16], b: &[u16]) -> std::cmp::Ordering {
     }
     unsafe { CompareStringOrdinal(a.as_ptr(), name_len(a), b.as_ptr(), name_len(b), 1) }
         .cmp(&CSTR_EQUAL)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entries(block: &[u16]) -> Vec<String> {
+        block
+            .split(|&unit| unit == 0)
+            .filter(|entry| !entry.is_empty())
+            .map(String::from_utf16_lossy)
+            .collect()
+    }
+
+    #[test]
+    fn environment_applies_and_removes_overrides() {
+        let key = "CLASHO_TEST_PTY_OVERRIDE";
+        let path = OsStr::new("C:\\test-path");
+        let overrides = EnvOverrides {
+            set: vec![(OsString::from(key), OsString::from("managed"))],
+            remove: vec![OsString::from("PATH")],
+        };
+
+        let block = environment(path, &overrides).expect("environment");
+        let entries = entries(&block);
+
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|entry| entry.eq_ignore_ascii_case("PATH=C:\\test-path"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|entry| entry.eq_ignore_ascii_case("CLASHO_TEST_PTY_OVERRIDE=managed"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn environment_rejects_invalid_names_and_values() {
+        let key = OsString::from("BAD=KEY");
+        assert!(environment_entry(&key, OsStr::new("value")).is_err());
+        assert!(environment_entry(OsStr::new(""), OsStr::new("value")).is_err());
+        assert!(environment_entry(OsStr::new("GOOD"), OsStr::new("bad\0value")).is_err());
+    }
 }

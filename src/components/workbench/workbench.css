@@ -327,6 +327,72 @@
   margin: 3px 0 0;
   font-weight: 600;
 }
+.wb-takeover-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px 14px;
+  margin-top: 16px;
+}
+.wb-takeover-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.wb-takeover-field > span {
+  color: var(--wb-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.wb-takeover-input {
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--wb-line);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.wb-takeover-input:disabled {
+  color: var(--wb-muted);
+}
+.wb-takeover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.wb-takeover-actions .wb-action {
+  margin-top: 0;
+}
+.wb-takeover-actions .wb-action:disabled {
+  border: 1px solid var(--wb-line);
+  background: var(--wb-tint);
+  color: var(--wb-muted);
+  cursor: not-allowed;
+}
+.wb-takeover-badge {
+  margin-top: 16px;
+}
+.wb-takeover-badge strong {
+  color: var(--wb-accent);
+}
+.wb-takeover-live {
+  min-height: 1.25em;
+}
+.wb-takeover-preview {
+  margin-top: 16px;
+}
+.wb-takeover-warnings h3 {
+  margin-top: 14px;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.wb-takeover-warnings ul {
+  margin-top: 6px;
+  padding-left: 20px;
+  color: var(--wb-muted);
+}
 .wb-status-card {
   max-width: 640px;
 }

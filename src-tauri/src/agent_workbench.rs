@@ -356,6 +356,14 @@ pub(crate) async fn agent_workbench_start(
     if tool.is_none() && request.tool != "custom" {
         return Err("unknown_tool");
     }
+    if tool.is_some_and(|tool| tool.id == "pi")
+        && request
+            .args
+            .iter()
+            .any(|arg| arg == "--model" || arg.starts_with("--model="))
+    {
+        return Err("pi_model_override");
+    }
     let name = request
         .label
         .as_deref()
@@ -429,9 +437,9 @@ pub(crate) async fn agent_workbench_start(
         let tracked = Arc::clone(&session);
         let result = prepare_session(&session, git, tool, custom, request.args).await;
         match result {
-            Ok(Some((program, workspace, path))) => {
+            Ok(Some((program, workspace, path, pi_dir))) => {
                 let work = async_runtime::spawn_blocking(move || {
-                    run_terminal(session, receive, program, &workspace.cwd, &path);
+                    run_terminal(session, receive, program, &workspace.cwd, &path, pi_dir);
                 });
                 if work.await.is_err() {
                     tracked.finish(None, Some("host_failed"));
@@ -450,7 +458,24 @@ async fn prepare_session(
     tool: Option<&'static launch::Tool>,
     custom: Option<PathBuf>,
     args: Vec<String>,
-) -> Result<Option<(launch::Program, launch::Workspace, OsString)>, &'static str> {
+) -> Result<
+    Option<(
+        launch::Program,
+        launch::Workspace,
+        OsString,
+        Option<PathBuf>,
+    )>,
+    &'static str,
+> {
+    let isolate_pi = tool.is_some_and(|tool| tool.id == "pi");
+    let (id, source, shared) = {
+        let live = session.live.lock_recover();
+        (
+            live.info.id,
+            live.info.source.clone(),
+            matches!(live.info.mode, DirectoryMode::Shared),
+        )
+    };
     let (program, path, storage) = async_runtime::spawn_blocking(move || {
         let path = OsString::from(crate::commands::effective_path_string());
         let mut program = match (tool, custom) {
@@ -467,14 +492,6 @@ async fn prepare_session(
     })
     .await
     .map_err(|_| "discovery_failed")??;
-    let (id, source, shared) = {
-        let live = session.live.lock_recover();
-        (
-            live.info.id,
-            live.info.source.clone(),
-            matches!(live.info.mode, DirectoryMode::Shared),
-        )
-    };
     let _git = if shared { None } else { Some(git.lock().await) };
     if session.live.lock_recover().stop {
         return Ok(None);
@@ -489,7 +506,20 @@ async fn prepare_session(
             return Ok(None);
         }
     }
-    Ok(Some((program, workspace, path)))
+    let pi_dir = if isolate_pi {
+        let config = crate::config::get_app_config_dir();
+        Some(
+            crate::pi_takeover::prepare_launch(
+                &config,
+                crate::pi_takeover::DEFAULT_PROFILE_ID,
+                &id.to_string(),
+            )
+            .map_err(|_| "pi_launch_failed")?,
+        )
+    } else {
+        None
+    };
+    Ok(Some((program, workspace, path, pi_dir)))
 }
 
 fn run_terminal(
@@ -498,17 +528,31 @@ fn run_terminal(
     program: launch::Program,
     cwd: &std::path::Path,
     path: &std::ffi::OsStr,
+    pi_dir: Option<PathBuf>,
 ) {
     if session.live.lock_recover().stop {
         session.finish(None, None);
         return;
     }
+    let env = match pi_dir {
+        Some(dir) => pty::EnvOverrides {
+            set: vec![(
+                OsString::from(crate::pi_takeover::PI_AGENT_DIR_ENV),
+                dir.into_os_string(),
+            )],
+            // Only Convia may provide the caller key. Never inherit it from
+            // the desktop process environment.
+            remove: vec![OsString::from(crate::pi_takeover::CALLER_KEY_ENV)],
+        },
+        None => pty::EnvOverrides::default(),
+    };
     let weak = Arc::downgrade(&session);
     let pty = match pty::Pty::start(
         &program.executable,
         &program.args,
         cwd,
         path,
+        &env,
         100,
         28,
         move |bytes| {

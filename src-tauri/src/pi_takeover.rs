@@ -1,0 +1,1139 @@
+//! Managed Pi takeover profiles.
+//!
+//! A profile owns immutable generations and an atomic active pointer. The Pi
+//! agent directory is only ever read: `models.json` and `settings.json` are
+//! snapshotted, never modified, and `auth.json` is never read or written.
+
+use crate::config::atomic_write_private;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+const SCHEMA_VERSION: u32 = 1;
+const MAX_SOURCE_FILE_BYTES: u64 = 1024 * 1024;
+pub(crate) const DEFAULT_PROFILE_ID: &str = "default";
+pub(crate) const PI_AGENT_DIR_ENV: &str = "PI_CODING_AGENT_DIR";
+pub(crate) const CALLER_KEY_ENV: &str = "CLASHO_CALLER_KEY";
+const DEFAULT_BASE_URL: &str = "http://127.0.0.1:43921/v1";
+const DEFAULT_MODEL_ID: &str = "clasho-chat";
+const PROVIDER_KEY: &str = "clasho";
+const PROVIDER_NAME: &str = "Convia Chat";
+
+static TAKEOVER_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PiDefaults {
+    pub provider: Option<String>,
+    pub model: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PiTakeoverState {
+    None,
+    Active,
+    Conflict,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PiTakeoverStatus {
+    pub profile_id: String,
+    pub state: PiTakeoverState,
+    pub active_generation: Option<String>,
+    pub source_dir: Option<String>,
+    pub source_digest: Option<String>,
+    pub defaults_before: Option<PiDefaults>,
+    pub defaults_after: Option<PiDefaults>,
+    pub saved: bool,
+    pub verified: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PiTakeoverPreview {
+    pub preview_id: String,
+    pub profile_id: String,
+    pub source_dir: String,
+    pub source_digest: String,
+    pub defaults_before: PiDefaults,
+    pub defaults_after: PiDefaults,
+    pub provider_before: Option<Value>,
+    pub provider_after: Value,
+    pub warnings: Vec<String>,
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PiTakeoverPreviewRequest {
+    pub profile_id: String,
+    pub source_dir: Option<String>,
+    pub base_url: Option<String>,
+    pub model_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewManifest {
+    schema_version: u32,
+    preview_id: String,
+    profile_id: String,
+    source_dir: String,
+    source_digest: String,
+    base_url: String,
+    model_id: String,
+    defaults_before: PiDefaults,
+    defaults_after: PiDefaults,
+    provider_before: Option<Value>,
+    provider_after: Value,
+    warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TakeoverRecord {
+    schema_version: u32,
+    generation: String,
+    source_dir: String,
+    source_digest: String,
+    defaults_before: PiDefaults,
+    defaults_after: PiDefaults,
+    applied_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TakeoverError {
+    InvalidProfile,
+    InvalidSource,
+    SourceChanged,
+    ProviderConflict,
+    PreviewMissing,
+    ActiveConflict,
+    InvalidGeneration,
+}
+
+impl TakeoverError {
+    fn code(self) -> &'static str {
+        match self {
+            Self::InvalidProfile => "invalid_profile",
+            Self::InvalidSource => "invalid_source",
+            Self::SourceChanged => "source_changed",
+            Self::ProviderConflict => "provider_conflict",
+            Self::PreviewMissing => "preview_missing",
+            Self::ActiveConflict => "active_conflict",
+            Self::InvalidGeneration => "invalid_generation",
+        }
+    }
+}
+
+impl std::fmt::Display for TakeoverError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.code())
+    }
+}
+
+type TakeoverResult<T> = std::result::Result<T, TakeoverError>;
+
+/// Read the active pointer and its generation for one managed profile.
+#[tauri::command]
+pub fn pi_takeover_status(profile_id: String) -> Result<PiTakeoverStatus, String> {
+    status_at(&crate::config::get_app_config_dir(), &profile_id).map_err(|error| error.to_string())
+}
+
+/// Build and persist a preview without touching the source Pi directory.
+#[tauri::command]
+pub fn pi_takeover_preview(request: PiTakeoverPreviewRequest) -> Result<PiTakeoverPreview, String> {
+    preview_at(&crate::config::get_app_config_dir(), request).map_err(|error| error.to_string())
+}
+
+/// Promote a preview into an immutable generation and point the profile at it.
+#[tauri::command]
+pub fn pi_takeover_apply(
+    profile_id: String,
+    preview_id: String,
+) -> Result<PiTakeoverStatus, String> {
+    apply_at(
+        &crate::config::get_app_config_dir(),
+        &profile_id,
+        &preview_id,
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Remove the active pointer while retaining every generation.
+#[tauri::command]
+pub fn pi_takeover_restore(profile_id: String) -> Result<PiTakeoverStatus, String> {
+    restore_at(&crate::config::get_app_config_dir(), &profile_id).map_err(|error| error.to_string())
+}
+
+fn status_at(config_root: &Path, profile_id: &str) -> TakeoverResult<PiTakeoverStatus> {
+    let root = profile_root(config_root, profile_id)?;
+    status_for_root(&root, profile_id)
+}
+
+fn preview_at(
+    config_root: &Path,
+    request: PiTakeoverPreviewRequest,
+) -> TakeoverResult<PiTakeoverPreview> {
+    let root = profile_root(config_root, &request.profile_id)?;
+    let source_dir = resolve_source_dir(request.source_dir)?;
+    let base_url = request
+        .base_url
+        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+    let model_id = request
+        .model_id
+        .unwrap_or_else(|| DEFAULT_MODEL_ID.to_string());
+    let provider_after = provider_node(&base_url, &model_id);
+
+    let _guard = takeover_lock();
+    let snapshot = SourceSnapshot::read(&source_dir)?;
+    let source_digest = snapshot.digest();
+    let source_models = snapshot.document(snapshot.models.as_deref())?;
+    let source_settings = snapshot.document(snapshot.settings.as_deref())?;
+
+    let defaults_before = defaults_from_settings(&source_settings)?;
+    let provider_before = source_provider(&source_models)?;
+    let mut warnings = Vec::new();
+    if let Some(existing) = provider_before.as_ref() {
+        if existing != &provider_after {
+            warnings.push("existing_provider_differs".to_string());
+        }
+    }
+
+    let mut candidate_models = source_models;
+    providers_mut(&mut candidate_models)?.insert(PROVIDER_KEY.to_string(), provider_after.clone());
+    let candidate_settings = settings_with_defaults(source_settings, &model_id)?;
+
+    let defaults_after = PiDefaults {
+        provider: Some(PROVIDER_KEY.to_string()),
+        model: Some(model_id.clone()),
+    };
+    let preview_id = compute_preview_id(&source_digest, &base_url, &model_id);
+    let preview_dir = root.join("previews").join(&preview_id);
+    let models_bytes = json_bytes(&candidate_models)?;
+    let settings_bytes = json_bytes(&candidate_settings)?;
+    let manifest = PreviewManifest {
+        schema_version: SCHEMA_VERSION,
+        preview_id: preview_id.clone(),
+        profile_id: request.profile_id.clone(),
+        source_dir: source_dir.to_string_lossy().to_string(),
+        source_digest: source_digest.clone(),
+        base_url: base_url.clone(),
+        model_id: model_id.clone(),
+        defaults_before: defaults_before.clone(),
+        defaults_after: defaults_after.clone(),
+        provider_before: provider_before.clone(),
+        provider_after: provider_after.clone(),
+        warnings: warnings.clone(),
+    };
+
+    fs::create_dir_all(&preview_dir).map_err(|_| TakeoverError::PreviewMissing)?;
+    atomic_write_private(&preview_dir.join("models.json"), &models_bytes)
+        .map_err(|_| TakeoverError::PreviewMissing)?;
+    atomic_write_private(&preview_dir.join("settings.json"), &settings_bytes)
+        .map_err(|_| TakeoverError::PreviewMissing)?;
+    atomic_write_private(&preview_dir.join("preview.json"), &json_bytes(&manifest)?)
+        .map_err(|_| TakeoverError::PreviewMissing)?;
+
+    Ok(PiTakeoverPreview {
+        preview_id,
+        profile_id: request.profile_id,
+        source_dir: source_dir.to_string_lossy().to_string(),
+        source_digest,
+        defaults_before,
+        defaults_after,
+        provider_before,
+        provider_after,
+        warnings,
+        verified: false,
+    })
+}
+
+fn apply_at(
+    config_root: &Path,
+    profile_id: &str,
+    preview_id: &str,
+) -> TakeoverResult<PiTakeoverStatus> {
+    let root = profile_root(config_root, profile_id)?;
+    if !is_lower_hex_64(preview_id) {
+        return Err(TakeoverError::PreviewMissing);
+    }
+
+    let _guard = takeover_lock();
+    let preview_dir = root.join("previews").join(preview_id);
+    let manifest_bytes =
+        fs::read(preview_dir.join("preview.json")).map_err(|_| TakeoverError::PreviewMissing)?;
+    let manifest: PreviewManifest =
+        serde_json::from_slice(&manifest_bytes).map_err(|_| TakeoverError::PreviewMissing)?;
+    if manifest.schema_version != SCHEMA_VERSION
+        || manifest.preview_id != preview_id
+        || manifest.profile_id != profile_id
+        || compute_preview_id(
+            &manifest.source_digest,
+            &manifest.base_url,
+            &manifest.model_id,
+        ) != preview_id
+    {
+        return Err(TakeoverError::PreviewMissing);
+    }
+
+    let models_bytes =
+        fs::read(preview_dir.join("models.json")).map_err(|_| TakeoverError::PreviewMissing)?;
+    let settings_bytes =
+        fs::read(preview_dir.join("settings.json")).map_err(|_| TakeoverError::PreviewMissing)?;
+
+    let source_dir = PathBuf::from(&manifest.source_dir);
+    let snapshot = SourceSnapshot::read(&source_dir)?;
+    if snapshot.digest() != manifest.source_digest {
+        return Err(TakeoverError::SourceChanged);
+    }
+    let source_models = snapshot.document(snapshot.models.as_deref())?;
+    let source_settings = snapshot.document(snapshot.settings.as_deref())?;
+    if source_provider(&source_models)? != manifest.provider_before
+        || defaults_from_settings(&source_settings)? != manifest.defaults_before
+    {
+        return Err(TakeoverError::PreviewMissing);
+    }
+    if let Some(existing) = source_provider(&source_models)? {
+        if existing != manifest.provider_after {
+            return Err(TakeoverError::ProviderConflict);
+        }
+    }
+
+    let candidate_models: Value =
+        serde_json::from_slice(&models_bytes).map_err(|_| TakeoverError::PreviewMissing)?;
+    let candidate_settings: Value =
+        serde_json::from_slice(&settings_bytes).map_err(|_| TakeoverError::PreviewMissing)?;
+    if candidate_models.as_object().is_none()
+        || candidate_settings.as_object().is_none()
+        || source_provider(&candidate_models)?
+            .as_ref()
+            .map_or(true, |provider| provider != &manifest.provider_after)
+        || defaults_from_settings(&candidate_settings)? != manifest.defaults_after
+    {
+        return Err(TakeoverError::PreviewMissing);
+    }
+
+    let generation = new_generation_id();
+    let applied_at = chrono::Utc::now().to_rfc3339();
+    let record = TakeoverRecord {
+        schema_version: SCHEMA_VERSION,
+        generation: generation.clone(),
+        source_dir: manifest.source_dir.clone(),
+        source_digest: manifest.source_digest.clone(),
+        defaults_before: manifest.defaults_before.clone(),
+        defaults_after: manifest.defaults_after.clone(),
+        applied_at,
+    };
+    let generation_dir = root.join("generations").join(&generation);
+    fs::create_dir_all(root.join("generations")).map_err(|_| TakeoverError::InvalidGeneration)?;
+    if generation_dir.exists() {
+        return Err(TakeoverError::InvalidGeneration);
+    }
+    fs::create_dir(&generation_dir).map_err(|_| TakeoverError::InvalidGeneration)?;
+
+    let written = (|| -> TakeoverResult<()> {
+        atomic_write_private(&generation_dir.join("models.json"), &models_bytes)
+            .map_err(|_| TakeoverError::InvalidGeneration)?;
+        atomic_write_private(&generation_dir.join("settings.json"), &settings_bytes)
+            .map_err(|_| TakeoverError::InvalidGeneration)?;
+        atomic_write_private(
+            &generation_dir.join("generation.json"),
+            &json_bytes(&record)?,
+        )
+        .map_err(|_| TakeoverError::InvalidGeneration)?;
+        atomic_write_private(&root.join("active.json"), &json_bytes(&record)?)
+            .map_err(|_| TakeoverError::ActiveConflict)?;
+        Ok(())
+    })();
+    if let Err(error) = written {
+        let _ = fs::remove_dir_all(&generation_dir);
+        return Err(error);
+    }
+
+    status_for_root(&root, profile_id)
+}
+
+/// Materialize the active generation into a fresh Pi agent directory.
+///
+/// Pi is started with this directory as `PI_CODING_AGENT_DIR`, so it never
+/// reads or writes the user's real `~/.pi/agent`. An empty directory is used
+/// when no managed profile is active. The directory is intentionally separate
+/// from the immutable generation: Pi may write sessions and logs into it.
+pub(crate) fn prepare_launch(
+    config_root: &Path,
+    profile_id: &str,
+    launch_id: &str,
+) -> Result<PathBuf, &'static str> {
+    prepare_launch_at(config_root, profile_id, launch_id).map_err(TakeoverError::code)
+}
+
+fn prepare_launch_at(
+    config_root: &Path,
+    profile_id: &str,
+    launch_id: &str,
+) -> TakeoverResult<PathBuf> {
+    let root = profile_root(config_root, profile_id)?;
+    if !is_safe_component(launch_id, 64) {
+        return Err(TakeoverError::InvalidGeneration);
+    }
+
+    let _guard = takeover_lock();
+    let record = read_active(&root)?;
+    let documents = record
+        .as_ref()
+        .map(|record| generation_documents(&root, record))
+        .transpose()?;
+    let launches = root.join("launches");
+    fs::create_dir_all(&launches).map_err(|_| TakeoverError::InvalidGeneration)?;
+    let launch_dir = launches.join(launch_id);
+    if launch_dir.exists() {
+        return Err(TakeoverError::InvalidGeneration);
+    }
+    fs::create_dir(&launch_dir).map_err(|_| TakeoverError::InvalidGeneration)?;
+
+    let written = (|| -> TakeoverResult<()> {
+        if let Some((models, settings)) = documents {
+            atomic_write_private(&launch_dir.join("models.json"), &models)
+                .map_err(|_| TakeoverError::InvalidGeneration)?;
+            atomic_write_private(&launch_dir.join("settings.json"), &settings)
+                .map_err(|_| TakeoverError::InvalidGeneration)?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = written {
+        let _ = fs::remove_dir_all(&launch_dir);
+        return Err(error);
+    }
+    Ok(launch_dir)
+}
+
+fn restore_at(config_root: &Path, profile_id: &str) -> TakeoverResult<PiTakeoverStatus> {
+    let root = profile_root(config_root, profile_id)?;
+    let _guard = takeover_lock();
+    match fs::remove_file(root.join("active.json")) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(TakeoverError::ActiveConflict),
+    }
+    status_for_root(&root, profile_id)
+}
+
+fn status_for_root(root: &Path, profile_id: &str) -> TakeoverResult<PiTakeoverStatus> {
+    let record = match read_active(root) {
+        Ok(Some(record)) => record,
+        Ok(None) => return Ok(empty_status(profile_id)),
+        Err(error) => return Ok(conflict_status(profile_id, None, error.code())),
+    };
+
+    let mut status = PiTakeoverStatus {
+        profile_id: profile_id.to_string(),
+        state: PiTakeoverState::Conflict,
+        active_generation: Some(record.generation.clone()),
+        source_dir: Some(record.source_dir.clone()),
+        source_digest: Some(record.source_digest.clone()),
+        defaults_before: Some(record.defaults_before.clone()),
+        defaults_after: Some(record.defaults_after.clone()),
+        saved: false,
+        verified: false,
+        reason: None,
+    };
+    match validate_generation(root, &record) {
+        Ok(()) => {
+            status.state = PiTakeoverState::Active;
+            status.saved = true;
+        }
+        Err(error) => status.reason = Some(error.code().to_string()),
+    }
+    Ok(status)
+}
+
+fn empty_status(profile_id: &str) -> PiTakeoverStatus {
+    PiTakeoverStatus {
+        profile_id: profile_id.to_string(),
+        state: PiTakeoverState::None,
+        active_generation: None,
+        source_dir: None,
+        source_digest: None,
+        defaults_before: None,
+        defaults_after: None,
+        saved: false,
+        verified: false,
+        reason: None,
+    }
+}
+
+fn conflict_status(profile_id: &str, generation: Option<&str>, reason: &str) -> PiTakeoverStatus {
+    PiTakeoverStatus {
+        profile_id: profile_id.to_string(),
+        state: PiTakeoverState::Conflict,
+        active_generation: generation.map(str::to_string),
+        source_dir: None,
+        source_digest: None,
+        defaults_before: None,
+        defaults_after: None,
+        saved: false,
+        verified: false,
+        reason: Some(reason.to_string()),
+    }
+}
+
+fn read_active(root: &Path) -> TakeoverResult<Option<TakeoverRecord>> {
+    let bytes = match fs::read(root.join("active.json")) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(TakeoverError::ActiveConflict),
+    };
+    let record: TakeoverRecord =
+        serde_json::from_slice(&bytes).map_err(|_| TakeoverError::ActiveConflict)?;
+    if record.schema_version != SCHEMA_VERSION {
+        return Err(TakeoverError::ActiveConflict);
+    }
+    Ok(Some(record))
+}
+
+fn generation_documents(
+    root: &Path,
+    record: &TakeoverRecord,
+) -> TakeoverResult<(Vec<u8>, Vec<u8>)> {
+    if !is_safe_component(&record.generation, 128) {
+        return Err(TakeoverError::InvalidGeneration);
+    }
+    let generation_dir = root.join("generations").join(&record.generation);
+    if !generation_dir.is_dir() {
+        return Err(TakeoverError::InvalidGeneration);
+    }
+    let generation_bytes = fs::read(generation_dir.join("generation.json"))
+        .map_err(|_| TakeoverError::InvalidGeneration)?;
+    let generation: TakeoverRecord =
+        serde_json::from_slice(&generation_bytes).map_err(|_| TakeoverError::InvalidGeneration)?;
+    if generation.schema_version != SCHEMA_VERSION
+        || generation.generation != record.generation
+        || generation.source_dir != record.source_dir
+        || generation.source_digest != record.source_digest
+        || generation.defaults_before != record.defaults_before
+        || generation.defaults_after != record.defaults_after
+        || generation.applied_at != record.applied_at
+    {
+        return Err(TakeoverError::InvalidGeneration);
+    }
+    let mut documents = Vec::with_capacity(2);
+    for name in ["models.json", "settings.json"] {
+        let path = generation_dir.join(name);
+        let metadata = fs::metadata(&path).map_err(|_| TakeoverError::InvalidGeneration)?;
+        if !metadata.is_file() || metadata.len() > MAX_SOURCE_FILE_BYTES {
+            return Err(TakeoverError::InvalidGeneration);
+        }
+        let bytes = fs::read(&path).map_err(|_| TakeoverError::InvalidGeneration)?;
+        let value: Value =
+            serde_json::from_slice(&bytes).map_err(|_| TakeoverError::InvalidGeneration)?;
+        if value.as_object().is_none() {
+            return Err(TakeoverError::InvalidGeneration);
+        }
+        documents.push(bytes);
+    }
+    let settings = documents.pop().ok_or(TakeoverError::InvalidGeneration)?;
+    let models = documents.pop().ok_or(TakeoverError::InvalidGeneration)?;
+    Ok((models, settings))
+}
+
+fn validate_generation(root: &Path, record: &TakeoverRecord) -> TakeoverResult<()> {
+    generation_documents(root, record).map(|_| ())
+}
+
+fn profile_root(config_root: &Path, profile_id: &str) -> TakeoverResult<PathBuf> {
+    if !is_safe_component(profile_id, 64) {
+        return Err(TakeoverError::InvalidProfile);
+    }
+    Ok(config_root.join("pi-profiles").join(profile_id))
+}
+
+fn is_safe_component(value: &str, max_len: usize) -> bool {
+    !value.is_empty()
+        && value.len() <= max_len
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+fn is_lower_hex_64(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn resolve_source_dir(requested: Option<String>) -> TakeoverResult<PathBuf> {
+    let path = match requested {
+        Some(value) => PathBuf::from(value),
+        None => crate::pi_config::get_pi_agent_dir().map_err(|_| TakeoverError::InvalidSource)?,
+    };
+    if !path.is_absolute() || !path.is_dir() {
+        return Err(TakeoverError::InvalidSource);
+    }
+    Ok(path)
+}
+
+fn takeover_lock() -> MutexGuard<'static, ()> {
+    TAKEOVER_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+}
+
+struct SourceSnapshot {
+    models: Option<Vec<u8>>,
+    settings: Option<Vec<u8>>,
+}
+
+impl SourceSnapshot {
+    fn read(source_dir: &Path) -> TakeoverResult<Self> {
+        if !source_dir.is_absolute() || !source_dir.is_dir() {
+            return Err(TakeoverError::InvalidSource);
+        }
+        Ok(Self {
+            models: read_source_file(&source_dir.join("models.json"))?,
+            settings: read_source_file(&source_dir.join("settings.json"))?,
+        })
+    }
+
+    fn digest(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(b"clasho-pi-takeover-source-v1");
+        for (name, bytes) in [
+            ("models.json", self.models.as_deref()),
+            ("settings.json", self.settings.as_deref()),
+        ] {
+            hasher.update(name.as_bytes());
+            hasher.update([0u8]);
+            match bytes {
+                Some(bytes) => {
+                    hasher.update([1u8]);
+                    hasher.update((bytes.len() as u64).to_le_bytes());
+                    hasher.update(bytes);
+                }
+                None => hasher.update([0u8]),
+            }
+        }
+        format!("{:x}", hasher.finalize())
+    }
+
+    fn document(&self, bytes: Option<&[u8]>) -> TakeoverResult<Value> {
+        parse_document(bytes)
+    }
+}
+
+fn read_source_file(path: &Path) -> TakeoverResult<Option<Vec<u8>>> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(TakeoverError::InvalidSource),
+    };
+    if !metadata.is_file() || metadata.len() > MAX_SOURCE_FILE_BYTES {
+        return Err(TakeoverError::InvalidSource);
+    }
+    let file = File::open(path).map_err(|_| TakeoverError::InvalidSource)?;
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    file.take(MAX_SOURCE_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| TakeoverError::InvalidSource)?;
+    if bytes.len() as u64 > MAX_SOURCE_FILE_BYTES {
+        return Err(TakeoverError::InvalidSource);
+    }
+    Ok(Some(bytes))
+}
+
+fn parse_document(bytes: Option<&[u8]>) -> TakeoverResult<Value> {
+    let Some(bytes) = bytes else {
+        return Ok(Value::Object(Map::new()));
+    };
+    let source = std::str::from_utf8(bytes).map_err(|_| TakeoverError::InvalidSource)?;
+    let value: Value = json5::from_str(source).map_err(|_| TakeoverError::InvalidSource)?;
+    if !value.is_object() {
+        return Err(TakeoverError::InvalidSource);
+    }
+    Ok(value)
+}
+
+fn provider_node(base_url: &str, model_id: &str) -> Value {
+    json!({
+        "name": PROVIDER_NAME,
+        "baseUrl": base_url,
+        "api": "openai-completions",
+        "apiKey": "$CLASHO_CALLER_KEY",
+        "authHeader": true,
+        "models": [{
+            "id": model_id,
+            "name": PROVIDER_NAME,
+            "contextWindow": 16384,
+            "maxTokens": 2048,
+        }],
+    })
+}
+
+fn providers_mut(document: &mut Value) -> TakeoverResult<&mut Map<String, Value>> {
+    let root = document
+        .as_object_mut()
+        .ok_or(TakeoverError::InvalidSource)?;
+    let providers = root
+        .entry("providers".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    providers
+        .as_object_mut()
+        .ok_or(TakeoverError::InvalidSource)
+}
+
+fn source_provider(document: &Value) -> TakeoverResult<Option<Value>> {
+    let root = document.as_object().ok_or(TakeoverError::InvalidSource)?;
+    match root.get("providers") {
+        None => Ok(None),
+        Some(Value::Object(providers)) => Ok(providers.get(PROVIDER_KEY).cloned()),
+        Some(_) => Err(TakeoverError::InvalidSource),
+    }
+}
+
+fn defaults_from_settings(document: &Value) -> TakeoverResult<PiDefaults> {
+    let root = document.as_object().ok_or(TakeoverError::InvalidSource)?;
+    Ok(PiDefaults {
+        provider: optional_string(root, "defaultProvider")?,
+        model: optional_string(root, "defaultModel")?,
+    })
+}
+
+fn optional_string(root: &Map<String, Value>, key: &str) -> TakeoverResult<Option<String>> {
+    match root.get(key) {
+        None => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.clone())),
+        Some(_) => Err(TakeoverError::InvalidSource),
+    }
+}
+
+fn settings_with_defaults(mut settings: Value, model_id: &str) -> TakeoverResult<Value> {
+    let root = settings
+        .as_object_mut()
+        .ok_or(TakeoverError::InvalidSource)?;
+    root.insert(
+        "defaultProvider".to_string(),
+        Value::String(PROVIDER_KEY.to_string()),
+    );
+    root.insert(
+        "defaultModel".to_string(),
+        Value::String(model_id.to_string()),
+    );
+    Ok(settings)
+}
+
+fn compute_preview_id(source_digest: &str, base_url: &str, model_id: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(source_digest.as_bytes());
+    hasher.update(base_url.as_bytes());
+    hasher.update(model_id.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+fn new_generation_id() -> String {
+    format!(
+        "{}-{}",
+        chrono::Utc::now().timestamp_millis(),
+        uuid::Uuid::new_v4().simple()
+    )
+}
+
+fn json_bytes<T: Serialize>(value: &T) -> TakeoverResult<Vec<u8>> {
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(|_| TakeoverError::InvalidSource)?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::{tempdir, TempDir};
+
+    const MODELS_JSON5: &str = r#"{
+        // Existing providers and unknown top-level fields must survive.
+        providers: {
+            existing: {
+                name: "Existing",
+                baseUrl: "https://example.test/v1",
+                api: "openai-completions",
+            },
+        },
+        customTopLevel: { keep: true },
+    }"#;
+
+    const SETTINGS_JSON5: &str = r#"{
+        defaultProvider: 'existing',
+        defaultModel: 'existing-model',
+        sessionDir: '~/pi/sessions',
+        extra: { keep: 1 },
+    }"#;
+
+    fn setup() -> (TempDir, TempDir) {
+        let config = tempdir().expect("temp app config");
+        let source = tempdir().expect("temp pi source");
+        fs::write(source.path().join("models.json"), MODELS_JSON5).expect("write models");
+        fs::write(source.path().join("settings.json"), SETTINGS_JSON5).expect("write settings");
+        (config, source)
+    }
+
+    fn request(source: &Path) -> PiTakeoverPreviewRequest {
+        PiTakeoverPreviewRequest {
+            profile_id: "profile-1".to_string(),
+            source_dir: Some(source.to_string_lossy().to_string()),
+            base_url: None,
+            model_id: None,
+        }
+    }
+
+    fn profile_root_for(config: &Path) -> PathBuf {
+        config.join("pi-profiles").join("profile-1")
+    }
+
+    fn source_bytes(source: &Path) -> (Vec<u8>, Vec<u8>) {
+        (
+            fs::read(source.join("models.json")).expect("read models"),
+            fs::read(source.join("settings.json")).expect("read settings"),
+        )
+    }
+
+    fn apply_preview(config: &Path, source: &Path) -> PiTakeoverPreview {
+        let preview = preview_at(config, request(source)).expect("preview");
+        apply_at(config, "profile-1", &preview.preview_id).expect("apply");
+        preview
+    }
+
+    #[test]
+    fn preview_leaves_source_untouched_and_never_creates_auth_json() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+
+        assert_eq!(source_bytes(source.path()), before);
+        assert!(!source.path().join("auth.json").exists());
+        assert!(!preview.verified);
+        assert_eq!(
+            preview.defaults_before.provider.as_deref(),
+            Some("existing")
+        );
+        assert_eq!(
+            preview.defaults_after.provider.as_deref(),
+            Some(PROVIDER_KEY)
+        );
+        assert_eq!(
+            preview.defaults_after.model.as_deref(),
+            Some(DEFAULT_MODEL_ID)
+        );
+        assert_eq!(preview.provider_after["name"].as_str(), Some(PROVIDER_NAME));
+        assert_eq!(
+            preview.provider_after["baseUrl"].as_str(),
+            Some(DEFAULT_BASE_URL)
+        );
+        assert_eq!(
+            preview.provider_after["api"].as_str(),
+            Some("openai-completions")
+        );
+        assert_eq!(
+            preview.provider_after["apiKey"].as_str(),
+            Some("$CLASHO_CALLER_KEY")
+        );
+        assert_eq!(preview.provider_after["authHeader"].as_bool(), Some(true));
+        assert_eq!(
+            preview.provider_after["models"][0]["id"].as_str(),
+            Some(DEFAULT_MODEL_ID)
+        );
+
+        let preview_dir = profile_root_for(config.path())
+            .join("previews")
+            .join(&preview.preview_id);
+        let candidate_models: Value = serde_json::from_slice(
+            &fs::read(preview_dir.join("models.json")).expect("read candidate models"),
+        )
+        .expect("parse candidate models");
+        assert_eq!(
+            candidate_models["providers"]["existing"]["name"].as_str(),
+            Some("Existing")
+        );
+        assert_eq!(
+            candidate_models["customTopLevel"]["keep"].as_bool(),
+            Some(true)
+        );
+        assert_eq!(
+            candidate_models["providers"][PROVIDER_KEY]["name"].as_str(),
+            Some(PROVIDER_NAME)
+        );
+
+        let candidate_settings: Value = serde_json::from_slice(
+            &fs::read(preview_dir.join("settings.json")).expect("read candidate settings"),
+        )
+        .expect("parse candidate settings");
+        assert_eq!(
+            candidate_settings["sessionDir"].as_str(),
+            Some("~/pi/sessions")
+        );
+        assert_eq!(candidate_settings["extra"]["keep"].as_u64(), Some(1));
+        assert_eq!(
+            candidate_settings["defaultProvider"].as_str(),
+            Some(PROVIDER_KEY)
+        );
+        assert_eq!(
+            candidate_settings["defaultModel"].as_str(),
+            Some(DEFAULT_MODEL_ID)
+        );
+    }
+
+    #[test]
+    fn apply_writes_managed_profile_and_status_is_saved_but_unverified() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+        let source_dir = source.path().to_string_lossy().to_string();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+
+        let status =
+            apply_at(config.path(), "profile-1", &preview.preview_id).expect("apply succeeds");
+
+        assert_eq!(status.state, PiTakeoverState::Active);
+        assert!(status.saved);
+        assert!(!status.verified);
+        assert_eq!(status.source_dir.as_deref(), Some(source_dir.as_str()));
+        assert_eq!(
+            status
+                .defaults_before
+                .as_ref()
+                .and_then(|value| value.provider.as_deref()),
+            Some("existing")
+        );
+        assert_eq!(
+            status
+                .defaults_after
+                .as_ref()
+                .and_then(|value| value.provider.as_deref()),
+            Some(PROVIDER_KEY)
+        );
+
+        let root = profile_root_for(config.path());
+        let generation = status.active_generation.clone().expect("active generation");
+        let active: Value = serde_json::from_slice(
+            &fs::read(root.join("active.json")).expect("read active pointer"),
+        )
+        .expect("parse active pointer");
+        assert_eq!(active["generation"].as_str(), Some(generation.as_str()));
+        assert_eq!(
+            active["schemaVersion"].as_u64(),
+            Some(SCHEMA_VERSION as u64)
+        );
+        assert_eq!(active["sourceDir"].as_str(), Some(source_dir.as_str()));
+        assert_eq!(
+            active["defaultsAfter"]["provider"].as_str(),
+            Some(PROVIDER_KEY)
+        );
+        assert_eq!(
+            active["defaultsAfter"]["model"].as_str(),
+            Some(DEFAULT_MODEL_ID)
+        );
+
+        let generation_dir = root.join("generations").join(&generation);
+        let models: Value = serde_json::from_slice(
+            &fs::read(generation_dir.join("models.json")).expect("read generation models"),
+        )
+        .expect("parse generation models");
+        assert_eq!(
+            models["providers"][PROVIDER_KEY]["baseUrl"].as_str(),
+            Some(DEFAULT_BASE_URL)
+        );
+        assert_eq!(
+            models["providers"]["existing"]["name"].as_str(),
+            Some("Existing")
+        );
+        let settings: Value = serde_json::from_slice(
+            &fs::read(generation_dir.join("settings.json")).expect("read generation settings"),
+        )
+        .expect("parse generation settings");
+        assert_eq!(settings["defaultProvider"].as_str(), Some(PROVIDER_KEY));
+        assert_eq!(settings["defaultModel"].as_str(), Some(DEFAULT_MODEL_ID));
+
+        assert_eq!(source_bytes(source.path()), before);
+        assert!(!source.path().join("auth.json").exists());
+        let mut source_entries: Vec<String> = fs::read_dir(source.path())
+            .expect("read source dir")
+            .map(|entry| {
+                entry
+                    .expect("source entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+        source_entries.sort();
+        assert_eq!(source_entries, vec!["models.json", "settings.json"]);
+    }
+
+    #[test]
+    fn apply_rejects_a_source_changed_after_preview() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        fs::write(
+            source.path().join("settings.json"),
+            r#"{ defaultProvider: 'different' }"#,
+        )
+        .expect("change source");
+
+        let error = apply_at(config.path(), "profile-1", &preview.preview_id)
+            .expect_err("source change must reject apply");
+
+        assert_eq!(error, TakeoverError::SourceChanged);
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+    }
+
+    #[test]
+    fn apply_rejects_a_foreign_existing_clasho_provider() {
+        let (config, source) = setup();
+        fs::write(
+            source.path().join("models.json"),
+            r#"{
+                providers: {
+                    clasho: {
+                        name: "Foreign",
+                        baseUrl: "https://foreign.test/v1",
+                        api: "openai-completions",
+                    },
+                },
+            }"#,
+        )
+        .expect("write foreign provider");
+
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        assert_eq!(
+            preview
+                .provider_before
+                .as_ref()
+                .and_then(|provider| provider["name"].as_str()),
+            Some("Foreign")
+        );
+        assert!(preview
+            .warnings
+            .contains(&"existing_provider_differs".to_string()));
+
+        let error = apply_at(config.path(), "profile-1", &preview.preview_id)
+            .expect_err("foreign provider must reject apply");
+
+        assert_eq!(error, TakeoverError::ProviderConflict);
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+    }
+
+    #[test]
+    fn restore_clears_active_pointer_and_retains_generations() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+        let preview = apply_preview(config.path(), source.path());
+        let root = profile_root_for(config.path());
+        let status = status_at(config.path(), "profile-1").expect("status");
+        let generation = status.active_generation.clone().expect("active generation");
+        let generation_dir = root.join("generations").join(&generation);
+        assert!(generation_dir.is_dir());
+
+        let restored = restore_at(config.path(), "profile-1").expect("restore");
+
+        assert_eq!(restored.state, PiTakeoverState::None);
+        assert!(!restored.saved);
+        assert!(!restored.verified);
+        assert!(!root.join("active.json").exists());
+        assert!(generation_dir.is_dir());
+        let preview_dir = root.join("previews").join(&preview.preview_id);
+        assert!(preview_dir.is_dir());
+        assert_eq!(source_bytes(source.path()), before);
+    }
+
+    #[test]
+    fn status_reports_conflict_when_the_active_generation_is_deleted() {
+        let (config, source) = setup();
+        apply_preview(config.path(), source.path());
+        let root = profile_root_for(config.path());
+        let before = status_at(config.path(), "profile-1").expect("status");
+        assert_eq!(before.state, PiTakeoverState::Active);
+        let generation = before.active_generation.expect("active generation");
+
+        fs::remove_dir_all(root.join("generations").join(&generation)).expect("delete generation");
+
+        let status = status_at(config.path(), "profile-1").expect("status");
+
+        assert_eq!(status.state, PiTakeoverState::Conflict);
+        assert!(!status.saved);
+        assert!(!status.verified);
+        assert_eq!(status.reason.as_deref(), Some("invalid_generation"));
+        assert_eq!(
+            status.active_generation.as_deref(),
+            Some(generation.as_str())
+        );
+    }
+
+    #[test]
+    fn launch_materializes_the_active_generation_into_a_fresh_directory() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+        apply_preview(config.path(), source.path());
+        let root = profile_root_for(config.path());
+        let status = status_at(config.path(), "profile-1").expect("status");
+        let generation = status.active_generation.expect("active generation");
+        let generation_dir = root.join("generations").join(generation);
+
+        let launch_dir =
+            prepare_launch(config.path(), "profile-1", "launch-a").expect("prepare launch");
+
+        assert!(launch_dir.starts_with(root.join("launches")));
+        assert_ne!(launch_dir, generation_dir);
+        assert_eq!(
+            fs::read(launch_dir.join("models.json")).expect("read launch models"),
+            fs::read(generation_dir.join("models.json")).expect("read generation models")
+        );
+        assert_eq!(
+            fs::read(launch_dir.join("settings.json")).expect("read launch settings"),
+            fs::read(generation_dir.join("settings.json")).expect("read generation settings")
+        );
+        assert!(!launch_dir.join("auth.json").exists());
+        assert_eq!(source_bytes(source.path()), before);
+        assert!(root.join("active.json").exists());
+    }
+
+    #[test]
+    fn launch_without_an_active_profile_stays_empty() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+
+        let launch_dir =
+            prepare_launch(config.path(), "profile-1", "launch-b").expect("prepare launch");
+
+        assert_eq!(
+            fs::read_dir(&launch_dir)
+                .expect("read launch directory")
+                .count(),
+            0
+        );
+        assert!(launch_dir.starts_with(profile_root_for(config.path()).join("launches")));
+        assert_eq!(source_bytes(source.path()), before);
+        assert!(!source.path().join("auth.json").exists());
+    }
+
+    #[test]
+    fn launch_rejects_an_invalid_active_generation() {
+        let (config, source) = setup();
+        apply_preview(config.path(), source.path());
+        let root = profile_root_for(config.path());
+        let status = status_at(config.path(), "profile-1").expect("status");
+        let generation = status.active_generation.expect("active generation");
+        fs::remove_dir_all(root.join("generations").join(&generation)).expect("delete generation");
+
+        let error = prepare_launch_at(config.path(), "profile-1", "launch-c")
+            .expect_err("invalid generation must reject launch");
+
+        assert_eq!(error, TakeoverError::InvalidGeneration);
+        assert!(!root.join("launches").join("launch-c").exists());
+    }
+}

@@ -59,6 +59,7 @@ mod openclaw_config;
 mod opencode_config;
 mod panic_hook;
 mod pi_config;
+mod pi_takeover;
 mod prompt;
 mod prompt_files;
 mod provider;
@@ -1726,6 +1727,10 @@ pub fn run() {
             commands::import_current_qoder_account,
             commands::update_pi_provider_usage_script,
             commands::get_pi_session_discovery,
+            pi_takeover::pi_takeover_status,
+            pi_takeover::pi_takeover_preview,
+            pi_takeover::pi_takeover_apply,
+            pi_takeover::pi_takeover_restore,
             // Oh My Pi native provider and session views
             commands::get_omp_current_state,
             // Profile management (项目配置方案)
