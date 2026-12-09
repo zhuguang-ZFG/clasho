@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "gateId": "PI-PREVIEW",
+  "runId": "20261210-task0-identity",
+  "generated_at": "2026-12-09T20:46:00Z",
+  "result": "unverified",
+  "result_reason": "Task 0 identity, isolation, and instrument preflight passed. No real Pi request, controlled upstream, tool stream, timeout/cancel, attribution, or route restore was run, so the PI-PREVIEW gate remains unverified.",
+  "candidate": {
+    "sourceCommit": "e4637b809c0c484a287e85b1b4cdd7379573783e",
+    "platform": "windows",
+    "architecture": "x86_64",
+    "windowsBuild": "10.0.26300.9974",
+    "webview2Version": "158.0.4370.61",
+    "releaseId": null
+  },
+  "cases": [
+    {
+      "caseId": "T0-PHASE0-BINDING",
+      "expected": "All four Phase 0 gates pass against one published lock and ISO, with 16/16 binding checks.",
+      "observed": {
+        "status": "PASS",
+        "lockSha256": "28f24474a606b679c34639171f983576521abfefee7824258f4069c2726585d1",
+        "isoSha256": "3aedf0bd3bc9a4bd43ba546428aa2291889a040a25b54455b0fb943e3be9ef5b",
+        "p0_1ExeSha256": "595b173eeb594f52219b328bf75b62e51f6963df7cc53592dd77c9271566b21c",
+        "bindingsPassed": 16,
+        "bindingsTotal": 16
+      },
+      "result": "pass",
+      "evidenceRef": "evidence/phase0/2026-12-09-final-status.json; evidence/phase0/2026-12-09-bindings.json"
+    },
+    {
+      "caseId": "T0-DESKTOP-IDENTITY",
+      "expected": "Record source commit, front/back lockfile digests, platform, WebView2, build entry, and isolated data directory.",
+      "observed": {
+        "sourceCommit": "e4637b809c0c484a287e85b1b4cdd7379573783e",
+        "pnpmLockSha256": "ff6290edc74336594ba8adf4739fbb77df92fbad7cad779bd72cded1db9bc0d4",
+        "cargoLockSha256": "72845c6a858760961c2e2b8b208a714aa3fa2331fb57d2fb1e1bf9e9feaf4252",
+        "windowsBuild": "10.0.26300.9974",
+        "webview2Version": "158.0.4370.61",
+        "identifier": "io.clasho.desktop",
+        "buildEntry": "pnpm tauri build",
+        "frontendBuild": "pnpm run build:renderer"
+      },
+      "result": "pass",
+      "evidenceRef": "validation/pi-desktop-preview/inputs.lock.json"
+    },
+    {
+      "caseId": "T0-DATA-ISOLATION",
+      "expected": "Candidate does not read the operator's ~/.cc-switch database and supports an isolated app config/store plus Pi agent directory.",
+      "observed": {
+        "defaultAppConfig": "%USERPROFILE%\\.clasho",
+        "homeOverride": "CC_SWITCH_TEST_HOME",
+        "legacyCcSwitchDatabaseRead": false,
+        "appStoreOverrideKey": "app_config_dir_override",
+        "sourceTest": "src-tauri/src/config.rs::default_data_directory_does_not_use_cc_switch_database"
+      },
+      "result": "pass",
+      "evidenceRef": "src-tauri/src/config.rs:1166; src-tauri/src/app_store.rs:9"
+    },
+    {
+      "caseId": "T0-PI-IDENTITY",
+      "expected": "Pin the Pi package/executable identity and version before any preview run.",
+      "observed": {
+        "package": "@earendil-works/pi-coding-agent",
+        "version": "1.8.0",
+        "upstreamCommit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+        "packageJsonSha256": "c6cea1d1b7290cd596285ca4037deccb9c9a1e68ed801daa80ba6faea12874e8",
+        "cliBundleSha256": "e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774",
+        "packageTreeSha256": "aa0b58bf1d6d007c42be998ec1dd2be40f60c080556b1874fc6b713ddb421c05"
+      },
+      "result": "pass",
+      "evidenceRef": "validation/pi-desktop-preview/inputs.lock.json"
+    },
+    {
+      "caseId": "T0-PI-EMPTY-PROFILE",
+      "expected": "A fresh temporary PI_CODING_AGENT_DIR works with Pi 1.8.0 and contains no project-level model override or non-empty auth.",
+      "observed": {
+        "version": "1.8.0",
+        "versionExitCode": 0,
+        "helpExitCode": 0,
+        "agentDir": "<temporary; removed>",
+        "settingsJsonCreated": false,
+        "modelOverrideKeys": [],
+        "authJson": {},
+        "modelsStoreJson": {}
+      },
+      "result": "pass",
+      "evidenceRef": "validation/pi-desktop-preview/prepare_agent_fixture.py"
+    },
+    {
+      "caseId": "T0-PREFLIGHT-INSTRUMENT",
+      "expected": "A legal request is counted once at the upstream; unauthorized model, path, and missing caller key are rejected before the upstream and add zero upstream accepts.",
+      "observed": {
+        "upstreamReceived": 1,
+        "upstreamAccepted": 1,
+        "gateForwarded": 1,
+        "gateRejectedModel": 1,
+        "gateRejectedPath": 1,
+        "gateRejectedAuth": 1,
+        "unauthorizedUpstreamAcceptedDelta": 0
+      },
+      "result": "pass",
+      "evidenceRef": "validation/pi-desktop-preview/preflight_counter.py"
+    },
+    {
+      "caseId": "T0-LAUNCH-BOUNDARY",
+      "expected": "Pi launch rejects --model and both --agent-dir forms before starting a process; the isolated agent directory is set only by the launcher environment.",
+      "observed": {
+        "agentDirSeparated": "pi_agent_dir_override",
+        "agentDirEquals": "pi_agent_dir_override",
+        "modelSeparated": "pi_model_override",
+        "modelEquals": "pi_model_override",
+        "testCommand": "cargo test --lib agent_workbench::tests",
+        "testsPassed": 4
+      },
+      "result": "pass",
+      "evidenceRef": "src-tauri/src/agent_workbench.rs:342; src-tauri/src/agent_workbench.rs:557"
+    },
+    {
+      "caseId": "T0-PRODUCT-TRAFFIC",
+      "expected": "Real Pi text/tool traffic through the managed backend, with attribution and route restore.",
+      "observed": null,
+      "result": "unverified",
+      "evidenceRef": "Not run. Tasks 1-4 require a controlled upstream, a restricted caller key, and a new Pi process."
+    }
+  ]
+}

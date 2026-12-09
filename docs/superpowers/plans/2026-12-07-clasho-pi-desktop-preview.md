@@ -48,9 +48,9 @@
 ## 任务 0：锁定前置与桌面候选身份
 
 - [x] 确认 `evidence/phase0/` 中 P0-1…P0-4 均有 `result: pass`，且指向同一输入锁与候选产物；任一缺失、`unverified` 或哈希不一致则停止，本计划全部保持未验证。2026-12-09 已核对：`final-status` 四项 PASS，同一锁／ISO，`bindings` 16/16；后续桌面候选与 Pi 身份仍按下列任务记录。**已知缺口：P0-4 verifier 46/46 PASS，但 phase0 计划中的独立 proxy-only 与代理命中子断言未验证；本计划可按该缺口继续开发，`PI-PREVIEW` 放行前须关闭或明确接受风险。**
-- [ ] 记录桌面工作树 `sourceCommit`、前后端锁文件摘要、Windows／WebView2 版本、隔离数据目录与构建入口；确认候选不自动连接生产上游、不读取用户现有 `~/.cc-switch`。
-- [ ] 固定 Pi 可执行文件／包 SHA-256 与 `--version`；准备空的隔离 `PI_CODING_AGENT_DIR` 与无项目级模型覆盖的夹具设置。
-- [ ] 建立或审查 `validation/pi-desktop-preview/` 输入锁；预检仪器：已知合法请求能被上游计数，已知越权路径计数保持 0。
+- [x] 记录桌面工作树 `sourceCommit`、前后端锁文件摘要、Windows／WebView2 版本、隔离数据目录与构建入口；确认候选不自动连接生产上游、不读取用户现有 `~/.cc-switch`。2026-12-10：`sourceCommit=e4637b8`，`pnpm-lock=ff6290ed…`，`Cargo.lock=72845c6a…`，Windows `10.0.26300.9974`，WebView2 `158.0.4370.61`；默认数据目录 `~/.clasho`，`default_data_directory_does_not_use_cc_switch_database` 通过，Pi 默认 `baseUrl` 为回环 `127.0.0.1:43921`。**范围：源码／配置层；启动期网络探针未运行。**
+- [x] 固定 Pi 可执行文件／包 SHA-256 与 `--version`；准备空的隔离 `PI_CODING_AGENT_DIR` 与无项目级模型覆盖的夹具设置。2026-12-10：Pi `1.8.0`，CLI bundle `e79626f2…`，包树 `aa0b58bf…`；空临时档仅生成 `{}` 的 `auth.json`／`models-store.json`，无 `settings.json` 或模型覆盖。
+- [x] 建立或审查 `validation/pi-desktop-preview/` 输入锁；预检仪器：已知合法请求能被上游计数，已知越权路径计数保持 0。2026-12-10：`inputs.lock.json` + `preflight_counter.py`；合法请求上游计数 1，越权模型／路径／缺失 caller key 的上游新增计数均为 0。真实 Pi 流量仍未运行，`PI-PREVIEW` 保持 `unverified`。
 
 ## 任务 1：渠道、模型别名与受限 caller key
 
