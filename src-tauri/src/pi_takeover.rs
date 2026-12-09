@@ -15,8 +15,11 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 
 const SCHEMA_VERSION: u32 = 1;
 const MAX_SOURCE_FILE_BYTES: u64 = 1024 * 1024;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) const DEFAULT_PROFILE_ID: &str = "default";
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) const PI_AGENT_DIR_ENV: &str = "PI_CODING_AGENT_DIR";
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) const CALLER_KEY_ENV: &str = "CLASHO_CALLER_KEY";
 const DEFAULT_BASE_URL: &str = "http://127.0.0.1:43921/v1";
 const DEFAULT_MODEL_ID: &str = "clasho-chat";
@@ -319,7 +322,7 @@ fn apply_at(
         || candidate_settings.as_object().is_none()
         || source_provider(&candidate_models)?
             .as_ref()
-            .map_or(true, |provider| provider != &manifest.provider_after)
+            .is_none_or(|provider| provider != &manifest.provider_after)
         || defaults_from_settings(&candidate_settings)? != manifest.defaults_after
     {
         return Err(TakeoverError::PreviewMissing);
@@ -371,6 +374,7 @@ fn apply_at(
 /// reads or writes the user's real `~/.pi/agent`. An empty directory is used
 /// when no managed profile is active. The directory is intentionally separate
 /// from the immutable generation: Pi may write sessions and logs into it.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn prepare_launch(
     config_root: &Path,
     profile_id: &str,
@@ -379,6 +383,7 @@ pub(crate) fn prepare_launch(
     prepare_launch_at(config_root, profile_id, launch_id).map_err(TakeoverError::code)
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn prepare_launch_at(
     config_root: &Path,
     profile_id: &str,

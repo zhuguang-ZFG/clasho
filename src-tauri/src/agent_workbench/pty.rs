@@ -207,6 +207,7 @@ pub(super) struct EnvOverrides {
 }
 
 impl Pty {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn start(
         program: &Path,
         args: &[OsString],
