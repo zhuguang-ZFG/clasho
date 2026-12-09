@@ -184,12 +184,16 @@ fn preview_at(
 ) -> TakeoverResult<PiTakeoverPreview> {
     let root = profile_root(config_root, &request.profile_id)?;
     let source_dir = resolve_source_dir(request.source_dir)?;
-    let base_url = request
-        .base_url
-        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
-    let model_id = request
-        .model_id
-        .unwrap_or_else(|| DEFAULT_MODEL_ID.to_string());
+    let base_url = normalize_base_url(
+        request
+            .base_url
+            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string()),
+    )?;
+    let model_id = normalize_model_id(
+        request
+            .model_id
+            .unwrap_or_else(|| DEFAULT_MODEL_ID.to_string()),
+    )?;
     let provider_after = provider_node(&base_url, &model_id);
 
     let _guard = takeover_lock();
@@ -555,6 +559,31 @@ fn profile_root(config_root: &Path, profile_id: &str) -> TakeoverResult<PathBuf>
     Ok(config_root.join("pi-profiles").join(profile_id))
 }
 
+fn normalize_base_url(value: String) -> TakeoverResult<String> {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 2048 {
+        return Err(TakeoverError::InvalidSource);
+    }
+    let parsed = url::Url::parse(value).map_err(|_| TakeoverError::InvalidSource)?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(TakeoverError::InvalidSource);
+    }
+    Ok(value.trim_end_matches('/').to_string())
+}
+
+fn normalize_model_id(value: String) -> TakeoverResult<String> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.len() > 256
+        || value
+            .chars()
+            .any(|character| character.is_control() || character.is_whitespace())
+    {
+        return Err(TakeoverError::InvalidSource);
+    }
+    Ok(value.to_string())
+}
+
 fn is_safe_component(value: &str, max_len: usize) -> bool {
     !value.is_empty()
         && value.len() <= max_len
@@ -708,7 +737,7 @@ fn defaults_from_settings(document: &Value) -> TakeoverResult<PiDefaults> {
 
 fn optional_string(root: &Map<String, Value>, key: &str) -> TakeoverResult<Option<String>> {
     match root.get(key) {
-        None => Ok(None),
+        None | Some(Value::Null) => Ok(None),
         Some(Value::String(value)) => Ok(Some(value.clone())),
         Some(_) => Err(TakeoverError::InvalidSource),
     }
@@ -731,9 +760,11 @@ fn settings_with_defaults(mut settings: Value, model_id: &str) -> TakeoverResult
 
 fn compute_preview_id(source_digest: &str, base_url: &str, model_id: &str) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(source_digest.as_bytes());
-    hasher.update(base_url.as_bytes());
-    hasher.update(model_id.as_bytes());
+    hasher.update(b"clasho-pi-takeover-preview-v1");
+    for value in [source_digest, base_url, model_id] {
+        hasher.update((value.len() as u64).to_le_bytes());
+        hasher.update(value.as_bytes());
+    }
     format!("{:x}", hasher.finalize())
 }
 
@@ -1071,6 +1102,42 @@ mod tests {
         assert_eq!(
             status.active_generation.as_deref(),
             Some(generation.as_str())
+        );
+    }
+
+    #[test]
+    fn preview_rejects_invalid_route_inputs_before_writing() {
+        let (config, source) = setup();
+        let mut bad_url = request(source.path());
+        bad_url.base_url = Some("ftp://example.test/v1".to_string());
+        let mut bad_model = request(source.path());
+        bad_model.model_id = Some("bad model".to_string());
+
+        assert_eq!(
+            preview_at(config.path(), bad_url).expect_err("non-http URL must reject"),
+            TakeoverError::InvalidSource
+        );
+        assert_eq!(
+            preview_at(config.path(), bad_model).expect_err("whitespace model must reject"),
+            TakeoverError::InvalidSource
+        );
+        assert!(!profile_root_for(config.path()).exists());
+    }
+
+    #[test]
+    fn preview_id_binds_the_input_boundaries() {
+        assert_ne!(
+            compute_preview_id("source", "http://host/v1", "ab"),
+            compute_preview_id("source", "http://host/v1a", "b")
+        );
+    }
+
+    #[test]
+    fn null_defaults_are_treated_as_unset() {
+        let value = json!({ "defaultProvider": null, "defaultModel": null });
+        assert_eq!(
+            defaults_from_settings(&value).expect("defaults"),
+            PiDefaults::default()
         );
     }
 
