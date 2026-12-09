@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Clasho",
+    "title": "Convia",
     "description": "Claude Code, Codex ve Gemini CLI için Hepsi Bir Arada Asistan"
   },
   "common": {
@@ -2972,7 +2972,7 @@
     "tip3": "• Nesne değişmez ifadesini oluşturmak için tüm yapılandırmanın () içine sarılması gerekir"
   },
   "dbUpgrade": {
-    "noUpdateChannel": "Bu derleme için Clasho güncelleme kanalı yok. Veritabanını koruyun ve uyumlu bir Clasho derlemesi kullanın.",
+    "noUpdateChannel": "Bu derleme için Convia güncelleme kanalı yok. Veritabanını koruyun ve uyumlu bir Convia derlemesi kullanın.",
     "title": "Veritabanı sürümü çok yeni",
     "description": "Bu veritabanı CC Switch’in daha yeni bir sürümü tarafından oluşturuldu. Devam etmek için uygulamayı yükseltin. Yükseltme verilerinizi silmez.",
     "versionInfo": "Veritabanı v{{db}} · Uygulama v{{supported}}'yi destekliyor",
@@ -5688,7 +5688,7 @@
     }
   },
   "autoUpdate": {
-    "channelUnavailable": "Bu derleme için Clasho güncelleme kanalı yapılandırılmamış.",
+    "channelUnavailable": "Bu derleme için Convia güncelleme kanalı yapılandırılmamış.",
     "toggle": "Güncellemeleri otomatik indir",
     "toggleHelp": "Yeni sürümleri arka planda indirir ve kurmadan önce sorar. Onayınız olmadan hiçbir şey kurulmaz.",
     "unsupported": "Taşınabilir sürümde ve Linux deb / rpm paketlerinde kullanılamaz",
@@ -5842,7 +5842,7 @@
       "mode": "Çalışma klasörü",
       "isolated": "Ayrı Git çalışma ağacı",
       "shared": "Proje klasörünü doğrudan kullan",
-      "isolatedDescription": "Kaydedilmemiş Git değişiklikleri alınmadan mevcut commit’ten başlanır. Oturum sonlandığında Clasho çalışma ağacını ve dalı korur.",
+      "isolatedDescription": "Kaydedilmemiş Git değişiklikleri alınmadan mevcut commit’ten başlanır. Oturum sonlandığında Convia çalışma ağacını ve dalı korur.",
       "sharedDescription": "Araç, seçilen klasördeki dosyaları değiştirebilir. Bu klasörü kullanan diğer oturumlar aynı değişiklikleri görür.",
       "isolatedBadge": "Ayrı çalışma ağacı",
       "sharedBadge": "Ortak klasör",
@@ -5925,12 +5925,14 @@
     "agentList": "Ajan istemcileri",
     "agentScope": "Yerel yapılandırma",
     "agentRead": "Yapılandırmayı oku",
-    "agentReadNote": "Bu aracın yerel yapılandırmasından varsayılan sağlayıcıyı okur. Bir profili değiştirmez, Ajan başlatmaz veya istek göndermez.",
+    "agentReadNote": "Bu aracın yerel yapılandırmasından varsayılan sağlayıcıyı ve modeli okur. Bir profili değiştirmez, Ajan başlatmaz veya istek göndermez.",
     "agentReadError": "Bu aracın yapılandırması okunamadı. Güncel değeri denetlemek için yeniden deneyin.",
-    "desktopRequired": "Bu işlem için Clasho masaüstü uygulaması gerekir.",
+    "desktopRequired": "Bu işlem için Convia masaüstü uygulaması gerekir.",
     "provider": "Varsayılan sağlayıcı",
     "verification": "Yol doğrulama",
     "channelsReason": "NewAPI kanal yönetimi bu derlemede etkin değil.",
+    "managedBackendSupervisorMissing": "Paketlenmiş NewAPI kaynağı doğrulandı, ancak süreç yönetimi uygulanmadığı için başlatılamıyor.",
+    "managedBackendExternalUnavailable": "Harici bir NewAPI örneğine bağlanılamıyor. Bu derleme harici hizmetleri okumaz, değiştirmez veya durdurmaz.",
     "gatewayReason": "Yönetilen Ajan ağ geçidi bu derlemede etkinleştirilmedi.",
     "networkReason": "Mihomo entegrasyonu bu derlemede etkin değil. Sistem vekili veya TUN durumu hakkında çıkarım yapılmaz.",
     "requestsReason": "Kullanılabilir yönetilen istek veya faturalama kaynağı yok. Mevcut araç kullanımı Ayarlar → Araçlar ve uzantılar bölümündedir.",
@@ -5945,7 +5947,135 @@
     "snapshotReadError": "Çalışma alanının durumu okunamadı. Lütfen tekrar deneyin.",
     "preferences": "Uygulama tercihleri",
     "preferencesIntro": "Dil, görünüm ve başlangıç için mevcut genel ayarları açın.",
+    "settingsGroups": {
+      "general": {
+        "title": "Genel"
+      },
+      "backends": {
+        "title": "Arka uçlar ve kanallar",
+        "reason": "Bu derlemede yönetilen veya harici NewAPI yönetimi kullanılamıyor."
+      },
+      "network": {
+        "title": "Ağ ve sistem yönetimi",
+        "reason": "Bu derlemede Mihomo, abonelikler, sistem proxy’si, TUN ve ağ kurtarma kullanılamıyor."
+      },
+      "external": {
+        "title": "Harici yapılandırma",
+        "reason": "ChipDeck bağlantısı ertelendi. Burada harici yapılandırma okunmaz veya değiştirilmez."
+      },
+      "migration": {
+        "title": "Taşıma ve yedekler",
+        "reason": "Convia taşıma önizlemesi, ayrı dizine içe aktarma ve kurtarma henüz sunulmuyor. Mevcut iş akışları Araçlar ve uzantılar bölümünde korunuyor."
+      },
+      "updates": {
+        "title": "Güncellemeler",
+        "reason": "Convia kendi imzalı güncelleme kaynağına sahip olana kadar güncellemeler devre dışı. Üst projenin güncellemeleri kontrol edilmez."
+      },
+      "diagnostics": {
+        "title": "Tanılama",
+        "intro": "Bunlar çalışma alanında zaten gösterilen derleme yetenekleridir. Çalışma sağlığı çıkarımı yapılmaz. Hassas verilerden arındırılmış destek paketi dışa aktarımı henüz sunulmuyor."
+      },
+      "about": {
+        "title": "Hakkında",
+        "intro": "Convia masaüstü çalışma alanı. Bu ayarlar görünümü henüz sürüm ve imzalı derleme kimliği sağlamıyor.",
+        "sources": "Masaüstü temeli: CC Switch (MIT). Yerel belge okuyucu PDF.js, Marked, DOMPurify ve kendi lisans bildirimleriyle gelen diğer bileşenleri kullanır."
+      },
+      "welfare": {
+        "title": "Yardım sitesi girişi"
+      }
+    },
     "backToWorkbench": "Çalışma alanına dön",
-    "keyboardHint": "Alanlar arasında geçiş: Ctrl+1–6"
+    "keyboardHint": "Alanlar arasında geçiş: Ctrl+1–6",
+    "welfare": {
+      "title": "Yardım sitesi girişi",
+      "intro": "Zaten kullandığınız yapay zekâ yardım sitelerini izleyin ve bu cihazda günde bir kez giriş yapın. Veriler başka bir yere gönderilmez.",
+      "import": "Yer imlerini içe aktar…",
+      "importHint": "Tarayıcınızdan dışa aktardığınız yer imi dosyasını seçin. Adaylar yalnızca inceleme için gösterilir; onaylamadan hiçbir şey kaydedilmez.",
+      "previewTitle": "Yer imi adayları",
+      "confirm": "Seçilenleri ekle",
+      "cancel": "İptal",
+      "candidate": "Aday",
+      "folder": "Klasör",
+      "unsupported": "Desteklenmiyor",
+      "rejected": "Reddedildi",
+      "duplicateCount": "{{count}} yinelenen site atlandı",
+      "rejections": {
+        "unsupported_scheme": "Desteklenmeyen bağlantı türü",
+        "embedded_credentials": "Bağlantı parola içeriyor",
+        "local_or_private_address": "Yerel veya özel adres",
+        "query_or_fragment": "Bağlantı sorgu veya parça içeriyor",
+        "invalid_url": "Geçersiz bağlantı",
+        "too_long": "Bağlantı çok uzun"
+      },
+      "sites": "İzlenen siteler",
+      "empty": "Henüz site yok. Adayları incelemek için yer imlerini içe aktarın.",
+      "schedule": "Zamanlama",
+      "time": "Yerel saat",
+      "timezone": "Saat dilimi",
+      "enable": "Etkinleştir",
+      "disable": "Devre dışı bırak",
+      "remove": "Kaldır",
+      "pendingCleanup": "Temizlik bekliyor",
+      "noConnector": "Bu derlemede bu site için bağlayıcı yok, bu nedenle etkinleştirilemez.",
+      "secretHint": "Giriş kimlik bilgileri sistem kimlik bilgisi kasasında saklanır ve burada hiçbir zaman gösterilmez.",
+      "loading": "Yükleniyor…",
+      "refresh": "Yenile",
+      "errors": {
+        "access_denied": "Bu işlem yalnızca çalışma alanının ana penceresinde kullanılabilir.",
+        "invalid_input": "Belirtilen değer geçersiz.",
+        "store_io": "Yerel site listesi okunamadı veya yazılamadı.",
+        "store_invalid_data": "Yerel site listesi bozuk.",
+        "store_already_exists": "Bu site zaten listede.",
+        "store_not_found": "Bu site artık mevcut değil.",
+        "store_permission_denied": "Özel depolama kullanılamıyor.",
+        "vault_locked": "Kimlik bilgisi kasası kilitli.",
+        "vault_unavailable": "Kimlik bilgisi kasası kullanılamıyor.",
+        "vault_not_found": "Kayıtlı kimlik bilgisi bulunamadı.",
+        "vault_read_failed": "Kayıtlı kimlik bilgisi okunamadı.",
+        "vault_write_failed": "Kimlik bilgisi kaydedilemedi.",
+        "vault_delete_failed": "Kimlik bilgisi silinemedi.",
+        "vault_invalid_reference": "Kimlik bilgisi başvurusu geçersiz.",
+        "vault_invalid_secret": "Kimlik bilgisi boyutu geçersiz.",
+        "picker_failed": "Dosya seçici açılamadı.",
+        "unsafe_file": "Seçilen dosya güvenli bir normal dosya değil.",
+        "read_failed": "Dosya okunamadı.",
+        "invalid_preview": "İçe aktarma önizlemesi geçersiz.",
+        "preview_expired": "İçe aktarma önizlemesinin süresi doldu. Dosyayı yeniden içe aktarın.",
+        "invalid_selection": "Seçim geçersiz öğeler içeriyor.",
+        "invalid_json": "Dosya geçerli bir yer imi JSON'u değil.",
+        "unsupported_format": "Bu yer imi biçimi desteklenmiyor.",
+        "too_large": "Dosya çok büyük.",
+        "too_many_nodes": "Yer imi dosyasında çok fazla öğe var.",
+        "too_deep": "Yer imi klasörleri çok derin iç içe.",
+        "scheduler_unavailable": "Giriş zamanlayıcısı kullanılamıyor."
+      },
+      "states": {
+        "disabled": "Devre dışı",
+        "unsupported": "Desteklenmiyor",
+        "needs_auth": "Giriş gerekli",
+        "needs_user": "İşlem gerekli",
+        "scheduled": "Zamanlandı",
+        "running": "Giriş yapılıyor",
+        "succeeded": "Giriş yapıldı",
+        "already_checked_in": "Zaten giriş yapılmış",
+        "rate_limited": "Hız sınırlandı",
+        "failed": "Başarısız",
+        "pending_cleanup": "Temizlik bekliyor"
+      },
+      "reasons": {
+        "network": "Ağ hatası",
+        "tls": "TLS hatası",
+        "invalid_response": "Geçersiz yanıt",
+        "rejected": "Reddedildi",
+        "rate_limited": "Hız sınırı",
+        "authentication_expired": "Kimlik doğrulama süresi doldu",
+        "captcha": "CAPTCHA gerekli",
+        "mfa": "Çok faktörlü kimlik doğrulama gerekli",
+        "terms_changed": "Koşullar değişti",
+        "account_action_required": "Hesap işlemi gerekli",
+        "credential_unavailable": "Kimlik bilgisi kullanılamıyor",
+        "internal": "İç hata"
+      }
+    }
   }
 }

@@ -62,13 +62,16 @@ pub(super) fn install(
             let Some(args) = args else { return Ok(()); };
             let mut kind = Default::default();
             args.KeyEventKind(&mut kind)?;
-            if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !has_focus(&focused, parent) {
-                return Ok(());
-            }
             let mut key = 0;
             args.VirtualKey(&mut key)?;
-            if key != u32::from(VK_F6.0)
-                || [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|key| GetKeyState(i32::from(key.0)) < 0)
+            if !is_unmodified_f6_keydown(
+                kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+                key == u32::from(VK_F6.0),
+                GetKeyState(i32::from(VK_CONTROL.0)) < 0,
+                GetKeyState(i32::from(VK_MENU.0)) < 0,
+                GetKeyState(i32::from(VK_LWIN.0)) < 0,
+                GetKeyState(i32::from(VK_RWIN.0)) < 0,
+            ) || !has_focus(&focused, parent)
             {
                 return Ok(());
             }
@@ -91,7 +94,7 @@ pub(super) fn install(
                     let _ = core.ExecuteScript(
                         w!(r#"document.hasFocus() && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')"#),
                         &ExecuteScriptCompletedHandler::create(Box::new(move |status, value| {
-                            if status.is_ok() && value == "true" {
+                            if should_transfer_focus(status.is_ok(), &value) {
                                 post(&handle, move |app| {
                                     if !has_focus(&focused, parent) || !still_current(app, source_mount, id, &target) { return; }
                                     let Some(view) = app.get_webview(&target) else { return; };
@@ -123,6 +126,78 @@ fn has_focus(focused: &AtomicBool, parent: usize) -> bool {
 }
 
 fn still_current(app: &tauri::AppHandle, source: Option<Uuid>, id: Uuid, target: &str) -> bool {
-    current_focus_target(app, source)
-        .is_some_and(|(current_id, label)| current_id == id && label == target)
+    matches_focus_target(current_focus_target(app, source), id, target)
+}
+
+fn is_unmodified_f6_keydown(
+    key_down: bool,
+    key_is_f6: bool,
+    control: bool,
+    alt: bool,
+    left_windows: bool,
+    right_windows: bool,
+) -> bool {
+    key_down && key_is_f6 && !(control || alt || left_windows || right_windows)
+}
+
+fn should_transfer_focus(script_succeeded: bool, result: &str) -> bool {
+    script_succeeded && result == "true"
+}
+
+fn matches_focus_target(
+    current: Option<(Uuid, String)>,
+    expected_mount: Uuid,
+    expected_target: &str,
+) -> bool {
+    current.is_some_and(|(mount, target)| mount == expected_mount && target == expected_target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_only_unmodified_f6_keydown() {
+        assert!(is_unmodified_f6_keydown(
+            true, true, false, false, false, false
+        ));
+        assert!(!is_unmodified_f6_keydown(
+            false, true, false, false, false, false
+        ));
+        assert!(!is_unmodified_f6_keydown(
+            true, false, false, false, false, false
+        ));
+        assert!(!is_unmodified_f6_keydown(
+            true, true, true, false, false, false
+        ));
+        assert!(!is_unmodified_f6_keydown(
+            true, true, false, true, false, false
+        ));
+        assert!(!is_unmodified_f6_keydown(
+            true, true, false, false, true, false
+        ));
+        assert!(!is_unmodified_f6_keydown(
+            true, true, false, false, false, true
+        ));
+    }
+
+    #[test]
+    fn focus_transfer_requires_successful_positive_dom_probe() {
+        assert!(should_transfer_focus(true, "true"));
+        assert!(!should_transfer_focus(false, "true"));
+        assert!(!should_transfer_focus(true, "false"));
+        assert!(!should_transfer_focus(true, ""));
+        assert!(!should_transfer_focus(true, "TRUE"));
+    }
+
+    #[test]
+    fn stale_mount_or_changed_target_never_receives_focus() {
+        let mount = Uuid::new_v4();
+        let stale_mount = Uuid::new_v4();
+        let current = Some((mount, "main".to_owned()));
+        assert!(matches_focus_target(current.clone(), mount, "main"));
+        assert!(!matches_focus_target(current.clone(), stale_mount, "main"));
+        assert!(!matches_focus_target(current, mount, "reader"));
+        assert!(!matches_focus_target(None, mount, "main"));
+    }
 }

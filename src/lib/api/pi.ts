@@ -5,6 +5,7 @@ import type { AppIdWith } from "@/config/appSpecs";
 export interface PiCurrentState {
   enabledProviderIds: string[];
   defaultProviderId: string | null;
+  defaultModelId: string | null;
 }
 
 export type PiSessionDiscovery =

@@ -1,0 +1,693 @@
+//! Safe foundations for the App-managed NewAPI sidecar.
+//!
+//! This module deliberately does not spawn a process, open a socket, or alter
+//! system networking. A future launcher must provide the runtime proofs in
+//! [`StartAuthorization`] before consuming a [`StartPlan`].
+
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::{Component, Path, PathBuf},
+};
+use uuid::Uuid;
+
+const BUNDLE_SUBDIR: &str = "newapi";
+const EXECUTABLE_NAME: &str = "new-api.exe";
+const MANIFEST_NAME: &str = "manifest.json";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BundleError {
+    ResourceRootUnavailable,
+    UnsafeResourcePath,
+    ManifestMissing,
+    ManifestInvalid,
+    UnsupportedManifest,
+    PackageNotAccepted,
+    ExecutableMissing,
+    ExecutableNotRegular,
+    DigestMismatch,
+    AppConfigRootUnavailable,
+    Io,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BundleManifest {
+    schema_version: u32,
+    component: String,
+    version: String,
+    source_commit: String,
+    license: String,
+    executable_path: String,
+    executable_sha256: String,
+    executable_byte_length: u64,
+    executable_format: String,
+    architecture: String,
+    source_archive_path: String,
+    source_archive_sha256: String,
+    source_archive_byte_length: u64,
+    patch_path: String,
+    patch_sha256: String,
+    patch_byte_length: u64,
+    acceptance: AcceptanceManifest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AcceptanceManifest {
+    state: String,
+    runtime_enabled: bool,
+    package_accepted: bool,
+    note: String,
+}
+
+/// A bundle can only be constructed after the executable and manifest hash
+/// have been checked. Fields are private so callers cannot forge verification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct VerifiedBundle {
+    executable: PathBuf,
+    data_root: PathBuf,
+    version: String,
+    executable_sha256: String,
+}
+
+impl VerifiedBundle {
+    pub(crate) fn executable(&self) -> &Path {
+        &self.executable
+    }
+
+    pub(crate) fn data_root(&self) -> &Path {
+        &self.data_root
+    }
+
+    pub(crate) fn version(&self) -> &str {
+        &self.version
+    }
+
+    pub(crate) fn executable_sha256(&self) -> &str {
+        &self.executable_sha256
+    }
+}
+
+/// Resolve the packaged sidecar and its per-user data root.
+///
+/// `resource_dir` and `app_config_dir` are supplied by the Tauri integration;
+/// neither path is inferred from the process working directory or PATH.
+pub(crate) fn resolve_bundle(
+    resource_dir: &Path,
+    app_config_dir: &Path,
+) -> Result<VerifiedBundle, BundleError> {
+    let resource_root =
+        fs::canonicalize(resource_dir).map_err(|_| BundleError::ResourceRootUnavailable)?;
+    let config_root =
+        fs::canonicalize(app_config_dir).map_err(|_| BundleError::AppConfigRootUnavailable)?;
+    if !resource_root.is_dir() {
+        return Err(BundleError::ResourceRootUnavailable);
+    }
+    if !config_root.is_dir() {
+        return Err(BundleError::AppConfigRootUnavailable);
+    }
+
+    let manifest_path = resource_root.join(BUNDLE_SUBDIR).join(MANIFEST_NAME);
+    reject_linked_path(&resource_root, &manifest_path)?;
+    let manifest_metadata = fs::symlink_metadata(&manifest_path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            BundleError::ManifestMissing
+        } else {
+            BundleError::Io
+        }
+    })?;
+    if !manifest_metadata.file_type().is_file() || manifest_metadata.file_type().is_symlink() {
+        return Err(BundleError::ManifestInvalid);
+    }
+    let manifest_bytes = fs::read(&manifest_path).map_err(|_| BundleError::Io)?;
+    let manifest: BundleManifest =
+        serde_json::from_slice(&manifest_bytes).map_err(|_| BundleError::ManifestInvalid)?;
+    if manifest.schema_version != 1
+        || manifest.component != "newapi"
+        || manifest.version.trim().is_empty()
+        || manifest.license != "AGPL-3.0"
+        || !is_git_commit(&manifest.source_commit)
+        || manifest.executable_path != EXECUTABLE_NAME
+        || manifest.executable_format != "PE32+"
+        || manifest.architecture != "x64"
+        || !is_sha256(&manifest.executable_sha256)
+        || !is_sha256(&manifest.source_archive_sha256)
+        || !is_sha256(&manifest.patch_sha256)
+        || manifest.acceptance.note.trim().is_empty()
+    {
+        return Err(BundleError::UnsupportedManifest);
+    }
+    if manifest.acceptance.state != "accepted"
+        || !manifest.acceptance.runtime_enabled
+        || !manifest.acceptance.package_accepted
+    {
+        return Err(BundleError::PackageNotAccepted);
+    }
+
+    let executable = resolve_manifest_path(&resource_root, &manifest.executable_path)?;
+    reject_linked_path(&resource_root, &executable)?;
+    let metadata = fs::symlink_metadata(&executable).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            BundleError::ExecutableMissing
+        } else {
+            BundleError::Io
+        }
+    })?;
+    if !metadata.file_type().is_file() || metadata.file_type().is_symlink() {
+        return Err(BundleError::ExecutableNotRegular);
+    }
+    let actual_digest = sha256_file(&executable).map_err(|_| BundleError::Io)?;
+    if actual_digest != manifest.executable_sha256 {
+        return Err(BundleError::DigestMismatch);
+    }
+    if metadata.len() != manifest.executable_byte_length {
+        return Err(BundleError::DigestMismatch);
+    }
+
+    let source_archive = resolve_manifest_path(&resource_root, &manifest.source_archive_path)?;
+    let patch = resolve_manifest_path(&resource_root, &manifest.patch_path)?;
+    verify_manifest_artifact(
+        &resource_root,
+        &source_archive,
+        &manifest.source_archive_sha256,
+        manifest.source_archive_byte_length,
+    )?;
+    verify_manifest_artifact(
+        &resource_root,
+        &patch,
+        &manifest.patch_sha256,
+        manifest.patch_byte_length,
+    )?;
+
+    let data_root = config_root.join("managed").join("newapi");
+    reject_linked_path(&config_root, &data_root)?;
+
+    Ok(VerifiedBundle {
+        executable,
+        data_root,
+        version: manifest.version,
+        executable_sha256: actual_digest,
+    })
+}
+
+fn reject_linked_path(root: &Path, path: &Path) -> Result<(), BundleError> {
+    let relative = path
+        .strip_prefix(root)
+        .map_err(|_| BundleError::UnsafeResourcePath)?;
+    if relative
+        .components()
+        .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err(BundleError::UnsafeResourcePath);
+    }
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        current.push(component.as_os_str());
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(BundleError::UnsafeResourcePath);
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return Err(BundleError::Io),
+        }
+    }
+    Ok(())
+}
+
+fn resolve_manifest_path(root: &Path, relative: &str) -> Result<PathBuf, BundleError> {
+    let relative_path = Path::new(relative);
+    if relative_path.as_os_str().is_empty()
+        || relative_path.is_absolute()
+        || relative_path
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err(BundleError::UnsafeResourcePath);
+    }
+    Ok(root.join(BUNDLE_SUBDIR).join(relative_path))
+}
+
+fn verify_manifest_artifact(
+    root: &Path,
+    path: &Path,
+    expected_digest: &str,
+    expected_length: u64,
+) -> Result<(), BundleError> {
+    reject_linked_path(root, path)?;
+    let metadata = fs::symlink_metadata(path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            BundleError::ManifestMissing
+        } else {
+            BundleError::Io
+        }
+    })?;
+    if !metadata.file_type().is_file() || metadata.file_type().is_symlink() {
+        return Err(BundleError::ManifestInvalid);
+    }
+    if metadata.len() != expected_length
+        || sha256_file(path).map_err(|_| BundleError::Io)? != expected_digest
+    {
+        return Err(BundleError::DigestMismatch);
+    }
+    Ok(())
+}
+
+fn sha256_file(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let mut digest = Sha256::new();
+    let mut block = [0_u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut block)?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&block[..count]);
+    }
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+fn is_sha256(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+fn is_git_commit(value: &str) -> bool {
+    value.len() == 40
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lifecycle {
+    Unavailable,
+    Stopped,
+    Starting,
+    Ready,
+    Stopping,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LifecycleEvent {
+    StartRequested,
+    StartupVerified,
+    StartupRejected,
+    StopRequested,
+    ChildReaped,
+    ChildLost,
+    RetryAfterFailure,
+}
+
+impl Lifecycle {
+    pub(crate) fn transition(self, event: LifecycleEvent) -> Result<Self, LifecycleError> {
+        use Lifecycle::*;
+        use LifecycleEvent::*;
+        match (self, event) {
+            (Unavailable, _) => Err(LifecycleError::BundleUnavailable),
+            (Stopped, StartRequested) => Ok(Starting),
+            (Starting, StartupVerified) => Ok(Ready),
+            (Starting, StartupRejected) => Ok(Failed),
+            (Ready, StopRequested) => Ok(Stopping),
+            (Ready, ChildLost) => Ok(Failed),
+            (Stopping, ChildReaped) => Ok(Stopped),
+            (Stopping, ChildLost) => Ok(Failed),
+            (Failed, RetryAfterFailure) => Ok(Stopped),
+            _ => Err(LifecycleError::InvalidTransition),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LifecycleError {
+    BundleUnavailable,
+    InvalidTransition,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StartUnavailable {
+    BundleUnverified,
+    RuntimeAuthorizationIncomplete,
+    NotStopped,
+}
+
+/// A platform integration must perform these checks and retain the returned
+/// single-instance lock for the lifetime of the managed child. The supervisor
+/// does not accept caller-supplied booleans as proof.
+pub(crate) trait RuntimePreflight {
+    type InstanceLock: Send + 'static;
+    type ChildJob: Send + 'static;
+    type TlsMaterial: Send + 'static;
+    type CertificatePin: Send + 'static;
+
+    fn verify_private_data_acl(&mut self, instance_dir: &Path) -> Result<(), StartUnavailable>;
+    fn acquire_instance_lock(
+        &mut self,
+        instance_id: Uuid,
+    ) -> Result<Self::InstanceLock, StartUnavailable>;
+    fn prepare_child_job(&mut self) -> Result<Self::ChildJob, StartUnavailable>;
+    fn prepare_loopback_tls(
+        &mut self,
+        instance_id: Uuid,
+    ) -> Result<Self::TlsMaterial, StartUnavailable>;
+    fn verify_certificate_pin(
+        &mut self,
+        instance_id: Uuid,
+    ) -> Result<Self::CertificatePin, StartUnavailable>;
+}
+
+/// Opaque proof produced only after the platform preflight has completed.
+/// Holding this value also retains the instance lock, child job and TLS proof.
+pub(crate) struct StartAuthorization {
+    _instance_lock: Box<dyn Send>,
+    _child_job: Box<dyn Send>,
+    _tls_material: Box<dyn Send>,
+    _certificate_pin: Box<dyn Send>,
+}
+
+pub(crate) fn authorize_start<P: RuntimePreflight>(
+    bundle: &VerifiedBundle,
+    instance_id: Uuid,
+    preflight: &mut P,
+) -> Result<StartAuthorization, StartUnavailable> {
+    let instance_dir = bundle.data_root.join(instance_id.to_string());
+    preflight.verify_private_data_acl(&instance_dir)?;
+    let instance_lock = preflight.acquire_instance_lock(instance_id)?;
+    let child_job = preflight.prepare_child_job()?;
+    let tls_material = preflight.prepare_loopback_tls(instance_id)?;
+    let certificate_pin = preflight.verify_certificate_pin(instance_id)?;
+    Ok(StartAuthorization {
+        _instance_lock: Box::new(instance_lock),
+        _child_job: Box::new(child_job),
+        _tls_material: Box::new(tls_material),
+        _certificate_pin: Box::new(certificate_pin),
+    })
+}
+
+/// Ephemeral one-time bootstrap material. Intentionally has no Debug/Serialize
+/// implementation; callers must pass it over a private inherited stdin pipe.
+pub(crate) struct BootstrapCredential([u8; 32]);
+
+impl BootstrapCredential {
+    fn generate() -> Result<Self, StartUnavailable> {
+        let mut bytes = [0_u8; 32];
+        SystemRandom::new()
+            .fill(&mut bytes)
+            .map_err(|_| StartUnavailable::RuntimeAuthorizationIncomplete)?;
+        Ok(Self(bytes))
+    }
+
+    /// Write the secret once to a caller-provided private inherited stdin pipe.
+    /// The caller must not pass a log, command line, or public channel here.
+    pub(crate) fn write_once_to(self, private_stdin: &mut impl Write) -> io::Result<()> {
+        private_stdin.write_all(&self.0)
+    }
+}
+
+impl Drop for BootstrapCredential {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
+
+pub(crate) struct StartPlan {
+    pub(crate) executable: PathBuf,
+    pub(crate) data_dir: PathBuf,
+    pub(crate) instance_id: Uuid,
+    pub(crate) credential: BootstrapCredential,
+    pub(crate) authorization: StartAuthorization,
+}
+
+pub(crate) fn prepare_start(
+    bundle: &VerifiedBundle,
+    lifecycle: Lifecycle,
+    instance_id: Uuid,
+    authorization: StartAuthorization,
+) -> Result<StartPlan, StartUnavailable> {
+    if lifecycle != Lifecycle::Stopped {
+        return Err(StartUnavailable::NotStopped);
+    }
+    if bundle.executable.as_os_str().is_empty() || bundle.executable_sha256.len() != 64 {
+        return Err(StartUnavailable::BundleUnverified);
+    }
+    let credential = BootstrapCredential::generate()?;
+    Ok(StartPlan {
+        executable: bundle.executable.clone(),
+        data_dir: bundle.data_root.join(instance_id.to_string()),
+        instance_id,
+        credential,
+        authorization,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    fn write_bundle(root: &Path, config: &Path, bytes: &[u8], accepted: bool) -> String {
+        let bundle = root.join(BUNDLE_SUBDIR);
+        fs::create_dir_all(&bundle).unwrap();
+        let executable = bundle.join(EXECUTABLE_NAME);
+        fs::write(&executable, bytes).unwrap();
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let source_dir = bundle.join("source");
+        fs::create_dir_all(&source_dir).unwrap();
+        let source = b"synthetic source archive";
+        let patch = b"synthetic source patch";
+        fs::write(source_dir.join("newapi-source.tar.gz"), source).unwrap();
+        fs::write(source_dir.join("newapi-managed.patch"), patch).unwrap();
+        let manifest = serde_json::json!({
+            "schemaVersion": 1,
+            "component": "newapi",
+            "version": "1.0.0-test",
+            "sourceCommit": "04dfcbb7128982d78b63a2ecb15f6d20c7305f44",
+            "license": "AGPL-3.0",
+            "executablePath": EXECUTABLE_NAME,
+            "executableSha256": digest,
+            "executableByteLength": bytes.len(),
+            "executableFormat": "PE32+",
+            "architecture": "x64",
+            "sourceArchivePath": "source/newapi-source.tar.gz",
+            "sourceArchiveSha256": format!("{:x}", Sha256::digest(source)),
+            "sourceArchiveByteLength": source.len(),
+            "patchPath": "source/newapi-managed.patch",
+            "patchSha256": format!("{:x}", Sha256::digest(patch)),
+            "patchByteLength": patch.len(),
+            "acceptance": {
+                "state": if accepted { "accepted" } else { "staged_only" },
+                "runtimeEnabled": accepted,
+                "packageAccepted": accepted,
+                "note": "synthetic unit test fixture"
+            }
+        });
+        fs::write(
+            bundle.join(MANIFEST_NAME),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::create_dir_all(config).unwrap();
+        digest
+    }
+
+    #[test]
+    fn verified_bundle_uses_only_resource_and_per_user_config_roots() {
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("user-config");
+        write_bundle(&resources, &config, b"synthetic executable bytes", true);
+
+        let verified = resolve_bundle(&resources, &config).unwrap();
+
+        assert_eq!(
+            verified.executable(),
+            fs::canonicalize(resources.join("newapi/new-api.exe")).unwrap()
+        );
+        assert_eq!(
+            verified.data_root(),
+            &config.canonicalize().unwrap().join("managed/newapi")
+        );
+        assert_eq!(verified.version(), "1.0.0-test");
+    }
+
+    #[test]
+    fn missing_manifest_or_executable_is_unavailable() {
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("config");
+        fs::create_dir_all(&resources).unwrap();
+        fs::create_dir_all(&config).unwrap();
+        assert_eq!(
+            resolve_bundle(&resources, &config),
+            Err(BundleError::ManifestMissing)
+        );
+
+        write_bundle(&resources, &config, b"candidate", true);
+        fs::remove_file(resources.join("newapi/new-api.exe")).unwrap();
+        assert_eq!(
+            resolve_bundle(&resources, &config),
+            Err(BundleError::ExecutableMissing)
+        );
+    }
+
+    #[test]
+    fn digest_mismatch_is_rejected() {
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("config");
+        write_bundle(&resources, &config, b"verified bytes", true);
+        fs::write(resources.join("newapi/new-api.exe"), b"different bytes").unwrap();
+        assert_eq!(
+            resolve_bundle(&resources, &config),
+            Err(BundleError::DigestMismatch)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn executable_symlink_is_rejected() {
+        use std::os::unix::fs::symlink;
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("config");
+        write_bundle(&resources, &config, b"candidate", true);
+        let outside = temp.path().join("outside.exe");
+        fs::write(&outside, b"candidate").unwrap();
+        fs::remove_file(resources.join("newapi/new-api.exe")).unwrap();
+        symlink(outside, resources.join("newapi/new-api.exe")).unwrap();
+        assert_eq!(
+            resolve_bundle(&resources, &config),
+            Err(BundleError::UnsafeResourcePath)
+        );
+    }
+
+    #[derive(Default)]
+    struct TestPreflight {
+        acl_ok: bool,
+    }
+
+    impl RuntimePreflight for TestPreflight {
+        type InstanceLock = Vec<u8>;
+        type ChildJob = Vec<u8>;
+        type TlsMaterial = Vec<u8>;
+        type CertificatePin = Vec<u8>;
+
+        fn verify_private_data_acl(
+            &mut self,
+            _instance_dir: &Path,
+        ) -> Result<(), StartUnavailable> {
+            self.acl_ok
+                .then_some(())
+                .ok_or(StartUnavailable::RuntimeAuthorizationIncomplete)
+        }
+
+        fn acquire_instance_lock(
+            &mut self,
+            _instance_id: Uuid,
+        ) -> Result<Self::InstanceLock, StartUnavailable> {
+            Ok(vec![1])
+        }
+
+        fn prepare_child_job(&mut self) -> Result<Self::ChildJob, StartUnavailable> {
+            Ok(vec![2])
+        }
+
+        fn prepare_loopback_tls(
+            &mut self,
+            _instance_id: Uuid,
+        ) -> Result<Self::TlsMaterial, StartUnavailable> {
+            Ok(vec![3])
+        }
+
+        fn verify_certificate_pin(
+            &mut self,
+            _instance_id: Uuid,
+        ) -> Result<Self::CertificatePin, StartUnavailable> {
+            Ok(vec![4])
+        }
+    }
+
+    #[test]
+    fn start_plan_requires_verified_bundle_lifecycle_and_all_runtime_proofs() {
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("config");
+        write_bundle(&resources, &config, b"candidate", true);
+        let bundle = resolve_bundle(&resources, &config).unwrap();
+        let mut preflight = TestPreflight { acl_ok: true };
+        let first_id = Uuid::new_v4();
+        let authorization = authorize_start(&bundle, first_id, &mut preflight).unwrap();
+
+        assert_eq!(
+            prepare_start(&bundle, Lifecycle::Unavailable, first_id, authorization).err(),
+            Some(StartUnavailable::NotStopped)
+        );
+        let instance_id = Uuid::new_v4();
+        let authorization = authorize_start(&bundle, instance_id, &mut preflight).unwrap();
+        let plan = prepare_start(&bundle, Lifecycle::Stopped, instance_id, authorization).unwrap();
+        assert_eq!(plan.executable, bundle.executable().to_path_buf());
+        assert!(plan.data_dir.starts_with(bundle.data_root()));
+        assert_eq!(plan.instance_id, instance_id);
+        let _authorization_guard = &plan.authorization;
+        let mut private_stdin = Vec::new();
+        plan.credential.write_once_to(&mut private_stdin).unwrap();
+        assert_eq!(private_stdin.len(), 32);
+        assert_ne!(private_stdin, [0_u8; 32]);
+    }
+
+    #[test]
+    fn staged_candidate_manifest_cannot_enable_runtime() {
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("config");
+        write_bundle(&resources, &config, b"candidate", false);
+        assert_eq!(
+            resolve_bundle(&resources, &config),
+            Err(BundleError::PackageNotAccepted)
+        );
+    }
+
+    #[test]
+    fn lifecycle_rejects_out_of_order_ready_and_stop_events() {
+        assert_eq!(
+            Lifecycle::Stopped.transition(LifecycleEvent::StartupVerified),
+            Err(LifecycleError::InvalidTransition)
+        );
+        assert_eq!(
+            Lifecycle::Stopped.transition(LifecycleEvent::StartRequested),
+            Ok(Lifecycle::Starting)
+        );
+        assert_eq!(
+            Lifecycle::Starting.transition(LifecycleEvent::StartupVerified),
+            Ok(Lifecycle::Ready)
+        );
+        assert_eq!(
+            Lifecycle::Ready.transition(LifecycleEvent::StopRequested),
+            Ok(Lifecycle::Stopping)
+        );
+        assert_eq!(
+            Lifecycle::Stopping.transition(LifecycleEvent::ChildReaped),
+            Ok(Lifecycle::Stopped)
+        );
+        assert_eq!(
+            Lifecycle::Starting.transition(LifecycleEvent::StartupRejected),
+            Ok(Lifecycle::Failed)
+        );
+        assert_eq!(
+            Lifecycle::Ready.transition(LifecycleEvent::ChildLost),
+            Ok(Lifecycle::Failed)
+        );
+        assert_eq!(
+            Lifecycle::Failed.transition(LifecycleEvent::RetryAfterFailure),
+            Ok(Lifecycle::Stopped)
+        );
+    }
+}

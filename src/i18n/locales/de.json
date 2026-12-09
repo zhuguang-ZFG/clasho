@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Clasho",
+    "title": "Convia",
     "description": "Der All-in-One-Assistent für Claude Code, Codex & Gemini CLI"
   },
   "common": {
@@ -3043,7 +3043,7 @@
     "tip3": "• Die gesamte Konfiguration muss in () eingeschlossen sein, damit sie einen Objektliteral-Ausdruck bildet"
   },
   "dbUpgrade": {
-    "noUpdateChannel": "Für diesen Build ist kein Clasho-Updatekanal eingerichtet. Behalten Sie diese Datenbank und verwenden Sie einen kompatiblen Clasho-Build.",
+    "noUpdateChannel": "Für diesen Build ist kein Convia-Updatekanal eingerichtet. Behalten Sie diese Datenbank und verwenden Sie einen kompatiblen Convia-Build.",
     "title": "Datenbankversion ist zu neu",
     "description": "Diese Datenbank wurde von einer neueren Version von CC Switch erstellt. Aktualisieren Sie die App, um fortzufahren. Durch die Aktualisierung gehen keine Daten verloren.",
     "versionInfo": "Datenbank v{{db}} · App unterstützt v{{supported}}",
@@ -5688,7 +5688,7 @@
     "deleteSessionHint": "Löschen Sie diese Sitzung in DeepSeek Harness, damit der Verlauf konsistent bleibt."
   },
   "autoUpdate": {
-    "channelUnavailable": "Für diesen Build ist kein Clasho-Updatekanal eingerichtet.",
+    "channelUnavailable": "Für diesen Build ist kein Convia-Updatekanal eingerichtet.",
     "toggle": "Updates automatisch herunterladen",
     "toggleHelp": "Lädt neue Versionen im Hintergrund herunter und fragt vor der Installation nach. Ohne Ihre Bestätigung wird nichts installiert.",
     "unsupported": "Nicht verfügbar für die portable Version und Linux-deb-/rpm-Pakete",
@@ -5842,7 +5842,7 @@
       "mode": "Arbeitsordner",
       "isolated": "Separater Git-Worktree",
       "shared": "Projektordner direkt verwenden",
-      "isolatedDescription": "Beginnt beim aktuellen Git-Commit, ohne nicht eingecheckte Änderungen. Clasho behält den Worktree und den Branch nach Sitzungsende.",
+      "isolatedDescription": "Beginnt beim aktuellen Git-Commit, ohne nicht eingecheckte Änderungen. Convia behält den Worktree und den Branch nach Sitzungsende.",
       "sharedDescription": "Das Werkzeug kann Dateien im ausgewählten Ordner ändern. Andere Sitzungen in diesem Ordner sehen dieselben Änderungen.",
       "isolatedBadge": "Separater Worktree",
       "sharedBadge": "Gemeinsamer Ordner",
@@ -5925,12 +5925,14 @@
     "agentList": "Agent-Clients",
     "agentScope": "Lokale Konfiguration",
     "agentRead": "Konfiguration lesen",
-    "agentReadNote": "Liest den Standardanbieter aus der lokalen Konfiguration dieses Tools. Ändert kein Profil, startet keinen Agent und sendet keine Anfrage.",
+    "agentReadNote": "Liest den Standardanbieter und das Standardmodell aus der lokalen Konfiguration dieses Tools. Ändert kein Profil, startet keinen Agent und sendet keine Anfrage.",
     "agentReadError": "Die Konfiguration dieses Tools konnte nicht gelesen werden. Versuchen Sie es erneut, um den aktuellen Wert zu prüfen.",
-    "desktopRequired": "Diese Aktion erfordert die Clasho-Desktop-App.",
+    "desktopRequired": "Diese Aktion erfordert die Convia-Desktop-App.",
     "provider": "Standardanbieter",
     "verification": "Routenverifizierung",
     "channelsReason": "Die NewAPI-Kanalverwaltung ist in diesem Build nicht aktiviert.",
+    "managedBackendSupervisorMissing": "Die gebündelte NewAPI-Ressource ist geprüft, aber die Prozessverwaltung fehlt; der Dienst kann nicht gestartet werden.",
+    "managedBackendExternalUnavailable": "Die Verbindung zu einer externen NewAPI-Instanz ist nicht verfügbar. Dieser Build liest, ändert oder beendet keine externen Dienste.",
     "gatewayReason": "Das verwaltete Agent-Gateway wurde in diesem Build nicht aktiviert.",
     "networkReason": "Die Mihomo-Integration ist in diesem Build nicht aktiviert. Es wird kein Systemproxy- oder TUN-Status angenommen.",
     "requestsReason": "Es ist keine verwaltete Anfrage- oder Abrechnungsquelle verfügbar. Die bestehende Tool-Nutzung finden Sie unter Einstellungen → Tools & Erweiterungen.",
@@ -5945,7 +5947,135 @@
     "snapshotReadError": "Der Status des Arbeitsbereichs konnte nicht gelesen werden. Bitte erneut versuchen.",
     "preferences": "Anwendungseinstellungen",
     "preferencesIntro": "Öffnen Sie die vorhandenen allgemeinen Einstellungen für Sprache, Darstellung und Start.",
+    "settingsGroups": {
+      "general": {
+        "title": "Allgemein"
+      },
+      "backends": {
+        "title": "Backends & Kanäle",
+        "reason": "Die Verwaltung eigener oder externer NewAPI-Instanzen ist in diesem Build nicht verfügbar."
+      },
+      "network": {
+        "title": "Netzwerk & Systemsteuerung",
+        "reason": "Mihomo, Abonnements, Systemproxy, TUN und Netzwerkwiederherstellung sind in diesem Build nicht verfügbar."
+      },
+      "external": {
+        "title": "Externe Konfiguration",
+        "reason": "Die ChipDeck-Integration ist zurückgestellt. Hier wird keine externe Konfiguration gelesen oder geändert."
+      },
+      "migration": {
+        "title": "Migration & Sicherungen",
+        "reason": "Migrationsvorschau, Import in ein separates Verzeichnis und Wiederherstellung für Convia sind noch nicht verfügbar. Bestehende Abläufe bleiben unter Werkzeuge & Erweiterungen."
+      },
+      "updates": {
+        "title": "Updates",
+        "reason": "Updates sind deaktiviert, bis Convia eine eigene signierte Updatequelle hat. Es wird nicht nach Upstream-Updates gesucht."
+      },
+      "diagnostics": {
+        "title": "Diagnose",
+        "intro": "Hier stehen die bereits im Arbeitsbereich gezeigten Build-Funktionen. Daraus wird kein Laufzeitstatus abgeleitet. Der Export bereinigter Supportpakete ist noch nicht verfügbar."
+      },
+      "about": {
+        "title": "Über",
+        "intro": "Convia Desktop-Arbeitsbereich. Diese Einstellungsansicht liefert noch keine Release-Version oder signierte Build-Identität.",
+        "sources": "Desktop-Basis: CC Switch (MIT). Der lokale Dokumentleser nutzt PDF.js, Marked, DOMPurify und weitere mitgelieferte Komponenten mit eigenen Lizenzhinweisen."
+      },
+      "welfare": {
+        "title": "Welfare-Check-in"
+      }
+    },
     "backToWorkbench": "Zurück zum Arbeitsbereich",
-    "keyboardHint": "Ctrl+1–6 zum Wechseln der Bereiche"
+    "keyboardHint": "Ctrl+1–6 zum Wechseln der Bereiche",
+    "welfare": {
+      "title": "Welfare-Check-in",
+      "intro": "Verfolgen Sie die KI-Welfare-Seiten, die Sie bereits nutzen, und checken Sie einmal täglich auf diesem Gerät ein. Es werden keine Daten an andere Stellen gesendet.",
+      "import": "Lesezeichen importieren…",
+      "importHint": "Wählen Sie eine aus Ihrem Browser exportierte Lesezeichendatei. Kandidaten werden nur zur Prüfung angezeigt; gespeichert wird erst nach der Bestätigung.",
+      "previewTitle": "Lesezeichen-Kandidaten",
+      "confirm": "Auswahl hinzufügen",
+      "cancel": "Abbrechen",
+      "candidate": "Kandidat",
+      "folder": "Ordner",
+      "unsupported": "Nicht unterstützt",
+      "rejected": "Abgelehnt",
+      "duplicateCount": "{{count}} doppelte Seiten übersprungen",
+      "rejections": {
+        "unsupported_scheme": "Nicht unterstützter Linktyp",
+        "embedded_credentials": "Link enthält ein Passwort",
+        "local_or_private_address": "Lokale oder private Adresse",
+        "query_or_fragment": "Link enthält Query oder Fragment",
+        "invalid_url": "Ungültiger Link",
+        "too_long": "Link ist zu lang"
+      },
+      "sites": "Verfolgte Seiten",
+      "empty": "Noch keine Seiten. Importieren Sie Lesezeichen, um Kandidaten zu prüfen.",
+      "schedule": "Zeitplan",
+      "time": "Ortszeit",
+      "timezone": "Zeitzone",
+      "enable": "Aktivieren",
+      "disable": "Deaktivieren",
+      "remove": "Entfernen",
+      "pendingCleanup": "Bereinigung ausstehend",
+      "noConnector": "Für diese Seite ist in diesem Build kein Connector enthalten; sie kann daher nicht aktiviert werden.",
+      "secretHint": "Anmeldedaten werden im System-Anmeldeinformationsspeicher abgelegt und hier nie angezeigt.",
+      "loading": "Wird geladen…",
+      "refresh": "Aktualisieren",
+      "errors": {
+        "access_denied": "Diese Aktion ist nur im Hauptfenster des Arbeitsbereichs verfügbar.",
+        "invalid_input": "Der angegebene Wert ist ungültig.",
+        "store_io": "Die lokale Seitenliste konnte nicht gelesen oder geschrieben werden.",
+        "store_invalid_data": "Die lokale Seitenliste ist beschädigt.",
+        "store_already_exists": "Diese Seite ist bereits in der Liste.",
+        "store_not_found": "Diese Seite existiert nicht mehr.",
+        "store_permission_denied": "Privater Speicher ist nicht verfügbar.",
+        "vault_locked": "Der Anmeldedatenspeicher ist gesperrt.",
+        "vault_unavailable": "Der Anmeldedatenspeicher ist nicht verfügbar.",
+        "vault_not_found": "Die gespeicherten Anmeldedaten wurden nicht gefunden.",
+        "vault_read_failed": "Die gespeicherten Anmeldedaten konnten nicht gelesen werden.",
+        "vault_write_failed": "Die Anmeldedaten konnten nicht gespeichert werden.",
+        "vault_delete_failed": "Die Anmeldedaten konnten nicht gelöscht werden.",
+        "vault_invalid_reference": "Die Referenz auf die Anmeldedaten ist ungültig.",
+        "vault_invalid_secret": "Die Größe der Anmeldedaten ist ungültig.",
+        "picker_failed": "Die Dateiauswahl konnte nicht geöffnet werden.",
+        "unsafe_file": "Die ausgewählte Datei ist keine sichere reguläre Datei.",
+        "read_failed": "Die Datei konnte nicht gelesen werden.",
+        "invalid_preview": "Die Importvorschau ist ungültig.",
+        "preview_expired": "Die Importvorschau ist abgelaufen. Importieren Sie die Datei erneut.",
+        "invalid_selection": "Die Auswahl enthält ungültige Einträge.",
+        "invalid_json": "Die Datei ist keine gültige Lesezeichen-JSON.",
+        "unsupported_format": "Dieses Lesezeichenformat wird nicht unterstützt.",
+        "too_large": "Die Datei ist zu groß.",
+        "too_many_nodes": "Die Lesezeichendatei enthält zu viele Einträge.",
+        "too_deep": "Die Lesezeichenordner sind zu tief verschachtelt.",
+        "scheduler_unavailable": "Der Check-in-Zeitplaner ist nicht verfügbar."
+      },
+      "states": {
+        "disabled": "Deaktiviert",
+        "unsupported": "Nicht unterstützt",
+        "needs_auth": "Anmeldung erforderlich",
+        "needs_user": "Aktion erforderlich",
+        "scheduled": "Geplant",
+        "running": "Anmeldung läuft",
+        "succeeded": "Eingecheckt",
+        "already_checked_in": "Bereits eingecheckt",
+        "rate_limited": "Ratenbegrenzt",
+        "failed": "Fehlgeschlagen",
+        "pending_cleanup": "Bereinigung ausstehend"
+      },
+      "reasons": {
+        "network": "Netzwerkfehler",
+        "tls": "TLS-Fehler",
+        "invalid_response": "Ungültige Antwort",
+        "rejected": "Abgelehnt",
+        "rate_limited": "Ratenbegrenzt",
+        "authentication_expired": "Anmeldung abgelaufen",
+        "captcha": "CAPTCHA erforderlich",
+        "mfa": "Zwei-Faktor-Authentifizierung erforderlich",
+        "terms_changed": "Nutzungsbedingungen geändert",
+        "account_action_required": "Kontoaktion erforderlich",
+        "credential_unavailable": "Anmeldedaten nicht verfügbar",
+        "internal": "Interner Fehler"
+      }
+    }
   }
 }

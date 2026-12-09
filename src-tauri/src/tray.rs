@@ -1,8 +1,8 @@
 //! 托盘菜单（v7）
 //!
-//! 结构：问题区（出问题才有）→ 反馈行（托盘里刚做完要重启才生效的操作）→ 打开 Clasho →
+//! 结构：问题区（出问题才有）→ 反馈行（托盘里刚做完要重启才生效的操作）→ 打开 Convia →
 //! 切换式应用的子菜单（Claude Code、Claude Desktop、Codex、Gemini CLI、Grok Build；在「应用」页
-//! 隐藏的不列）→ 轻量模式 → 打开上游项目 / 退出 Clasho。累加式应用（OpenCode / OpenClaw /
+//! 隐藏的不列）→ 轻量模式 → 打开上游项目 / 退出 Convia。累加式应用（OpenCode / OpenClaw /
 //! Hermes / Pi / MiniMax Code）不进托盘；托盘里不切模式、不启停路由服务。
 //!
 //! 分三层：`collect_*` 从数据库和设备状态读出快照，`build_menu_model` 把快照变成纯数据的菜单
@@ -209,11 +209,11 @@ impl TrayTexts {
     pub fn from_language(language: &str) -> Self {
         match language {
             "en" => Self {
-                show_main: "Open Clasho",
+                show_main: "Open Convia",
                 open_upstream: "Open upstream project",
                 lightweight_mode: "Lightweight mode",
-                quit: "Quit Clasho",
-                quit_stops_routing: "Quit Clasho (stops the routing service)",
+                quit: "Quit Convia",
+                quit_stops_routing: "Quit Convia (stops the routing service)",
                 install_update: "Restart to update to v{version}",
                 projects_label: "Projects",
                 no_project_label: "No project",
@@ -236,8 +236,8 @@ impl TrayTexts {
                 problem_attach_failed:
                     "{app}: {mode} couldn't reconnect at startup; back to direct",
                 problem_switch_failed: "{app} didn't switch: {reason}",
-                problem_more: "{count} more issues — open Clasho to see them",
-                tooltip_problem: "Clasho · Needs attention: {problem}",
+                problem_more: "{count} more issues — open Convia to see them",
+                tooltip_problem: "Convia · Needs attention: {problem}",
                 feedback_switched: "{app} switched to {name}. Restart {app} to apply",
                 feedback_stack_default:
                     "{app}'s default provider is now {name}. Restart {app} to apply",
@@ -279,11 +279,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "ko" => Self {
-                show_main: "Clasho 열기",
+                show_main: "Convia 열기",
                 open_upstream: "업스트림 프로젝트 열기",
                 lightweight_mode: "경량 모드",
-                quit: "Clasho 종료",
-                quit_stops_routing: "Clasho 종료 (라우팅 서비스 중지)",
+                quit: "Convia 종료",
+                quit_stops_routing: "Convia 종료 (라우팅 서비스 중지)",
                 install_update: "재시작하여 v{version}(으)로 업데이트",
                 projects_label: "프로젝트",
                 no_project_label: "프로젝트 없음",
@@ -305,8 +305,8 @@ impl TrayTexts {
                 problem_service_down: "라우팅 서비스가 실행 중이 아닙니다 (포트 {port})",
                 problem_attach_failed: "{app}: 이전 {mode} 연결에 실패하여 직접 연결로 돌아갔습니다",
                 problem_switch_failed: "{app} 전환 실패: {reason}",
-                problem_more: "문제 {count}개 더 있음 — Clasho에서 확인하세요",
-                tooltip_problem: "Clasho · 확인 필요: {problem}",
+                problem_more: "문제 {count}개 더 있음 — Convia에서 확인하세요",
+                tooltip_problem: "Convia · 확인 필요: {problem}",
                 feedback_switched: "{app}의 공급자가 {name}(으)로 전환되었습니다. 적용하려면 {app}을(를) 다시 시작하세요",
                 feedback_stack_default: "{app}의 기본 공급자가 {name}(으)로 변경되었습니다. 적용하려면 {app}을(를) 다시 시작하세요",
                 feedback_profile: "{app}에 {name} 프로젝트를 적용했습니다",
@@ -347,11 +347,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "de" => Self {
-                show_main: "Clasho öffnen",
+                show_main: "Convia öffnen",
                 open_upstream: "Upstream-Projekt öffnen",
                 lightweight_mode: "Lightweight-Modus",
-                quit: "Clasho beenden",
-                quit_stops_routing: "Clasho beenden (Routing-Dienst wird gestoppt)",
+                quit: "Convia beenden",
+                quit_stops_routing: "Convia beenden (Routing-Dienst wird gestoppt)",
                 install_update: "Neu starten und auf v{version} aktualisieren",
                 projects_label: "Projekte",
                 no_project_label: "Kein Projekt",
@@ -374,8 +374,8 @@ impl TrayTexts {
                 problem_attach_failed:
                     "{app}: {mode} konnte beim Start nicht wieder verbunden werden; zurück auf Direkt",
                 problem_switch_failed: "{app} wurde nicht umgeschaltet: {reason}",
-                problem_more: "{count} weitere Probleme – zum Ansehen Clasho öffnen",
-                tooltip_problem: "Clasho · Erfordert Aufmerksamkeit: {problem}",
+                problem_more: "{count} weitere Probleme – zum Ansehen Convia öffnen",
+                tooltip_problem: "Convia · Erfordert Aufmerksamkeit: {problem}",
                 feedback_switched: "{app} auf {name} umgeschaltet. {app} neu starten, um es zu übernehmen",
                 feedback_stack_default:
                     "Standardanbieter von {app} ist jetzt {name}. {app} neu starten, um es zu übernehmen",
@@ -417,11 +417,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "ru" => Self {
-                show_main: "Открыть Clasho",
+                show_main: "Открыть Convia",
                 open_upstream: "Открыть исходный проект",
                 lightweight_mode: "Облегчённый режим",
-                quit: "Выйти из Clasho",
-                quit_stops_routing: "Выйти из Clasho (служба маршрутизации остановится)",
+                quit: "Выйти из Convia",
+                quit_stops_routing: "Выйти из Convia (служба маршрутизации остановится)",
                 install_update: "Перезапустить и обновить до v{version}",
                 projects_label: "Проекты",
                 no_project_label: "Без проекта",
@@ -443,8 +443,8 @@ impl TrayTexts {
                 problem_service_down: "Служба маршрутизации не запущена (порт {port})",
                 problem_attach_failed: "{app}: не удалось переподключить {mode} при запуске; включено прямое подключение",
                 problem_switch_failed: "{app} не переключился: {reason}",
-                problem_more: "Ещё проблем: {count} — откройте Clasho, чтобы посмотреть",
-                tooltip_problem: "Clasho · Требует внимания: {problem}",
+                problem_more: "Ещё проблем: {count} — откройте Convia, чтобы посмотреть",
+                tooltip_problem: "Convia · Требует внимания: {problem}",
                 feedback_switched: "{app} переключён на {name}. Перезапустите {app}, чтобы применить",
                 feedback_stack_default: "Провайдер по умолчанию для {app} теперь {name}. Перезапустите {app}, чтобы применить",
                 feedback_profile: "Проект \u{00ab}{name}\u{00bb} применён к {app}",
@@ -485,11 +485,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "tr" => Self {
-                show_main: "Clasho'i aç",
+                show_main: "Convia'i aç",
                 open_upstream: "Kaynak projeyi aç",
                 lightweight_mode: "Hafif mod",
-                quit: "Clasho'ten çık",
-                quit_stops_routing: "Clasho'ten çık (yönlendirme hizmeti durur)",
+                quit: "Convia'ten çık",
+                quit_stops_routing: "Convia'ten çık (yönlendirme hizmeti durur)",
                 install_update: "Yeniden başlat ve v{version} sürümüne güncelle",
                 projects_label: "Projeler",
                 no_project_label: "Proje yok",
@@ -511,8 +511,8 @@ impl TrayTexts {
                 problem_service_down: "Yönlendirme hizmeti çalışmıyor (port {port})",
                 problem_attach_failed: "{app}: {mode} başlangıçta yeniden bağlanamadı; doğrudan bağlantıya dönüldü",
                 problem_switch_failed: "{app} geçiş yapamadı: {reason}",
-                problem_more: "{count} sorun daha var — görmek için Clasho'i açın",
-                tooltip_problem: "Clasho · İlgilenilmesi gerekiyor: {problem}",
+                problem_more: "{count} sorun daha var — görmek için Convia'i açın",
+                tooltip_problem: "Convia · İlgilenilmesi gerekiyor: {problem}",
                 feedback_switched: "{app}, {name} sağlayıcısına geçti. Uygulamak için {app} uygulamasını yeniden başlatın",
                 feedback_stack_default: "{app} için varsayılan sağlayıcı artık {name}. Uygulamak için {app} uygulamasını yeniden başlatın",
                 feedback_profile: "{name} projesi {app} uygulamasına uygulandı",
@@ -553,11 +553,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "ja" => Self {
-                show_main: "Clasho を開く",
+                show_main: "Convia を開く",
                 open_upstream: "上流プロジェクトを開く",
                 lightweight_mode: "軽量モード",
-                quit: "Clasho を終了",
-                quit_stops_routing: "Clasho を終了（ルーティングサービスが停止します）",
+                quit: "Convia を終了",
+                quit_stops_routing: "Convia を終了（ルーティングサービスが停止します）",
                 install_update: "再起動して v{version} に更新",
                 projects_label: "プロジェクト",
                 no_project_label: "プロジェクトを使用しない",
@@ -580,8 +580,8 @@ impl TrayTexts {
                 problem_attach_failed: "{app}：前回の{mode}に再接続できず、直接接続に戻りました",
                 problem_switch_failed: "{app} を切り替えられませんでした：{reason}",
                 problem_more:
-                    "ほかに {count} 件の問題があります。Clasho を開いて確認してください",
-                tooltip_problem: "Clasho · 対応が必要：{problem}",
+                    "ほかに {count} 件の問題があります。Convia を開いて確認してください",
+                tooltip_problem: "Convia · 対応が必要：{problem}",
                 feedback_switched:
                     "{app} を {name} に切り替えました。反映するには {app} を再起動してください",
                 feedback_stack_default: "{app} のデフォルトのプロバイダーを {name} に変更しました。反映するには {app} を再起動してください",
@@ -623,11 +623,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "zh-TW" => Self {
-                show_main: "開啟 Clasho",
+                show_main: "開啟 Convia",
                 open_upstream: "開啟上游專案",
                 lightweight_mode: "輕量模式",
-                quit: "退出 Clasho",
-                quit_stops_routing: "退出 Clasho（路由服務會停止）",
+                quit: "退出 Convia",
+                quit_stops_routing: "退出 Convia（路由服務會停止）",
                 install_update: "重新啟動並更新到 v{version}",
                 projects_label: "專案",
                 no_project_label: "不使用專案",
@@ -649,8 +649,8 @@ impl TrayTexts {
                 problem_service_down: "路由服務沒在執行（連接埠 {port}）",
                 problem_attach_failed: "{app}：上次的{mode}沒能接上，已回到直連",
                 problem_switch_failed: "{app} 沒切換成功：{reason}",
-                problem_more: "還有 {count} 個問題，開啟 Clasho 查看",
-                tooltip_problem: "Clasho · 需要處理：{problem}",
+                problem_more: "還有 {count} 個問題，開啟 Convia 查看",
+                tooltip_problem: "Convia · 需要處理：{problem}",
                 feedback_switched: "{app} 已切換到 {name}，重新啟動 {app} 後生效",
                 feedback_stack_default: "{app} 的預設供應商改為 {name}，重新啟動 {app} 後生效",
                 feedback_profile: "已把專案「{name}」套用到 {app}",
@@ -691,11 +691,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             _ => Self {
-                show_main: "打开 Clasho",
+                show_main: "打开 Convia",
                 open_upstream: "打开上游项目",
                 lightweight_mode: "轻量模式",
-                quit: "退出 Clasho",
-                quit_stops_routing: "退出 Clasho（路由服务会停止）",
+                quit: "退出 Convia",
+                quit_stops_routing: "退出 Convia（路由服务会停止）",
                 install_update: "重启并更新到 v{version}",
                 projects_label: "项目",
                 no_project_label: "不使用项目",
@@ -717,8 +717,8 @@ impl TrayTexts {
                 problem_service_down: "路由服务没在运行（端口 {port}）",
                 problem_attach_failed: "{app}：上次的{mode}没能接上，已回到直连",
                 problem_switch_failed: "{app} 没切换成功：{reason}",
-                problem_more: "还有 {count} 个问题，打开 Clasho 查看",
-                tooltip_problem: "Clasho · 需要处理：{problem}",
+                problem_more: "还有 {count} 个问题，打开 Convia 查看",
+                tooltip_problem: "Convia · 需要处理：{problem}",
                 feedback_switched: "{app} 已切换到 {name}，重启 {app} 后生效",
                 feedback_stack_default: "{app} 的默认供应商改为 {name}，重启 {app} 后生效",
                 feedback_profile: "已把项目「{name}」用到 {app}",
@@ -2707,7 +2707,7 @@ fn build_menu_model(
         menu.push(TrayEntry::Separator);
     }
 
-    // 窗口找不回来时托盘是唯一入口，「打开 Clasho」一直放在最上面。
+    // 窗口找不回来时托盘是唯一入口，「打开 Convia」一直放在最上面。
     menu.push(TrayEntry::item("show_main", texts.show_main));
     if let Some(version) = &status.update_ready {
         menu.push(TrayEntry::item(
@@ -3352,9 +3352,9 @@ fn icon_with_problem_dot(icon: &Image<'_>, template: bool) -> Image<'static> {
 pub const TRAY_TOOLTIP_ENABLED: bool = cfg!(not(target_os = "macos"));
 
 /// Plain baseline used to format compatibility problems and by indicator bookkeeping.
-pub const DEFAULT_TRAY_TOOLTIP: &str = "Clasho";
+pub const DEFAULT_TRAY_TOOLTIP: &str = "Convia";
 
-/// 悬停提示：平时 `Clasho`，出问题时 `Clasho · 需要处理：<问题区第一条>`。额度不算问题。
+/// 悬停提示：平时 `Convia`，出问题时 `Convia · 需要处理：<问题区第一条>`。额度不算问题。
 fn tray_tooltip(texts: &TrayTexts, problems: &[TrayProblem]) -> String {
     match problems.first() {
         None => DEFAULT_TRAY_TOOLTIP.to_string(),
@@ -3373,7 +3373,7 @@ fn workbench_tooltip(language: &str, texts: &TrayTexts, problems: &[TrayProblem]
     let mut tooltip = format!("{gateway}\n{network}");
     if !problems.is_empty() {
         let legacy = tray_tooltip(texts, problems);
-        if let Some(problem) = legacy.strip_prefix("Clasho · ") {
+        if let Some(problem) = legacy.strip_prefix("Convia · ") {
             tooltip.push('\n');
             let mut remaining = 127usize.saturating_sub(tooltip.encode_utf16().count());
             tooltip.extend(problem.chars().take_while(|character| {

@@ -166,7 +166,7 @@ pub fn begin_install() -> Option<InstallGuard> {
 
 pub fn build_updater(app: &AppHandle) -> Result<Updater, String> {
     if !channel_configured(app) {
-        return Err("Clasho update channel is not configured".into());
+        return Err("Convia update channel is not configured".into());
     }
     let builder = app.updater_builder();
     // Windows 上 updater 以 `msiexec /passive /promptrestart` 安装 MSI。passive 没有模态框、

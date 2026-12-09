@@ -45,6 +45,27 @@ const FORMAT: FORMATETC = FORMATETC {
 };
 const MAX_DROP: u32 = 64;
 
+fn accept_drop_batch(count: u32, candidates: Vec<Option<PathBuf>>) -> (Vec<PathBuf>, usize) {
+    let accepted_limit = count.min(MAX_DROP) as usize;
+    let mut accepted = Vec::with_capacity(accepted_limit.min(candidates.len()));
+    let mut rejected = count.saturating_sub(MAX_DROP) as usize;
+    for index in 0..accepted_limit {
+        match candidates.get(index).and_then(Option::as_ref) {
+            Some(path) => accepted.push(path.clone()),
+            None => rejected += 1,
+        }
+    }
+    (accepted, rejected)
+}
+
+fn valid_drop_path_length(length: u32) -> bool {
+    (1..32767).contains(&length)
+}
+
+fn copy_effect_allowed(accepts: bool, copy_requested: bool) -> bool {
+    accepts && copy_requested
+}
+
 #[implement(IDropTarget, Agile = false)]
 struct ReaderDrop {
     view: Webview,
@@ -96,31 +117,31 @@ impl IDropTarget_Impl for ReaderDrop_Impl {
         let Ok(mut medium) = (unsafe { data.GetData(&FORMAT) }) else {
             return Ok(());
         };
-        let mut paths = Vec::new();
-        let mut rejected = 0;
+        let mut candidates = Vec::new();
+        let mut count = 0;
         unsafe {
             if medium.tymed == TYMED_HGLOBAL.0 as u32 {
                 let drop = HDROP(medium.u.hGlobal.0);
-                let count = DragQueryFileW(drop, u32::MAX, None);
-                rejected = count.saturating_sub(MAX_DROP) as usize;
+                count = DragQueryFileW(drop, u32::MAX, None);
                 for index in 0..count.min(MAX_DROP) {
                     let length = DragQueryFileW(drop, index, None);
-                    if !(1..32767).contains(&length) {
-                        rejected += 1;
+                    if !valid_drop_path_length(length) {
+                        candidates.push(None);
                         continue;
                     }
                     let mut value = vec![0; length as usize + 1];
                     if DragQueryFileW(drop, index, Some(&mut value)) != length {
-                        rejected += 1;
+                        candidates.push(None);
                         continue;
                     }
-                    paths.push(PathBuf::from(OsString::from_wide(
+                    candidates.push(Some(PathBuf::from(OsString::from_wide(
                         &value[..length as usize],
-                    )));
+                    ))));
                 }
             }
             ReleaseStgMedium(&mut medium);
         }
+        let (paths, rejected) = accept_drop_batch(count, candidates);
         if !paths.is_empty() || rejected != 0 {
             let view = self.view.clone();
             post(view.app_handle(), {
@@ -137,7 +158,10 @@ impl ReaderDrop {
         if !effect.is_null() {
             // OLE provides a writable in/out effect for the lifetime of the callback.
             unsafe {
-                *effect = if self.accepts.get() && (*effect & DROPEFFECT_COPY) == DROPEFFECT_COPY {
+                *effect = if copy_effect_allowed(
+                    self.accepts.get(),
+                    (*effect & DROPEFFECT_COPY) == DROPEFFECT_COPY,
+                ) {
                     DROPEFFECT_COPY
                 } else {
                     DROPEFFECT_NONE
@@ -188,5 +212,68 @@ pub(super) fn revoke(mount: Uuid) {
         unsafe {
             let _ = RevokeDragDrop(handle);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drop_batch_accepts_at_most_the_limit_and_counts_overflow() {
+        let candidates = (0..MAX_DROP + 1)
+            .map(|index| Some(PathBuf::from(format!("file-{index}.pdf"))))
+            .collect();
+
+        let (accepted, rejected) = accept_drop_batch(MAX_DROP + 1, candidates);
+
+        assert_eq!(accepted.len(), MAX_DROP as usize);
+        assert_eq!(rejected, 1);
+        assert_eq!(accepted.last().unwrap(), &PathBuf::from("file-63.pdf"));
+    }
+
+    #[test]
+    fn drop_batch_preserves_valid_items_and_counts_invalid_or_missing_items() {
+        let candidates = vec![
+            Some(PathBuf::from("valid-a.pdf")),
+            None,
+            Some(PathBuf::from("valid-b.pdf")),
+        ];
+
+        let (accepted, rejected) = accept_drop_batch(4, candidates);
+
+        assert_eq!(
+            accepted,
+            vec![PathBuf::from("valid-a.pdf"), PathBuf::from("valid-b.pdf")]
+        );
+        assert_eq!(rejected, 2);
+    }
+
+    #[test]
+    fn zero_and_extreme_counts_do_not_overflow_rejection_accounting() {
+        let (empty, rejected) = accept_drop_batch(0, vec![Some(PathBuf::from("ignored.pdf"))]);
+        assert!(empty.is_empty());
+        assert_eq!(rejected, 0);
+
+        let (empty, rejected) = accept_drop_batch(u32::MAX, Vec::new());
+        assert!(empty.is_empty());
+        assert_eq!(rejected, (u32::MAX - MAX_DROP) as usize + MAX_DROP as usize);
+    }
+
+    #[test]
+    fn path_length_bounds_reject_empty_and_oversized_names() {
+        assert!(!valid_drop_path_length(0));
+        assert!(valid_drop_path_length(1));
+        assert!(valid_drop_path_length(2));
+        assert!(valid_drop_path_length(32766));
+        assert!(!valid_drop_path_length(32767));
+    }
+
+    #[test]
+    fn copy_effect_requires_both_an_accepted_data_object_and_copy_request() {
+        assert!(copy_effect_allowed(true, true));
+        assert!(!copy_effect_allowed(false, true));
+        assert!(!copy_effect_allowed(true, false));
+        assert!(!copy_effect_allowed(false, false));
     }
 }

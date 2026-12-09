@@ -179,12 +179,30 @@
 .wb-reader-page {
   display: flex;
   flex-direction: column;
+  width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
+}
+.wb-reader-content {
+  overflow: hidden;
+}
+.wb-reader-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
 }
 .wb-reader-region {
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+.wb-reader-region > .wb-card {
+  margin: 16px;
 }
 
 .wb-heading {
@@ -220,6 +238,20 @@
 }
 .wb-settings {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+.wb-settings-card {
+  min-height: 160px;
+}
+.wb-card .wb-settings-unavailable {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+}
+.wb-settings-unavailable svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 .wb-card,
 .wb-agent-list {

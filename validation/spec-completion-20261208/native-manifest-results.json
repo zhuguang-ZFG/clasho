@@ -1,0 +1,86 @@
+[
+  {
+    "caseId": "unaltered-desktop-candidate",
+    "result": "pass",
+    "observedExit": 0,
+    "expectedAcceptance": true,
+    "rejectionMarker": null
+  },
+  {
+    "caseId": "missing-dependencies",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "reader dependency inventory"
+  },
+  {
+    "caseId": "missing-dependency",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "inventory length"
+  },
+  {
+    "caseId": "duplicate-dependency",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "reader dependency inventory:"
+  },
+  {
+    "caseId": "changed-version",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "reader dependency"
+  },
+  {
+    "caseId": "changed-license",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "reader dependency"
+  },
+  {
+    "caseId": "changed-source",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "reader dependency"
+  },
+  {
+    "caseId": "changed-integrity",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "reader dependency"
+  },
+  {
+    "caseId": "changed-licenseFile",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "pdf-resources/LICENSE.pdfjs"
+  },
+  {
+    "caseId": "changed-asset-hash",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "reader asset hash"
+  },
+  {
+    "caseId": "missing-font-notice-with-consistent-inventory",
+    "result": "pass",
+    "observedExit": 101,
+    "expectedAcceptance": false,
+    "rejectionMarker": "missing reader resource notice"
+  },
+  {
+    "caseId": "restored-candidate",
+    "result": "pass",
+    "observedExit": 0,
+    "expectedAcceptance": true,
+    "rejectionMarker": null
+  }
+]

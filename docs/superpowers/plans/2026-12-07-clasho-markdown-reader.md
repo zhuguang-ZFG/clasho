@@ -6,7 +6,7 @@
 
 **设计：** 复用同一个隔离阅读页和原生只读文件会话。不把 Markdown 送进 PDF worker，也不复用能调用宿主命令的 Agent 会话渲染器。解析器和高亮器随包；原始 HTML 按文字显示，外部引用不加载。文档内锚点与脚注可跳转；本地图片必须在对应引用上逐张通过文件选择器授权，不由 Markdown 路径触发打开。出错仅影响对应标签，不影响 PDF 或会话进程。
 
-**规格：** [本地文档阅读](../specs/2026-12-06-clasho-design.md#本地文档阅读)、[原生阅读器契约](../specs/2026-12-06-clasho-native-reader.md#4-类型化文件接口)。[PDF 放行](2026-12-06-clasho-desktop-reader.md)仍独立验收。
+**规格：** [本地文档阅读](../specs/2026-12-06-clasho-design.md#本地文档阅读)、[原生阅读器契约](../specs/2026-12-06-clasho-native-reader.md#4-类型化文件接口)。[PDF 精读计划](2026-12-06-clasho-desktop-reader.md)于 2026-12-09 改为 Zotero Reader 路线；本 Markdown 计划仍为只读，不新增锚定批注或源编辑，也不以 Markdown 回归放行 PDF 精读。共享标签、原生文件层和离页生命周期变更后须重跑本计划场景；位置结构按原生契约 §5 的 Markdown `scrollRatio` 分支，不使用 PDF 页数或页码。
 
 ## 边界与验收
 

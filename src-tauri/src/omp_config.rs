@@ -947,20 +947,39 @@ fn dotenv_value(path: &Path, name: &str) -> Option<String> {
 // Settings (config.yml), read only
 // ============================================================================
 
-/// The provider part of `modelRoles.default` (`<provider>/<model>`). CC Switch never writes it.
-pub(crate) fn read_default_provider_id() -> Result<Option<String>, AppError> {
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct OmpDefaultModel {
+    pub provider_id: Option<String>,
+    pub model_id: Option<String>,
+}
+
+/// Read both parts of `modelRoles.default` from one config snapshot. Model IDs may contain `/`.
+/// A provider-only selector retains its advisory provider value, without inventing a model.
+/// CC Switch never writes this setting.
+pub(crate) fn read_default_model() -> Result<OmpDefaultModel, AppError> {
     let document = parse(&read_text(&get_omp_settings_path()?)?.1)?;
-    Ok(document
+    let Some(selector) = document
         .get("modelRoles")
         .and_then(|roles| roles.get("default"))
         .and_then(serde_yaml::Value::as_str)
-        .filter(|selector| !selector.is_empty())
-        .map(|selector| {
-            selector
-                .split_once('/')
-                .map_or(selector, |(provider, _)| provider)
-                .to_string()
-        }))
+        .filter(|selector| !selector.trim().is_empty())
+    else {
+        return Ok(OmpDefaultModel::default());
+    };
+    let (provider, model) = selector
+        .split_once('/')
+        .map_or((selector, None), |(provider, model)| {
+            (provider, Some(model))
+        });
+    if provider.trim().is_empty() {
+        return Ok(OmpDefaultModel::default());
+    }
+    Ok(OmpDefaultModel {
+        provider_id: Some(provider.to_string()),
+        model_id: model
+            .filter(|model| !model.trim().is_empty())
+            .map(str::to_string),
+    })
 }
 
 // ============================================================================
