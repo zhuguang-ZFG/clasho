@@ -77,6 +77,8 @@ mod sync_utils;
 mod test_support;
 
 #[cfg(target_os = "windows")]
+mod agent_gateway;
+#[cfg(target_os = "windows")]
 mod agent_workbench;
 mod tray;
 #[cfg(target_os = "windows")]

@@ -5900,6 +5900,7 @@
         "executable_not_selected": "Wählen Sie die ausführbare Datei erneut aus.",
         "tool_not_found": "Das ausgewählte Werkzeug wurde nicht gefunden. Suchen Sie erneut nach installierten Werkzeugen.",
         "pi_launch_failed": "Das isolierte Pi-Profil konnte nicht vorbereitet werden. Es wurde kein Pi-Prozess gestartet.",
+        "agent_gateway_unavailable": "Das verwaltete Caller-Key-Gateway konnte nicht gestartet werden. Prüfe, ob 127.0.0.1:43921 belegt ist, und versuche es erneut.",
         "pi_agent_dir_override": "Pi-Sitzungen verwenden das isolierte verwaltete Verzeichnis. Entferne --agent-dir vor dem Start.",
         "pi_model_override": "Pi-Sitzungen verwenden den gespeicherten verwalteten Standard. Entferne --model vor dem Start.",
         "host_failed": "Der lokale Terminalhost wurde unerwartet beendet.",

@@ -5900,6 +5900,7 @@
         "executable_not_selected": "Yürütülebilir dosyayı yeniden seçin.",
         "tool_not_found": "Seçilen araç bulunamadı. Kurulu araçları yeniden arayın.",
         "pi_launch_failed": "Yalıtılmış Pi profili hazırlanamadı. Pi süreci başlatılmadı.",
+        "agent_gateway_unavailable": "Yönetilen çağıran anahtarı ağ geçidi başlatılamadı. 127.0.0.1:43921 adresinin kullanımda olup olmadığını kontrol edip yeniden deneyin.",
         "pi_agent_dir_override": "Pi oturumları yalıtılmış yönetilen dizini kullanır. Başlatmadan önce --agent-dir seçeneğini kaldırın.",
         "pi_model_override": "Pi oturumları kaydedilmiş yönetilen varsayılanı kullanır. Başlatmadan önce --model seçeneğini kaldırın.",
         "host_failed": "Yerel terminal ana işlemi beklenmedik biçimde durdu.",

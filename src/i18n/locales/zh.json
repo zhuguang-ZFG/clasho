@@ -5901,6 +5901,7 @@
         "executable_not_selected": "请重新选择可执行文件。",
         "tool_not_found": "找不到所选工具，请重新查找已安装工具。",
         "pi_launch_failed": "无法准备隔离的 Pi 配置档，未启动 Pi 进程。",
+        "agent_gateway_unavailable": "受管调用方网关无法启动。请检查 127.0.0.1:43921 是否被占用，然后重试。",
         "pi_agent_dir_override": "Pi 会话使用隔离的受管目录，请移除 --agent-dir 后再启动。",
         "pi_model_override": "Pi 会话使用已保存的受管默认模型，请移除 --model 后再启动。",
         "host_failed": "本机终端意外停止。",

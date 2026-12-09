@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export const PI_TAKEOVER_PROFILE_ID = "default";
+export const PI_GATEWAY_BASE_URL = "http://127.0.0.1:43921/v1";
 
 export interface PiDefaults {
   provider: string | null;

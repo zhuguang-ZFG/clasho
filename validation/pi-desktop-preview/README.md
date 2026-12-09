@@ -9,6 +9,9 @@
 - 旧数据：`src-tauri/src/config.rs` 的 `default_data_directory_does_not_use_cc_switch_database` 明确断言默认目录不读取 `~/.cc-switch/cc-switch.db`。
 - 上游：夹具只使用回环 HTTP。产品默认 `baseUrl` 为 `http://127.0.0.1:43921/v1`，源码中没有内置生产模型上游。
 - Caller key：不写入 `models.json`、`settings.json`、命令行或全局环境；只由启动器注入受管子进程环境。
+- 调用方网关：`AgentWorkbench` 启动 Pi 前在本机 `127.0.0.1:43921` 打开调用方网关，签发 256 位一次性 key，并在会话结束时撤销。网关只接受 `/v1/chat/completions` 与 `/v1/models`，按 key 的模型授权拒绝越权请求；没有受管 upstream 时 fail closed。
+- 路由固定：预览只接受 `http://127.0.0.1:43921/v1`；预览、应用和启动都会校验 `providers.clasho.baseUrl` 等于该地址，否则拒绝，避免把 caller key 发给其他主机。启动时先复制并校验代际，再签发 key。
+- 验证夹具：在隔离配置目录写入 `agent-gateway/upstream.json`（`schemaVersion: 1`、`upstreamBaseUrl` 指向回环 HTTP）后才会有真实转发。该文件只是验证夹具，不是受管 NewAPI 已就绪的证据。
 
 ## 身份与运行环境
 

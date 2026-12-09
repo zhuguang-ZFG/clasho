@@ -5901,6 +5901,7 @@
         "executable_not_selected": "Select the executable again.",
         "tool_not_found": "The selected tool could not be found. Check installed tools again.",
         "pi_launch_failed": "Could not prepare the isolated Pi profile. No Pi process was started.",
+        "agent_gateway_unavailable": "The managed caller-key gateway could not start. Check whether 127.0.0.1:43921 is in use, then try again.",
         "pi_agent_dir_override": "Pi sessions use the isolated managed directory. Remove --agent-dir before starting.",
         "pi_model_override": "Pi sessions use the saved managed default. Remove --model before starting.",
         "host_failed": "The local terminal host stopped unexpectedly.",
