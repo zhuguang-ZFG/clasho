@@ -13,6 +13,9 @@ use super::{
 
 const MIB: u64 = 1024 * 1024;
 
+mod limits;
+mod sources;
+
 fn local_scratch() -> tempfile::TempDir {
     // The Windows-under-WSL job intentionally points TEMP at a network path.
     // The positive controls here must be on a local volume.

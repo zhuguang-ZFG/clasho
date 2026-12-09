@@ -17,16 +17,29 @@ export function renderOutline(items, onNavigate) {
     const item = frame.items[frame.index++];
     if (!item) { stack.pop(); continue; }
     const row = document.createElement('li');
+    const heading = document.createElement('div');
+    heading.className = 'outline-row';
     const title = item.title || '未命名书签';
     if (item.dest && !item.url && !item.unsafeUrl && !item.action && !item.attachment) {
-      row.append(button(title, () => onNavigate(item.dest)));
+      heading.append(button(title, () => onNavigate(item.dest)));
     } else {
-      row.textContent = title;
+      const label = document.createElement('span');
+      label.textContent = title;
+      heading.append(label);
     }
+    row.append(heading);
     frame.list.append(row);
     if (item.items?.length) {
       const children = document.createElement('ul');
       children.className = 'outline';
+      const toggle = button('⌄', () => {
+        children.hidden = !children.hidden;
+        toggle.setAttribute('aria-expanded', String(!children.hidden));
+      });
+      toggle.className = 'outline-disclosure';
+      toggle.setAttribute('aria-label', `展开或收起 ${title}`);
+      toggle.setAttribute('aria-expanded', 'true');
+      heading.prepend(toggle);
       row.append(children);
       stack.push({ items: item.items, list: children, index: 0 });
     }
@@ -37,12 +50,16 @@ export function renderOutline(items, onNavigate) {
 export async function renderThumbnails({ panel, pdf, page, start, signal, thumbnail, onPage, onBatch }) {
   const end = Math.min(start + batchSize - 1, pdf.numPages);
   const nav = document.createElement('div');
-  nav.className = 'row';
-  const earlier = button('上一组', () => onBatch(start - batchSize));
-  const later = button('下一组', () => onBatch(start + batchSize));
+  nav.className = 'thumbnail-navigation';
+  const earlier = button('‹', () => onBatch(start - batchSize));
+  earlier.setAttribute('aria-label', '上一组缩略图');
+  const later = button('›', () => onBatch(start + batchSize));
+  later.setAttribute('aria-label', '下一组缩略图');
   earlier.disabled = start === 1;
   later.disabled = end === pdf.numPages;
-  nav.append(earlier, `${start}–${end} / ${pdf.numPages}`, later);
+  const count = document.createElement('span');
+  count.textContent = `${start}–${end} / ${pdf.numPages}`;
+  nav.append(earlier, count, later);
   const grid = document.createElement('div');
   grid.className = 'thumbnails';
   panel.replaceChildren(nav, grid);

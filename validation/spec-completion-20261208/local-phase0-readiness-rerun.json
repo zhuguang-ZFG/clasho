@@ -1,0 +1,164 @@
+﻿{
+  "errors": [
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.newapi_source_commit"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.mihomo_source_commit"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.newapi_exe_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.newapi_patch_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.mihomo_zip_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.mihomo_exe_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.recovery_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.validation_source_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.go_version"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.bun_version"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.python_version"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "measured.powershell_version"
+    },
+    {
+      "code": "pin_mismatch",
+      "path": "measured.newapi_source_commit"
+    },
+    {
+      "code": "pin_mismatch",
+      "path": "measured.mihomo_source_commit"
+    },
+    {
+      "code": "pin_mismatch",
+      "path": "measured.mihomo_zip_sha256"
+    },
+    {
+      "code": "version_mismatch",
+      "path": "measured.go_version"
+    },
+    {
+      "code": "version_mismatch",
+      "path": "measured.bun_version"
+    },
+    {
+      "code": "version_mismatch",
+      "path": "measured.python_version"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.authorization_id"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.vm_id"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.snapshot_id"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.windows_build"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.architecture"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.rollback_available"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.dedicated_account"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.host_data_mounted"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.public_egress_allowed"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.cidr"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.origin_address"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.direct_address"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.egress_a_address"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.egress_b_address"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.ca_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.firewall_policy_sha256"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.origin_port"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.backend_port"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.proxy_a_port"
+    },
+    {
+      "code": "missing_or_invalid",
+      "path": "lab.network.proxy_b_port"
+    }
+  ],
+  "gates": {
+    "P0-1": "unverified",
+    "P0-2": "unverified",
+    "P0-3": "unverified",
+    "P0-4": "unverified"
+  },
+  "inputs_lock_sha256": "c96b6b03ad81bfe933f8735abe9fc939f9bfe84e457e24f1c26a97769486cf06",
+  "status": "unverified"
+}

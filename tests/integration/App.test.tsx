@@ -1090,6 +1090,7 @@ describe("App integration with MSW", () => {
         HttpResponse.json({
           enabledProviderIds: ["custom"],
           defaultProviderId: "custom",
+          defaultModelId: null,
         }),
       ),
     );

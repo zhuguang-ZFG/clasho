@@ -1,0 +1,240 @@
+import { useLayoutEffect } from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CompatibilityEntry } from "@/App";
+import { Workbench } from "@/components/workbench/Workbench";
+import { WorkbenchSettings } from "@/components/workbench/WorkbenchSettings";
+
+const native = vi.hoisted(() => ({ desktop: true, invoke: vi.fn() }));
+const guard = vi.hoisted(() => ({
+  dirty: false,
+  pending: null as null | (() => void),
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: () => native.desktop,
+  invoke: native.invoke,
+}));
+vi.mock("@/hooks/useTrayNavigation", () => ({ useTrayNavigation: () => {} }));
+vi.mock("@/components/DeepLinkImportDialog", () => ({
+  DeepLinkImportDialog: () => null,
+}));
+vi.mock("@/lib/query/settings", () => ({
+  useSettingsQuery: () => ({ data: {} }),
+}));
+vi.mock("@/lib/query/pi", () => ({
+  usePiCurrentState: () => ({ refetch: vi.fn() }),
+}));
+vi.mock("@/lib/platform", () => ({
+  isWindows: () => false,
+  isLinux: () => false,
+  DRAG_REGION_ATTR: {},
+}));
+vi.mock("@/App", () => ({
+  default: function Compatibility({
+    embedded,
+  }: {
+    embedded: {
+      entry: CompatibilityEntry;
+      leaveGuard: { current: null | ((proceed: () => void) => void) };
+    };
+  }) {
+    useLayoutEffect(() => {
+      embedded.leaveGuard.current = (proceed) => {
+        if (guard.dirty) guard.pending = proceed;
+        else proceed();
+      };
+      return () => {
+        embedded.leaveGuard.current = null;
+      };
+    }, [embedded.leaveGuard]);
+    return <p>Compatibility {embedded.entry.kind}</p>;
+  },
+}));
+
+function openSettings() {
+  render(<Workbench initialSnapshot={null} />);
+  fireEvent.click(screen.getByRole("button", { name: "workbench.settings" }));
+}
+
+beforeEach(() => {
+  native.desktop = true;
+  native.invoke.mockReset();
+  native.invoke.mockImplementation(async (command: string) => {
+    if (command === "welfare_checkin_list_sites") return [];
+    if (command === "managed_newapi_status") {
+      return {
+        state: "unavailable",
+        reason: "managed_backend_not_packaged",
+        version: null,
+        executableSha256: null,
+      };
+    }
+    return undefined;
+  });
+  guard.dirty = false;
+  guard.pending = null;
+});
+
+describe("workbench settings directory", () => {
+  it("shows supplied build capability facts without requesting runtime status", () => {
+    render(
+      <WorkbenchSettings
+        desktop={false}
+        openEditor={vi.fn()}
+        onNavigateToAgent={vi.fn()}
+        snapshot={{
+          schemaVersion: 1,
+          snapshotId: "build-snapshot",
+          dataGeneration: "build-generation",
+          gateway: {
+            state: "unavailable",
+            reason: "not_in_build",
+            explanation: "workbench.gatewayReason",
+          },
+          network: {
+            state: "unavailable",
+            reason: "not_in_build",
+            explanation: "workbench.networkReason",
+          },
+          navigation: { activeSection: "agent", sections: [] },
+        }}
+      />,
+    );
+    const diagnostics = screen.getByRole("region", {
+      name: "workbench.settingsGroups.diagnostics.title",
+    });
+    expect(
+      within(diagnostics).getAllByText("workbench.unavailable"),
+    ).toHaveLength(2);
+    expect(
+      within(diagnostics).queryByText("workbench.unknown"),
+    ).not.toBeInTheDocument();
+    expect(native.invoke).not.toHaveBeenCalled();
+  });
+
+  it("exposes the ten groups while limiting backend reads to resource inventory", () => {
+    openSettings();
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent?.trim()),
+    ).toEqual([
+      "workbench.settingsGroups.general.title",
+      "workbench.tools",
+      "workbench.settingsGroups.backends.title",
+      "workbench.settingsGroups.welfare.title",
+      "workbench.settingsGroups.network.title",
+      "workbench.settingsGroups.external.title",
+      "workbench.settingsGroups.migration.title",
+      "workbench.settingsGroups.updates.title",
+      "workbench.settingsGroups.diagnostics.title",
+      "workbench.settingsGroups.about.title",
+    ]);
+    expect(
+      screen
+        .getByRole("navigation")
+        .querySelectorAll("[data-workbench-section]"),
+    ).toHaveLength(6);
+    for (const group of [
+      "backends",
+      "network",
+      "external",
+      "migration",
+      "updates",
+    ]) {
+      const region = screen.getByRole("region", {
+        name: `workbench.settingsGroups.${group}.title`,
+      });
+      expect(
+        within(region).getByText(`workbench.settingsGroups.${group}.reason`),
+      ).toBeVisible();
+      if (group === "backends") {
+        expect(
+          within(region).getByRole("button", { name: "workbench.agent" }),
+        ).toBeVisible();
+      } else {
+        expect(within(region).queryByRole("button")).not.toBeInTheDocument();
+      }
+      expect(within(region).queryByRole("link")).not.toBeInTheDocument();
+    }
+    expect(native.invoke).toHaveBeenCalledTimes(2);
+    expect(native.invoke).toHaveBeenCalledWith("managed_newapi_status");
+    expect(native.invoke).toHaveBeenCalledWith("welfare_checkin_list_sites");
+  });
+
+  it("shows managed and external NewAPI as unavailable without start or connect controls", () => {
+    openSettings();
+
+    const backends = screen.getByRole("region", {
+      name: "workbench.settingsGroups.backends.title",
+    });
+    expect(
+      within(backends).getByText("workbench.managedBackendSupervisorMissing"),
+    ).toBeInTheDocument();
+    expect(
+      within(backends).getByText("workbench.managedBackendExternalUnavailable"),
+    ).toBeInTheDocument();
+    expect(
+      within(backends).queryByRole("button", { name: /start|connect/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens actual compatibility owners and preserves their dirty leave guard", async () => {
+    openSettings();
+    fireEvent.click(
+      screen.getByRole("button", { name: "workbench.preferences" }),
+    );
+    expect(await screen.findByText("Compatibility preferences")).toBeVisible();
+    guard.dirty = true;
+    fireEvent.click(screen.getByRole("button", { name: "common.back" }));
+    expect(screen.getByText("Compatibility preferences")).toBeVisible();
+    expect(guard.pending).not.toBeNull();
+    guard.dirty = false;
+    act(() => guard.pending?.());
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Compatibility preferences"),
+      ).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "workbench.tools" }));
+    expect(await screen.findByText("Compatibility tools")).toBeVisible();
+  });
+
+  it("returns to the previous workbench area rather than opening a new primary page", () => {
+    render(<Workbench initialSnapshot={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "workbench.channels" }));
+    fireEvent.click(screen.getByRole("button", { name: "workbench.settings" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "workbench.backToWorkbench" }),
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "workbench.channels",
+    );
+  });
+
+  it("keeps desktop-only editors inert in browser preview and shows honest unknown diagnostic facts", () => {
+    native.desktop = false;
+    openSettings();
+    for (const name of ["workbench.preferences", "workbench.tools"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAccessibleDescription("workbench.desktopRequired");
+      fireEvent.click(button);
+    }
+    expect(screen.queryByText(/Compatibility /)).not.toBeInTheDocument();
+    expect(native.invoke).not.toHaveBeenCalled();
+    const diagnostics = screen.getByRole("region", {
+      name: "workbench.settingsGroups.diagnostics.title",
+    });
+    expect(within(diagnostics).getAllByText("workbench.unknown")).toHaveLength(
+      2,
+    );
+  });
+});

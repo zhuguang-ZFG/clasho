@@ -12,6 +12,7 @@ const PI_APP: &str = "pi";
 pub(crate) struct PiCurrentState {
     pub enabled_provider_ids: Vec<String>,
     pub default_provider_id: Option<String>,
+    pub default_model_id: Option<String>,
 }
 
 pub(crate) struct PiStateService;
@@ -21,16 +22,22 @@ impl PiStateService {
         let _guard = futures::executor::block_on(state.proxy_service.lock_switch_for_app(PI_APP));
         let native = read_pi_native_providers()?;
         let enabled_provider_ids = native.keys().cloned().collect::<Vec<_>>();
-        let default_provider_id = match read_pi_native_defaults() {
-            Ok(defaults) => defaults.default_provider,
+        let (default_provider_id, default_model_id) = match read_pi_native_defaults() {
+            Ok(defaults) => (
+                defaults.default_provider,
+                defaults
+                    .default_model
+                    .filter(|model| !model.trim().is_empty()),
+            ),
             Err(error) => {
-                log::warn!("Failed to read Pi global default provider for advisory UI: {error}");
-                None
+                log::warn!("Failed to read Pi global defaults for advisory UI: {error}");
+                (None, None)
             }
         };
         Ok(PiCurrentState {
             enabled_provider_ids,
             default_provider_id,
+            default_model_id,
         })
     }
 }
@@ -99,6 +106,7 @@ mod tests {
             current.default_provider_id.as_deref(),
             Some("cc-switch-managed")
         );
+        assert_eq!(current.default_model_id.as_deref(), Some("model-a"));
     }
 
     #[test]
@@ -134,5 +142,64 @@ mod tests {
             vec!["cc-switch-managed".to_string()]
         );
         assert_eq!(current.default_provider_id, None);
+        assert_eq!(current.default_model_id, None);
+    }
+
+    #[test]
+    #[serial]
+    fn global_model_readback_preserves_slashes_and_missing_defaults() {
+        let _agent = TestAgentDir::new();
+        let state = AppState::new(Arc::new(Database::memory().unwrap()));
+        let settings_path = crate::pi_config::get_pi_settings_path().unwrap();
+        let absent = PiStateService::current(&state).unwrap();
+        assert_eq!(absent.default_provider_id, None);
+        assert_eq!(absent.default_model_id, None);
+        assert!(!settings_path.exists(), "readback must not create settings");
+
+        fs::create_dir_all(settings_path.parent().unwrap()).unwrap();
+        for (settings, provider, model) in [
+            (
+                r#"{"defaultProvider":"builtin","defaultModel":"org/model/v2"}"#,
+                Some("builtin"),
+                Some("org/model/v2"),
+            ),
+            (
+                r#"{"defaultModel":"org/model/v2"}"#,
+                None,
+                Some("org/model/v2"),
+            ),
+            (r#"{"defaultProvider":"builtin"}"#, Some("builtin"), None),
+            (
+                r#"{"defaultProvider":"builtin","defaultModel":""}"#,
+                Some("builtin"),
+                None,
+            ),
+            (
+                r#"{"defaultProvider":"builtin","defaultModel":" \t\n "}"#,
+                Some("builtin"),
+                None,
+            ),
+            (
+                r#"{"defaultProvider":"builtin","defaultModel":" org/model/v2 "}"#,
+                Some("builtin"),
+                Some(" org/model/v2 "),
+            ),
+            (
+                r#"{"defaultProvider":"builtin","defaultModel":7}"#,
+                None,
+                None,
+            ),
+            ("{broken", None, None),
+        ] {
+            fs::write(&settings_path, settings).unwrap();
+            let current = PiStateService::current(&state).unwrap();
+            assert_eq!(
+                current.default_provider_id.as_deref(),
+                provider,
+                "{settings}"
+            );
+            assert_eq!(current.default_model_id.as_deref(), model, "{settings}");
+            assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings);
+        }
     }
 }

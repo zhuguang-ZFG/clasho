@@ -13,6 +13,9 @@ use crate::sync_utils::MutexExt;
 
 use super::FileError;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) const CHUNK: usize = 1024 * 1024;
 const BUDGET: usize = 8 * CHUNK;
 const READS: usize = 8;
@@ -162,6 +165,10 @@ impl Scheduler {
             reply,
             ..
         } = waiter;
+        #[cfg(test)]
+        let hash_ready_before = self.blocks.front().is_some_and(|job| {
+            matches!(job.kind, Kind::HashBlock(size) if self.read_bytes + self.hash_bytes + size <= BUDGET)
+        });
         match kind {
             Kind::Read(size) => {
                 *self.reading.entry(session).or_default() += 1;
@@ -173,6 +180,15 @@ impl Scheduler {
             }
             Kind::HashBlock(size) => self.hash_bytes += size,
         }
+        #[cfg(test)]
+        tests::record(
+            session,
+            kind,
+            hash_ready_before,
+            self.reads,
+            self.hashing.len(),
+            self.read_bytes + self.hash_bytes,
+        );
         if let Err(mut permit) = reply.send(Permit {
             session,
             kind: Some(kind),

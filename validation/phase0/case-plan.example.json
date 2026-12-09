@@ -1,0 +1,12 @@
+{
+  "plan": {
+    "probe_direct": "normal_json",
+    "probe_egress_a": "normal_json",
+    "probe_egress_b": "normal_json",
+    "accepted_before_headers": "close_before_headers",
+    "accepted_after_first_event": "sse_then_truncate",
+    "explicit_rate_limit": "rate_limit",
+    "client_cancellation": "hold_sse"
+  },
+  "hold_seconds": 5
+}

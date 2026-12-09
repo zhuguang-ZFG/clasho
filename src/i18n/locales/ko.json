@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Clasho",
+    "title": "Convia",
     "description": "Claude Code / Codex / Gemini CLI용 종합 지원 도구"
   },
   "common": {
@@ -3043,7 +3043,7 @@
     "tip3": "• 객체 리터럴 표현식을 형성하려면 전체 설정을 ()로 묶어야 합니다."
   },
   "dbUpgrade": {
-    "noUpdateChannel": "이 빌드에는 Clasho 업데이트 채널이 없습니다. 데이터베이스를 보관하고 호환되는 Clasho 빌드를 사용하세요.",
+    "noUpdateChannel": "이 빌드에는 Convia 업데이트 채널이 없습니다. 데이터베이스를 보관하고 호환되는 Convia 빌드를 사용하세요.",
     "title": "데이터베이스 버전이 너무 최신입니다.",
     "description": "이 데이터베이스는 현재 앱보다 새로운 버전의 CC Switch에서 생성되었습니다. 계속 사용하려면 앱을 업그레이드하세요. 업그레이드해도 데이터는 삭제되지 않습니다.",
     "versionInfo": "데이터베이스 v{{db}} · 앱은 v{{supported}}을(를) 지원합니다",
@@ -5688,7 +5688,7 @@
     }
   },
   "autoUpdate": {
-    "channelUnavailable": "이 빌드에 Clasho 업데이트 채널이 설정되어 있지 않습니다.",
+    "channelUnavailable": "이 빌드에 Convia 업데이트 채널이 설정되어 있지 않습니다.",
     "toggle": "업데이트 자동 다운로드",
     "toggleHelp": "새 버전을 백그라운드에서 다운로드한 뒤 설치 여부를 묻습니다. 사용자가 확인하기 전에는 설치하지 않습니다.",
     "unsupported": "포터블 버전과 Linux deb / rpm 패키지에서는 사용할 수 없습니다",
@@ -5925,12 +5925,14 @@
     "agentList": "에이전트 클라이언트",
     "agentScope": "로컬 구성",
     "agentRead": "구성 읽기",
-    "agentReadNote": "이 도구의 로컬 구성에서 기본 공급자를 읽습니다. 프로필을 수정하거나 에이전트를 실행하거나 요청을 보내지 않습니다.",
+    "agentReadNote": "이 도구의 로컬 구성에서 기본 공급자와 모델을 읽습니다. 프로필을 수정하거나 에이전트를 실행하거나 요청을 보내지 않습니다.",
     "agentReadError": "이 도구의 구성을 읽을 수 없습니다. 다시 시도하여 현재 값을 확인하세요.",
-    "desktopRequired": "이 작업에는 Clasho 데스크톱 앱이 필요합니다.",
+    "desktopRequired": "이 작업에는 Convia 데스크톱 앱이 필요합니다.",
     "provider": "기본 공급자",
     "verification": "경로 검증",
     "channelsReason": "이 빌드에서는 NewAPI 채널 관리가 활성화되지 않았습니다.",
+    "managedBackendSupervisorMissing": "포함된 NewAPI 리소스는 확인됐지만 프로세스 관리가 구현되지 않아 시작할 수 없습니다.",
+    "managedBackendExternalUnavailable": "외부 NewAPI 인스턴스 연결은 사용할 수 없습니다. 이 빌드는 외부 서비스를 읽거나 수정하거나 중지하지 않습니다.",
     "gatewayReason": "이 빌드에서는 관리형 에이전트 게이트웨이가 활성화되지 않았습니다.",
     "networkReason": "이 빌드에서는 Mihomo 통합이 활성화되지 않았습니다. 시스템 프록시나 TUN 상태를 추론하지 않습니다.",
     "requestsReason": "사용 가능한 관리형 요청 또는 청구 소스가 없습니다. 기존 도구 사용량은 설정 → 도구 및 확장 기능에 있습니다.",
@@ -5945,7 +5947,135 @@
     "snapshotReadError": "워크벤치 상태를 읽지 못했습니다. 다시 시도해 주세요.",
     "preferences": "애플리케이션 기본 설정",
     "preferencesIntro": "언어, 화면 모양 및 시작에 대한 기존 일반 설정을 엽니다.",
+    "settingsGroups": {
+      "general": {
+        "title": "일반"
+      },
+      "backends": {
+        "title": "백엔드 및 채널",
+        "reason": "이 빌드에서는 관리형 또는 외부 NewAPI 관리를 사용할 수 없습니다."
+      },
+      "network": {
+        "title": "네트워크 및 시스템 제어",
+        "reason": "이 빌드에서는 Mihomo, 구독, 시스템 프록시, TUN 및 네트워크 복구를 사용할 수 없습니다."
+      },
+      "external": {
+        "title": "외부 설정",
+        "reason": "ChipDeck 연동은 보류 중입니다. 여기서는 외부 설정을 읽거나 변경하지 않습니다."
+      },
+      "migration": {
+        "title": "이전 및 백업",
+        "reason": "Convia 이전 미리보기, 별도 디렉터리 가져오기 및 복구는 아직 제공되지 않습니다. 기존 작업은 도구 및 확장에 있습니다."
+      },
+      "updates": {
+        "title": "업데이트",
+        "reason": "Convia 자체 서명 업데이트 소스가 없어 업데이트가 비활성화되어 있습니다. 업스트림 업데이트를 확인하지 않습니다."
+      },
+      "diagnostics": {
+        "title": "진단",
+        "intro": "워크벤치에 이미 표시된 빌드 기능입니다. 실행 상태를 추정하지 않습니다. 민감 정보를 제외한 지원 패키지 내보내기는 아직 제공되지 않습니다."
+      },
+      "about": {
+        "title": "정보",
+        "intro": "Convia 데스크톱 워크벤치. 이 설정 화면에서는 릴리스 버전과 서명된 빌드 식별 정보를 아직 제공하지 않습니다.",
+        "sources": "데스크톱 기반: CC Switch(MIT). 로컬 문서 리더는 PDF.js, Marked, DOMPurify 및 기타 번들 구성 요소와 각각의 라이선스 고지를 포함합니다."
+      },
+      "welfare": {
+        "title": "복지 체크인"
+      }
+    },
     "backToWorkbench": "워크벤치로 돌아가기",
-    "keyboardHint": "Ctrl+1–6으로 영역 전환"
+    "keyboardHint": "Ctrl+1–6으로 영역 전환",
+    "welfare": {
+      "title": "복지 체크인",
+      "intro": "이미 사용 중인 AI 복지 사이트를 등록하고 이 기기에서 하루 한 번 체크인합니다. 데이터는 다른 곳으로 전송되지 않습니다.",
+      "import": "북마크 가져오기…",
+      "importHint": "브라우저에서 내보낸 북마크 파일을 선택하세요. 후보는 검토용으로만 표시되며 확인하기 전에는 저장되지 않습니다.",
+      "previewTitle": "북마크 후보",
+      "confirm": "선택 항목 추가",
+      "cancel": "취소",
+      "candidate": "후보",
+      "folder": "폴더",
+      "unsupported": "지원되지 않음",
+      "rejected": "거부됨",
+      "duplicateCount": "중복 사이트 {{count}}개를 건너뛰었습니다",
+      "rejections": {
+        "unsupported_scheme": "지원되지 않는 링크 유형",
+        "embedded_credentials": "링크에 비밀번호가 포함되어 있습니다",
+        "local_or_private_address": "로컬 또는 사설 주소",
+        "query_or_fragment": "링크에 쿼리 또는 프래그먼트가 포함되어 있습니다",
+        "invalid_url": "잘못된 링크",
+        "too_long": "링크가 너무 깁니다"
+      },
+      "sites": "등록된 사이트",
+      "empty": "아직 사이트가 없습니다. 북마크를 가져와 후보를 검토하세요.",
+      "schedule": "일정",
+      "time": "현지 시간",
+      "timezone": "시간대",
+      "enable": "사용",
+      "disable": "사용 안 함",
+      "remove": "제거",
+      "pendingCleanup": "정리 대기 중",
+      "noConnector": "이 빌드에는 이 사이트용 커넥터가 없어 사용할 수 없습니다.",
+      "secretHint": "로그인 자격 증명은 시스템 자격 증명 보관함에 저장되며 여기에 표시되지 않습니다.",
+      "loading": "불러오는 중…",
+      "refresh": "새로 고침",
+      "errors": {
+        "access_denied": "이 작업은 워크벤치 기본 창에서만 사용할 수 있습니다.",
+        "invalid_input": "입력한 값이 올바르지 않습니다.",
+        "store_io": "로컬 사이트 목록을 읽거나 쓸 수 없습니다.",
+        "store_invalid_data": "로컬 사이트 목록이 손상되었습니다.",
+        "store_already_exists": "이 사이트는 이미 목록에 있습니다.",
+        "store_not_found": "이 사이트는 더 이상 존재하지 않습니다.",
+        "store_permission_denied": "비공개 저장소를 사용할 수 없습니다.",
+        "vault_locked": "자격 증명 보관함이 잠겨 있습니다.",
+        "vault_unavailable": "자격 증명 보관함을 사용할 수 없습니다.",
+        "vault_not_found": "저장된 자격 증명을 찾을 수 없습니다.",
+        "vault_read_failed": "저장된 자격 증명을 읽을 수 없습니다.",
+        "vault_write_failed": "자격 증명을 저장할 수 없습니다.",
+        "vault_delete_failed": "자격 증명을 삭제할 수 없습니다.",
+        "vault_invalid_reference": "자격 증명 참조가 올바르지 않습니다.",
+        "vault_invalid_secret": "자격 증명 크기가 올바르지 않습니다.",
+        "picker_failed": "파일 선택기를 열 수 없습니다.",
+        "unsafe_file": "선택한 파일이 안전한 일반 파일이 아닙니다.",
+        "read_failed": "파일을 읽을 수 없습니다.",
+        "invalid_preview": "가져오기 미리보기가 올바르지 않습니다.",
+        "preview_expired": "가져오기 미리보기가 만료되었습니다. 파일을 다시 가져오세요.",
+        "invalid_selection": "선택 항목에 잘못된 항목이 있습니다.",
+        "invalid_json": "파일이 올바른 북마크 JSON이 아닙니다.",
+        "unsupported_format": "이 북마크 형식은 지원되지 않습니다.",
+        "too_large": "파일이 너무 큽니다.",
+        "too_many_nodes": "북마크 파일에 항목이 너무 많습니다.",
+        "too_deep": "북마크 폴더가 너무 깊게 중첩되어 있습니다.",
+        "scheduler_unavailable": "체크인 스케줄러를 사용할 수 없습니다."
+      },
+      "states": {
+        "disabled": "사용 안 함",
+        "unsupported": "지원되지 않음",
+        "needs_auth": "로그인 필요",
+        "needs_user": "조치 필요",
+        "scheduled": "예약됨",
+        "running": "체크인 중",
+        "succeeded": "체크인 완료",
+        "already_checked_in": "이미 체크인함",
+        "rate_limited": "요청 제한",
+        "failed": "실패",
+        "pending_cleanup": "정리 대기 중"
+      },
+      "reasons": {
+        "network": "네트워크 오류",
+        "tls": "TLS 오류",
+        "invalid_response": "잘못된 응답",
+        "rejected": "거부됨",
+        "rate_limited": "요청 제한",
+        "authentication_expired": "인증 만료",
+        "captcha": "CAPTCHA 필요",
+        "mfa": "다단계 인증 필요",
+        "terms_changed": "이용 약관 변경됨",
+        "account_action_required": "계정 조치 필요",
+        "credential_unavailable": "자격 증명 사용 불가",
+        "internal": "내부 오류"
+      }
+    }
   }
 }

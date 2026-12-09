@@ -387,6 +387,7 @@ export const handlers = [
     success({
       enabledProviderIds: [],
       defaultProviderId: null,
+      defaultModelId: null,
     }),
   ),
 

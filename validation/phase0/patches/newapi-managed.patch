@@ -1,0 +1,792 @@
+--- a/common/managed_mode.go
++++ b/common/managed_mode.go
+@@ -0,0 +1,11 @@
++package common
++
++import "sync/atomic"
++
++// ManagedMode is enabled only by the parent process that owns this instance.
++// It is not a secret; credentials travel through the inherited stdin pipe.
++var managedMode atomic.Bool
++
++func SetManagedMode(enabled bool) { managedMode.Store(enabled) }
++
++func ManagedMode() bool { return managedMode.Load() }
+--- a/controller/setup.go
++++ b/controller/setup.go
+@@ -1,6 +1,8 @@
+ package controller
+ 
+ import (
++	"errors"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/QuantumNous/new-api/common"
+@@ -8,7 +10,11 @@
+ 	"github.com/QuantumNous/new-api/model"
+ 	"github.com/QuantumNous/new-api/setting/operation_setting"
+ 	"github.com/gin-gonic/gin"
++	"gorm.io/gorm"
++	"gorm.io/gorm/clause"
+ )
++
++var managedSetupMu sync.Mutex
+ 
+ type Setup struct {
+ 	Status       bool   `json:"status"`
+@@ -44,6 +50,10 @@
+ }
+ 
+ func PostSetup(c *gin.Context) {
++	if common.ManagedMode() {
++		common.ApiErrorT(c, "Managed initialization is available only through the owning application process")
++		return
++	}
+ 	// Check if setup is already completed
+ 	if constant.Setup {
+ 		common.ApiErrorT(c, "The system is already initialized")
+@@ -136,6 +146,106 @@
+ 	common.ApiSuccessT(c, "System initialized successfully", nil)
+ }
+ 
++// InitializeManagedSetup is called only by the owning process after database
++// migrations and before the managed listener starts serving requests. It has no network route.
++// Existing credentials are verified; this function never resets a password.
++func InitializeManagedSetup(req SetupRequest) error {
++	if !common.ManagedMode() {
++		return errors.New("managed mode is not enabled")
++	}
++	if req.Username == "" || len(req.Username) > 12 || req.Password == "" || req.Password != req.ConfirmPassword {
++		return errors.New("managed bootstrap credentials are invalid")
++	}
++	managedSetupMu.Lock()
++	defer managedSetupMu.Unlock()
++
++	existingRoot := false
++	err := model.DB.Transaction(func(tx *gorm.DB) error {
++		var root model.User
++		lookup := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("role = ?", common.RoleRootUser).First(&root)
++		switch {
++		case lookup.Error == nil:
++			if root.Username != req.Username || !common.ValidatePasswordAndHash(req.Password, root.Password) {
++				return errors.New("managed bootstrap credentials do not match the existing administrator")
++			}
++			existingRoot = true
++			var setup model.Setup
++			setupLookup := tx.First(&setup)
++			if errors.Is(setupLookup.Error, gorm.ErrRecordNotFound) {
++				if err := tx.Create(&model.Setup{Version: common.Version, InitializedAt: time.Now().Unix()}).Error; err != nil {
++					return errors.New("unable to record verified managed setup completion")
++				}
++			} else if setupLookup.Error != nil {
++				return errors.New("unable to inspect verified managed setup state")
++			}
++			return nil
++		case !errors.Is(lookup.Error, gorm.ErrRecordNotFound):
++			return errors.New("unable to read existing administrator state")
++		}
++
++		var users int64
++		if err := tx.Model(&model.User{}).Count(&users).Error; err != nil {
++			return errors.New("unable to inspect existing account state")
++		}
++		if users != 0 {
++			return errors.New("managed bootstrap refuses a database containing accounts but no root administrator")
++		}
++		if err := common.ValidateNewAccountPassword(req.Password); err != nil {
++			return errors.New("managed bootstrap credentials are invalid")
++		}
++		if _, err := model.GetSetupRecordForManagedBootstrap(tx); err == nil {
++			return errors.New("managed bootstrap refuses an initialized database without its administrator")
++		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
++			return errors.New("unable to inspect existing setup state")
++		}
++
++		hashedPassword, err := common.HashAccountPassword(req.Password)
++		if err != nil {
++			return errors.New("unable to hash managed administrator credential")
++		}
++		root = model.User{
++			Username:    req.Username,
++			Password:    hashedPassword,
++			Role:        common.RoleRootUser,
++			Status:      common.UserStatusEnabled,
++			DisplayName: "Root User",
++			AccessToken: nil,
++			Quota:       100000000,
++		}
++		if err := tx.Create(&root).Error; err != nil {
++			return errors.New("unable to create managed administrator")
++		}
++		for key, value := range map[string]string{
++			"SelfUseModeEnabled": boolToString(req.SelfUseModeEnabled),
++			"DemoSiteEnabled":    boolToString(req.DemoSiteEnabled),
++		} {
++			option := model.Option{Key: key, Value: value}
++			if err := tx.Create(&option).Error; err != nil {
++				return errors.New("unable to save managed setup options")
++			}
++		}
++		setup := model.Setup{Version: common.Version, InitializedAt: time.Now().Unix()}
++		if err := tx.Create(&setup).Error; err != nil {
++			return errors.New("unable to record managed setup completion")
++		}
++		return nil
++	})
++	if err != nil {
++		return err
++	}
++
++	constant.Setup = true
++	if !existingRoot {
++		operation_setting.SelfUseModeEnabled = req.SelfUseModeEnabled
++		operation_setting.DemoSiteEnabled = req.DemoSiteEnabled
++		common.OptionMapRWMutex.Lock()
++		common.OptionMap["SelfUseModeEnabled"] = boolToString(req.SelfUseModeEnabled)
++		common.OptionMap["DemoSiteEnabled"] = boolToString(req.DemoSiteEnabled)
++		common.OptionMapRWMutex.Unlock()
++	}
++	return nil
++}
++
+ func boolToString(b bool) string {
+ 	if b {
+ 		return "true"
+--- a/controller/managed_setup_test.go
++++ b/controller/managed_setup_test.go
+@@ -0,0 +1,128 @@
++package controller
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/constant"
++	"github.com/QuantumNous/new-api/model"
++	"github.com/QuantumNous/new-api/setting/operation_setting"
++	"github.com/gin-gonic/gin"
++	"github.com/glebarez/sqlite"
++	"github.com/stretchr/testify/require"
++	"gorm.io/gorm"
++)
++
++func managedSetupTestDB(t *testing.T) {
++	t.Helper()
++	previousDB := model.DB
++	previousSetup := constant.Setup
++	previousMode := common.ManagedMode()
++	previousOptions := common.OptionMap
++	previousSelfUse := operation_setting.SelfUseModeEnabled
++	previousDemo := operation_setting.DemoSiteEnabled
++	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
++	require.NoError(t, err)
++	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Option{}, &model.Setup{}))
++	model.DB = db
++	common.SetManagedMode(true)
++	constant.Setup = false
++	common.OptionMap = make(map[string]string)
++	operation_setting.SelfUseModeEnabled = false
++	operation_setting.DemoSiteEnabled = false
++	t.Cleanup(func() {
++		model.DB = previousDB
++		constant.Setup = previousSetup
++		common.OptionMap = previousOptions
++		operation_setting.SelfUseModeEnabled = previousSelfUse
++		operation_setting.DemoSiteEnabled = previousDemo
++		common.SetManagedMode(previousMode)
++		if sqlDB, err := db.DB(); err == nil {
++			_ = sqlDB.Close()
++		}
++	})
++}
++
++type managedState struct {
++	users, options, setups int64
++	password               string
++}
++
++func managedCounts(t *testing.T) managedState {
++	t.Helper()
++	var users, options, setups int64
++	require.NoError(t, model.DB.Model(&model.User{}).Count(&users).Error)
++	require.NoError(t, model.DB.Model(&model.Option{}).Count(&options).Error)
++	require.NoError(t, model.DB.Model(&model.Setup{}).Count(&setups).Error)
++	var root model.User
++	if users > 0 {
++		require.NoError(t, model.DB.Where("role = ?", common.RoleRootUser).First(&root).Error)
++	}
++	return managedState{users: users, options: options, setups: setups, password: root.Password}
++}
++
++func TestManagedSetupCreatesOnceAndRestartRequiresSameCredential(t *testing.T) {
++	managedSetupTestDB(t)
++	request := SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123", SelfUseModeEnabled: true}
++	require.NoError(t, InitializeManagedSetup(request))
++	first := managedCounts(t)
++	require.EqualValues(t, 1, first.users)
++	require.EqualValues(t, 2, first.options)
++	require.EqualValues(t, 1, first.setups)
++	require.True(t, constant.Setup)
++	require.True(t, common.ValidatePasswordAndHash(request.Password, first.password))
++	require.True(t, operation_setting.SelfUseModeEnabled)
++	require.False(t, operation_setting.DemoSiteEnabled)
++
++	require.NoError(t, InitializeManagedSetup(request))
++	require.Equal(t, first, managedCounts(t), "restart must verify without rewriting database state")
++	require.Error(t, InitializeManagedSetup(SetupRequest{Username: request.Username, Password: "WrongSecret123", ConfirmPassword: "WrongSecret123"}))
++	require.Equal(t, first, managedCounts(t), "wrong credentials must leave all persisted state unchanged")
++}
++
++func TestManagedSetupRefusesExistingAccountWithoutReplacingIt(t *testing.T) {
++	managedSetupTestDB(t)
++	hash, err := common.HashAccountPassword("ExistingSecret123")
++	require.NoError(t, err)
++	require.NoError(t, model.DB.Create(&model.User{Username: "existing", Password: hash, Role: common.RoleRootUser, Status: common.UserStatusEnabled}).Error)
++	model.CheckSetup()
++	require.False(t, constant.Setup)
++	before := managedCounts(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "existing", Password: "ExistingSecret123", ConfirmPassword: "ExistingSecret123"}))
++	after := managedCounts(t)
++	require.Equal(t, before.users, after.users)
++	require.Equal(t, before.options, after.options)
++	require.EqualValues(t, 1, after.setups, "valid credentials may restore only the missing completion record")
++	before = after
++	require.Error(t, InitializeManagedSetup(SetupRequest{Username: "attacker-root", Password: "DifferentSecret123", ConfirmPassword: "DifferentSecret123"}))
++	require.Equal(t, before, managedCounts(t))
++}
++
++func TestManagedSetupDoesNotHideDatabaseReadFailure(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, model.DB.Migrator().DropTable(&model.User{}))
++	err := InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"})
++	require.Error(t, err)
++	require.False(t, constant.Setup)
++}
++
++func TestManagedModeRejectsAnonymousSetupRoute(t *testing.T) {
++	managedSetupTestDB(t)
++	previousMode := common.ManagedMode()
++	t.Setenv("CLASHO_MANAGED_MODE", "1")
++	common.SetManagedMode(true)
++	gin.SetMode(gin.TestMode)
++	router := gin.New()
++	router.POST("/api/setup", PostSetup)
++	recorder := httptest.NewRecorder()
++	request := httptest.NewRequest(http.MethodPost, "/api/setup", strings.NewReader(`{"username":"attacker","password":"password123","confirmPassword":"password123"}`))
++	router.ServeHTTP(recorder, request)
++	require.Equal(t, http.StatusOK, recorder.Code, "the API error envelope uses HTTP 200; denial is proven by unchanged database state")
++	state := managedCounts(t)
++	require.Zero(t, state.users)
++	require.Zero(t, state.setups)
++	common.SetManagedMode(previousMode)
++}
+--- a/main.go
++++ b/main.go
+@@ -3,6 +3,7 @@
+ import (
+ 	"bytes"
+ 	"context"
++	"crypto/tls"
+ 	"embed"
+ 	"errors"
+ 	"log"
+@@ -53,6 +54,51 @@
+ 		os.Exit(jsplugin.RunCLI(os.Args[2:], os.Stdout, os.Stderr))
+ 	}
+ 	startTime := time.Now()
++	managedBootstrap := controller.SetupRequest{}
++	var managedTLS *tls.Config
++	var managedListener net.Listener
++	managedAddress := ""
++	managedModeValue := os.Getenv("CLASHO_MANAGED_MODE")
++	if managedModeValue != "" && managedModeValue != "1" {
++		common.SysError("managed mode flag is invalid; refusing startup")
++		os.Exit(1)
++	}
++	common.SetManagedMode(managedModeValue == "1")
++	if common.ManagedMode() {
++		host := os.Getenv("HOST")
++		port := os.Getenv("PORT")
++		if port == "" {
++			common.SysError("managed listener port is missing; refusing startup")
++			os.Exit(1)
++		}
++		var err error
++		managedAddress, err = managedListenAddress(host, port)
++		if err != nil {
++			common.SysError("managed listener configuration is invalid; refusing startup")
++			os.Exit(1)
++		}
++		managedTLS, err = managedServerTLS(host, os.Getenv("CLASHO_TLS_CERT"),
++			os.Getenv("CLASHO_TLS_KEY"), os.Getenv("CLASHO_PRIVATE_ROOT"))
++		if err != nil {
++			common.SysError("managed TLS identity is invalid; refusing startup")
++			os.Exit(1)
++		}
++		stdinInfo, err := os.Stdin.Stat()
++		if err != nil || !managedBootstrapInputIsPipe(stdinInfo) {
++			common.SysError("managed bootstrap requires a private inherited pipe; refusing startup")
++			os.Exit(1)
++		}
++		managedBootstrap, err = readManagedBootstrap(true, os.Stdin)
++		if err != nil {
++			common.SysError("managed bootstrap channel is invalid; refusing startup")
++			os.Exit(1)
++		}
++		managedListener, err = net.Listen("tcp", managedAddress)
++		if err != nil {
++			common.SysError("managed loopback listener could not be acquired; refusing startup")
++			os.Exit(1)
++		}
++	}
+ 	kitutil.SetLogging(common.SysLog, func(message string) {
+ 		logger.LogError(nil, message)
+ 	})
+@@ -62,6 +108,18 @@
+ 	if err != nil {
+ 		common.FatalLog(common.LogText("failed to initialize resources: %s", err.Error()))
+ 		return
++	}
++	if common.ManagedMode() {
++		if err := model.EnforceManagedRetryBudget(); err != nil {
++			common.SysError("managed retry policy could not be enforced; refusing startup")
++			_ = model.CloseDB()
++			os.Exit(1)
++		}
++		if err := controller.InitializeManagedSetup(managedBootstrap); err != nil {
++			common.SysError("managed administrator initialization failed; refusing startup")
++			_ = model.CloseDB()
++			os.Exit(1)
++		}
+ 	}
+ 
+ 	common.SysLog(common.LogText("New API %s started", common.Version))
+@@ -198,7 +256,7 @@
+ 	}
+ 
+ 	host := os.Getenv("HOST")
+-	if os.Getenv("ENABLE_PPROF") == "true" {
++	if os.Getenv("ENABLE_PPROF") == "true" && !common.ManagedMode() {
+ 		gopool.Go(func() {
+ 			log.Println(http.ListenAndServe(net.JoinHostPort(host, "8005"), nil))
+ 		})
+@@ -206,9 +264,11 @@
+ 		common.SysLog(common.LogText("pprof enabled"))
+ 	}
+ 
+-	err = common.StartPyroScope()
+-	if err != nil {
+-		common.SysError(common.LogText("start pyroscope error : %v", err))
++	if !common.ManagedMode() {
++		err = common.StartPyroScope()
++		if err != nil {
++			common.SysError(common.LogText("start pyroscope error : %v", err))
++		}
+ 	}
+ 
+ 	// Initialize HTTP server
+@@ -241,9 +301,21 @@
+ 		Addr:    net.JoinHostPort(host, port),
+ 		Handler: server,
+ 	}
++	var listener net.Listener
++	if common.ManagedMode() {
++		srv.Addr = managedAddress
++		srv.TLSConfig = managedTLS
++		listener = tls.NewListener(managedListener, managedTLS)
++	}
+ 
+ 	go func() {
+-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
++		var err error
++		if listener != nil {
++			err = srv.Serve(listener)
++		} else {
++			err = srv.ListenAndServe()
++		}
++		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+ 			common.FatalLog(common.LogText("failed to start HTTP server: %s", err.Error()))
+ 		}
+ 	}()
+--- a/main_managed_bootstrap_test.go
++++ b/main_managed_bootstrap_test.go
+@@ -0,0 +1,61 @@
++package main
++
++import (
++	"os"
++	"strings"
++	"testing"
++
++	"github.com/stretchr/testify/require"
++)
++
++func TestReadManagedBootstrapRequiresVersionedPrivateInput(t *testing.T) {
++	request, err := readManagedBootstrap(true, strings.NewReader(`{"version":1,"username":"convia-root","password":"StrongSecret123"}`))
++	require.NoError(t, err)
++	require.Equal(t, "convia-root", request.Username)
++	require.Equal(t, request.Password, request.ConfirmPassword)
++
++	for _, input := range []string{
++		``,
++		`{"version":2,"username":"root","password":"StrongSecret123"}`,
++		`{"version":1,"username":"root","password":""}`,
++		`{"version":1,"username":"root","password":"StrongSecret123","unknown":"x"}`,
++		`{"version":1,"username":"root","password":"StrongSecret123"}{}`,
++		strings.Repeat("x", managedBootstrapMaxBytes+1),
++	} {
++		_, err := readManagedBootstrap(true, strings.NewReader(input))
++		require.Error(t, err)
++	}
++}
++
++func TestReadManagedBootstrapIsNotRequiredOutsideManagedMode(t *testing.T) {
++	request, err := readManagedBootstrap(false, strings.NewReader("unread input"))
++	require.NoError(t, err)
++	require.Empty(t, request.Username)
++	require.Empty(t, request.Password)
++}
++
++func TestManagedListenerRequiresExplicitLoopbackAndTLS(t *testing.T) {
++	for _, host := range []string{"", "0.0.0.0", "192.0.2.1", "localhost"} {
++		_, err := managedListenAddress(host, "8080")
++		require.Error(t, err, host)
++	}
++	address, err := managedListenAddress("127.0.0.1", "8080")
++	require.NoError(t, err)
++	require.Equal(t, "127.0.0.1:8080", address)
++}
++
++func TestManagedBootstrapRequiresInheritedPipe(t *testing.T) {
++	file, err := os.CreateTemp(t.TempDir(), "bootstrap-*")
++	require.NoError(t, err)
++	defer file.Close()
++	info, err := file.Stat()
++	require.NoError(t, err)
++	require.False(t, managedBootstrapInputIsPipe(info))
++	readEnd, writeEnd, err := os.Pipe()
++	require.NoError(t, err)
++	defer readEnd.Close()
++	defer writeEnd.Close()
++	pipeInfo, err := readEnd.Stat()
++	require.NoError(t, err)
++	require.True(t, managedBootstrapInputIsPipe(pipeInfo))
++}
+--- a/managed_bootstrap.go
++++ b/managed_bootstrap.go
+@@ -0,0 +1,138 @@
++package main
++
++import (
++	"bytes"
++	"crypto/tls"
++	"crypto/x509"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"net"
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++
++	"github.com/QuantumNous/new-api/controller"
++)
++
++const managedBootstrapMaxBytes = 16 * 1024
++
++type managedBootstrapEnvelope struct {
++	Version  int    `json:"version"`
++	Username string `json:"username"`
++	Password string `json:"password"`
++}
++
++// readManagedBootstrap consumes one bounded JSON document from the inherited
++// standard-input pipe. It never accepts credentials through args or env vars.
++func readManagedBootstrap(enabled bool, input io.Reader) (controller.SetupRequest, error) {
++	if !enabled {
++		return controller.SetupRequest{}, nil
++	}
++	if input == nil {
++		return controller.SetupRequest{}, errors.New("managed bootstrap input is unavailable")
++	}
++	data, err := io.ReadAll(io.LimitReader(input, managedBootstrapMaxBytes+1))
++	if err != nil || len(data) == 0 || len(data) > managedBootstrapMaxBytes {
++		return controller.SetupRequest{}, errors.New("managed bootstrap input is invalid")
++	}
++	decoder := json.NewDecoder(bytes.NewReader(data))
++	decoder.DisallowUnknownFields()
++	var envelope managedBootstrapEnvelope
++	if err := decoder.Decode(&envelope); err != nil || envelope.Version != 1 ||
++		strings.TrimSpace(envelope.Username) == "" || envelope.Password == "" {
++		return controller.SetupRequest{}, errors.New("managed bootstrap input is invalid")
++	}
++	var trailing any
++	if err := decoder.Decode(&trailing); err != io.EOF {
++		return controller.SetupRequest{}, errors.New("managed bootstrap input has trailing data")
++	}
++	return controller.SetupRequest{
++		Username:        envelope.Username,
++		Password:        envelope.Password,
++		ConfirmPassword: envelope.Password,
++	}, nil
++}
++
++func managedBootstrapInputIsPipe(info os.FileInfo) bool {
++	return info != nil && info.Mode()&os.ModeNamedPipe != 0
++}
++
++func managedListenAddress(host, port string) (string, error) {
++	ip := net.ParseIP(host)
++	if ip == nil || !ip.IsLoopback() {
++		return "", errors.New("managed mode requires an explicit loopback IP")
++	}
++	parsedPort, err := strconv.Atoi(port)
++	if err != nil || parsedPort < 1 || parsedPort > 65535 {
++		return "", errors.New("managed mode requires a valid listener port")
++	}
++	return net.JoinHostPort(ip.String(), strconv.Itoa(parsedPort)), nil
++}
++
++func managedServerTLS(host, certFile, keyFile, privateRoot string) (*tls.Config, error) {
++	if _, err := managedListenAddress(host, "1"); err != nil {
++		return nil, err
++	}
++	if certFile == "" || keyFile == "" || privateRoot == "" {
++		return nil, errors.New("managed mode requires private TLS assets")
++	}
++	root, err := filepath.Abs(privateRoot)
++	if err != nil {
++		return nil, errors.New("managed private directory is invalid")
++	}
++	root, err = filepath.EvalSymlinks(root)
++	if err != nil {
++		return nil, errors.New("managed private directory is unavailable")
++	}
++	rootInfo, err := os.Stat(root)
++	if err != nil || !rootInfo.IsDir() {
++		return nil, errors.New("managed private directory is invalid")
++	}
++	certPath, err := managedPrivateFile(root, certFile)
++	if err != nil {
++		return nil, err
++	}
++	keyPath, err := managedPrivateFile(root, keyFile)
++	if err != nil {
++		return nil, err
++	}
++	certificate, err := tls.LoadX509KeyPair(certPath, keyPath)
++	if err != nil {
++		return nil, fmt.Errorf("load managed TLS identity: %w", err)
++	}
++	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
++	if err != nil {
++		return nil, errors.New("managed TLS certificate is invalid")
++	}
++	if err := leaf.VerifyHostname(host); err != nil {
++		return nil, errors.New("managed TLS certificate does not match the loopback listener")
++	}
++	certificate.Leaf = leaf
++	return &tls.Config{
++		MinVersion:   tls.VersionTLS12,
++		Certificates: []tls.Certificate{certificate},
++	}, nil
++}
++
++func managedPrivateFile(root, name string) (string, error) {
++	path, err := filepath.Abs(name)
++	if err != nil {
++		return "", errors.New("managed TLS asset path is invalid")
++	}
++	resolved, err := filepath.EvalSymlinks(path)
++	if err != nil {
++		return "", errors.New("managed TLS asset is unavailable")
++	}
++	relative, err := filepath.Rel(root, resolved)
++	if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
++		return "", errors.New("managed TLS asset must stay inside the private directory")
++	}
++	info, err := os.Stat(resolved)
++	if err != nil || !info.Mode().IsRegular() {
++		return "", errors.New("managed TLS asset must be a regular file")
++	}
++	return resolved, nil
++}
+--- a/model/main.go
++++ b/model/main.go
+@@ -95,6 +95,13 @@
+ 	if setup == nil {
+ 		// No setup record exists, check if we have a root user
+ 		if RootUserExists() {
++			if common.ManagedMode() {
++				// The managed startup credential must be checked before recording
++				// setup completion; this path must not mutate the database.
++				common.SysLog(common.LogText("managed initialization requires administrator credential verification"))
++				constant.Setup = false
++				return
++			}
+ 			common.SysLog(common.LogText("system is not initialized, but root user exists"))
+ 			// Create setup record
+ 			newSetup := Setup{
+--- a/model/managed_retry_policy_test.go
++++ b/model/managed_retry_policy_test.go
+@@ -0,0 +1,51 @@
++package model
++
++import (
++	"testing"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/glebarez/sqlite"
++	"github.com/stretchr/testify/require"
++	"gorm.io/gorm"
++)
++
++func TestManagedRetryPolicyClampsRuntimeWithoutChangingStoredOption(t *testing.T) {
++	previousDB := DB
++	previousMode := common.ManagedMode()
++	previousRetry := common.RetryTimes
++	previousOptions := common.OptionMap
++	previousPolicy := requestPolicySnapshot.Load()
++	defer func() {
++		DB = previousDB
++		common.SetManagedMode(previousMode)
++		common.RetryTimes = previousRetry
++		common.OptionMap = previousOptions
++		requestPolicySnapshot.Store(previousPolicy)
++	}()
++
++	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
++	require.NoError(t, err)
++	require.NoError(t, db.AutoMigrate(&Option{}))
++	DB = db
++	common.OptionMap = map[string]string{"RetryTimes": "3"}
++	common.RetryTimes = 3
++	require.NoError(t, db.Create(&Option{Key: "RetryTimes", Value: "3"}).Error)
++	common.SetManagedMode(true)
++
++	require.NoError(t, LoadOptionsFromDatabase())
++	require.NoError(t, EnforceManagedRetryBudget())
++	require.Zero(t, common.RetryTimes)
++	require.Zero(t, CurrentRequestPolicy().RetryTimes)
++	require.Equal(t, "0", common.OptionMap["RetryTimes"])
++
++	var stored Option
++	require.NoError(t, db.First(&stored, "key = ?", "RetryTimes").Error)
++	require.Equal(t, "3", stored.Value, "managed readback must not rewrite operator-stored option")
++	require.Error(t, UpdateRequestPolicyOptions(map[string]string{"RetryTimes": "2"}))
++	require.Error(t, UpdateOptionsBulk(map[string]string{"RetryTimes": "2"}))
++	require.NoError(t, db.First(&stored, "key = ?", "RetryTimes").Error)
++	require.Equal(t, "3", stored.Value, "managed mode rejects writes that enable retries")
++	if sqlDB, err := db.DB(); err == nil {
++		_ = sqlDB.Close()
++	}
++}
+--- a/model/option.go
++++ b/model/option.go
+@@ -1,6 +1,7 @@
+ package model
+ 
+ import (
++	"fmt"
+ 	"maps"
+ 	"strconv"
+ 	"strings"
+@@ -334,6 +335,9 @@
+ 		}
+ 	}
+ 	for key, value := range values {
++		if common.ManagedMode() && key == "RetryTimes" && value != "0" {
++			return fmt.Errorf("managed mode requires retries to remain disabled")
++		}
+ 		if err := validateOptionValue(key, value); err != nil {
+ 			return err
+ 		}
+@@ -387,6 +391,9 @@
+ }
+ 
+ func updateOptionMap(key string, value string) (err error) {
++	if common.ManagedMode() && key == "RetryTimes" {
++		value = "0"
++	}
+ 	if key == retiredThemeOptionKey || key == legacyAccessTokenRetireAtKey {
+ 		common.OptionMapRWMutex.Lock()
+ 		delete(common.OptionMap, key)
+--- a/model/request_policy.go
++++ b/model/request_policy.go
+@@ -81,6 +81,24 @@
+ 	return snapshot
+ }
+ 
++// EnforceManagedRetryBudget clamps only in-memory runtime policy. It never
++// rewrites the stored option, so managed startup cannot alter user history.
++func EnforceManagedRetryBudget() error {
++	if !common.ManagedMode() {
++		return nil
++	}
++	requestPolicyOptionMutex.Lock()
++	defer requestPolicyOptionMutex.Unlock()
++	common.RetryTimes = 0
++	common.OptionMapRWMutex.Lock()
++	if common.OptionMap == nil {
++		common.OptionMap = make(map[string]string)
++	}
++	common.OptionMap["RetryTimes"] = "0"
++	common.OptionMapRWMutex.Unlock()
++	return refreshRequestPolicySnapshot()
++}
++
+ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, error) {
+ 	defaults := requestPolicyDefaults
+ 
+@@ -124,6 +142,11 @@
+ 	if err != nil || snapshot.RetryTimes < 0 || snapshot.RetryTimes == math.MaxInt {
+ 		return nil, fmt.Errorf("retry times must be a non-negative integer with room for the initial attempt")
+ 	}
++	if common.ManagedMode() {
++		snapshot.RetryTimes = 0
++		raw["RetryTimes"] = "0"
++		common.RetryTimes = 0
++	}
+ 	snapshot.AutoDisable, err = strconv.ParseBool(raw["AutomaticDisableChannelEnabled"])
+ 	if err != nil {
+ 		return nil, err
+@@ -216,6 +239,9 @@
+ 		if !IsRequestPolicyOption(key) {
+ 			return fmt.Errorf("not a request policy option: %s", key)
+ 		}
++		if common.ManagedMode() && key == "RetryTimes" && value != "0" {
++			return fmt.Errorf("managed mode requires retries to remain disabled")
++		}
+ 		options[key] = value
+ 	}
+ 	snapshot, err := BuildRequestPolicy(options)
+--- a/model/setup.go
++++ b/model/setup.go
+@@ -1,4 +1,6 @@
+ package model
++
++import "gorm.io/gorm"
+ 
+ type Setup struct {
+ 	ID            uint   `json:"id" gorm:"primaryKey"`
+@@ -14,3 +16,14 @@
+ 	}
+ 	return &setup
+ }
++
++// GetSetupRecordForManagedBootstrap exposes only the setup-row lookup needed
++// by the controller's all-or-nothing pre-listener initializer.
++func GetSetupRecordForManagedBootstrap(db *gorm.DB) (*Setup, error) {
++	var setup Setup
++	err := db.First(&setup).Error
++	if err != nil {
++		return nil, err
++	}
++	return &setup, nil
++}

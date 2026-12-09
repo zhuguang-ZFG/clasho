@@ -1,0 +1,59 @@
+{
+  "sourceCommit": "aa7c6c1e87a2c0138327bd5225dd916372c2c278",
+  "branch": "feat/clasho-workbench",
+  "workingTreeDirty": true,
+  "workingTreeInventorySha256": "3c39c77086fe363f200d948ff2a46942f9137090f9c6f29fb6e79b31c04751ea",
+  "releaseId": null,
+  "platform": "windows",
+  "architecture": "x64",
+  "buildMode": "debug",
+  "installed": false,
+  "signedReleaseVerified": false,
+  "buildCommand": "node node_modules/@tauri-apps/cli/tauri.js build --debug --bundles msi -- --locked",
+  "artifacts": {
+    "msi": {
+      "name": "Convia_4.0.48_x64_en-US.msi",
+      "sha256": "89a28735fc67a5ecb425370b4aca738cfd17be01a38b7b434d75de61e17960fa",
+      "byteLength": 35962880
+    },
+    "buildExe": {
+      "sha256": "de2e450e85d44940fed8c956aaa8678d63d460ecc6eac7d99e6dcaad62bea9e7"
+    },
+    "packagedExe": {
+      "sha256": "9a5abdcd92a27a33a19ea23c1a258f27224c4f33a631e74a40800bd2bc9c5673"
+    },
+    "readerManifest": {
+      "sha256": "d1bc051760586115b0a7667a9e43466fc5e51df513fb40a7b440343eb0810b19",
+      "assets": 217
+    }
+  },
+  "locks": {
+    "pnpm-lock.yaml": "ff6290edc74336594ba8adf4739fbb77df92fbad7cad779bd72cded1db9bc0d4",
+    "src-tauri/Cargo.lock": "c9bfe21f4b67fe7d5ab84c012165f5554d000b7acb9fdcd33fc4b31f07ad00d7",
+    "modules/document-reader/package-lock.json": "9f199d23661bb3c22db99de8ad3f38f3a7d3165d9c36e2f2f48f4d1758fb96f3"
+  },
+  "webview2": {
+    "Browser": "Edg/158.0.4370.61",
+    "File-Path-Style": "windows",
+    "Protocol-Version": "1.3",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "V8-Version": "15.8.13.5",
+    "WebKit-Version": "537.36 (@933a6f1fcbadb6aa7d2048f66b7228145e38e68d)",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:44188/devtools/browser/1bc731bd-9399-4af7-a8e3-92f48e376890"
+  },
+  "runtimeScope": "Extracted MSI EXE; isolated application home and WebView profile; app PATH only Windows system directories; no development server; synthetic local files; no installation/offline firewall gate.",
+  "readerProductReleaseGates": {
+    "P1": "unverified",
+    "P2": "unverified",
+    "P3": "unverified",
+    "P4": "unverified",
+    "P5": "unverified",
+    "P6": "unverified"
+  },
+  "phase0Gates": {
+    "P0-1": "unverified",
+    "P0-2": "unverified",
+    "P0-3": "unverified",
+    "P0-4": "unverified"
+  }
+}

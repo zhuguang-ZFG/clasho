@@ -29,6 +29,11 @@ const MAX_SESSIONS: usize = 12;
 const RELEASE_HISTORY: usize = 64;
 static FILE_SLOTS: Semaphore = Semaphore::const_new(MAX_SESSIONS);
 
+// Counts actual positioned I/O, including digest blocks, rather than admitted requests.
+#[cfg(test)]
+pub(super) static READ_CALLS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum FileError {
@@ -351,6 +356,8 @@ impl Files {
 }
 
 fn read_chunk(file: &windows::Opened, buf: &mut [u8], offset: u64) -> Result<(), FileError> {
+    #[cfg(test)]
+    READ_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     match file.file.seek_read(buf, offset) {
         Ok(count) if count == buf.len() => Ok(()),
         _ => Err(FileError::FileUnreadable),

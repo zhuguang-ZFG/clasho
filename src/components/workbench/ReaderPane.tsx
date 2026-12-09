@@ -6,6 +6,11 @@ export type LeaveReader = () => Promise<boolean>;
 
 type PaneStatus = "loading" | "shown" | "closed" | "failed" | "releasing";
 
+// A resize can leave the CSS viewport one frame behind the native window
+// bounds; the same layout epoch then measures a rectangle the window no
+// longer has. Re-measuring resolves it, so only a persistent mismatch fails.
+const LAYOUT_RETRY_MS = 1000;
+
 function measure(
   element: HTMLElement,
   epoch: number,
@@ -63,6 +68,7 @@ export function ReaderPane({
     let lastArea: ReaderArea | undefined;
     let layoutPending = false;
     let layoutAgain = false;
+    let staleLayoutSince = 0;
     let acceptingMount = false;
     let retiredId: string | undefined;
     let stopListening: (() => void) | undefined;
@@ -84,13 +90,23 @@ export function ReaderPane({
       }
       return false;
     };
-    const newerEpoch = (error: unknown) =>
+    const layoutInvalid = (
+      error: unknown,
+    ): error is { reason: "layout_invalid" } =>
       error !== null &&
       typeof error === "object" &&
       "reason" in error &&
-      error.reason === "layout_invalid" &&
+      error.reason === "layout_invalid";
+    const newerEpoch = (error: unknown) =>
+      layoutInvalid(error) &&
       "geometryEpoch" in error &&
       updateEpoch(error.geometryEpoch);
+    const retryStaleLayout = (error: unknown) => {
+      if (!layoutInvalid(error)) return false;
+      const now = performance.now();
+      if (staleLayoutSince === 0) staleLayoutSince = now;
+      return now - staleLayoutSince < LAYOUT_RETRY_MS;
+    };
 
     const layout = async () => {
       if (disposed || leaving || !mountId) return;
@@ -106,9 +122,13 @@ export function ReaderPane({
       try {
         await readerHost.updateArea(id, next);
         lastArea = next;
+        staleLayoutSince = 0;
       } catch (error) {
         if (leaving || disposed || mountId !== id) return;
         if (newerEpoch(error) || epoch.current !== next.geometryEpoch) {
+          staleLayoutSince = 0;
+          layoutAgain = true;
+        } else if (retryStaleLayout(error)) {
           layoutAgain = true;
         } else if (await close()) {
           show("failed");

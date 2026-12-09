@@ -22,6 +22,8 @@ function notice(message = '', error = false) {
   ui.notice.textContent = message;
   ui.notice.hidden = !message;
   ui.notice.classList.toggle('error', error);
+  ui['notice-row'].hidden = !message;
+  ui.reopen.hidden = !message || active?.state !== 'error';
 }
 
 function button(label, name, onclick) {
@@ -38,16 +40,34 @@ function refreshControls() {
   ui.tools.hidden = !ready;
   ui.empty.hidden = !!active;
   ui.tabs.hidden = !documents.length;
+  ui['reader-status'].hidden = !active;
+  ui['document-name'].textContent = active?.name ?? '';
+  ui['document-name'].title = active?.name ?? '';
+  ui['document-status'].textContent = ready
+    ? active.kind === 'pdf' ? `第 ${active.page} / ${active.pdf.numPages} 页 · ${Math.round((active.scale ?? 1) * 100)}%` : 'Markdown · 只读'
+    : active?.state === 'error' ? '打开失败' : '正在打开…';
   if (!ready) return;
+  ui['clear-search'].disabled = !ui.query.value;
   const pdf = active.kind === 'pdf';
   ui['pdf-navigation'].hidden = !pdf;
   ui['thumbnails-toggle'].hidden = !pdf;
+  ui['pdf-display'].hidden = !pdf;
+  ui['view-mode'].value = active.mode ?? 'continuous';
   ui['outline-toggle'].setAttribute('aria-pressed', String(!pdf || sidebarMode === 'outline'));
   ui['sidebar-toggle'].textContent = pdf ? '目录与缩略图' : '目录';
   for (const option of pageZooms) option.hidden = !pdf;
+  const custom = ui.zoom.querySelector('[data-custom]');
+  if (custom) custom.remove();
+  if (!zooms.has(active.zoom)) {
+    const option = document.createElement('option');
+    option.dataset.custom = '';
+    option.value = active.zoom;
+    option.textContent = `${Math.round(Number(active.zoom) * 100)}%`;
+    ui.zoom.append(option);
+  }
   ui.zoom.value = active.zoom;
   if (!pdf) return;
-  ui.page.value = active.page;
+  if (document.activeElement !== ui.page) ui.page.value = active.page;
   ui.page.max = active.pdf.numPages;
   ui['page-count'].textContent = `/ ${active.pdf.numPages}`;
   ui.previous.disabled = active.page === 1;
@@ -139,7 +159,7 @@ function restore(doc) {
   const saved = doc.saved;
   doc.saved = null;
   const markdown = doc.kind === 'markdown';
-  doc.zoom = zooms.has(saved.zoom) && !(markdown && saved.zoom.startsWith('page-'))
+  doc.zoom = validZoom(saved.zoom) && !(markdown && saved.zoom.startsWith('page-'))
     ? saved.zoom : markdown ? '1' : 'page-width';
   doc.view.zoom(doc.zoom);
   if (markdown) {
@@ -204,7 +224,20 @@ function makeViewer(doc) {
       const highlighted = ui['sidebar-content'].querySelector('[aria-current="page"]');
       if (highlighted) highlighted.removeAttribute('aria-current');
       ui['sidebar-content'].querySelector(`[data-page="${number}"]`)?.setAttribute('aria-current', 'page');
+      if (doc.thumbStart !== doc.engine.thumbnailBatch(number)) {
+        doc.thumbStart = doc.engine.thumbnailBatch(number);
+        if (!ui.sidebar.hidden && sidebarMode === 'thumbnails') refreshSidebar();
+      }
       if (doc.displayed) persist(doc);
+    },
+    scale(scale, preset) {
+      doc.scale = scale;
+      if (!doc.saved) doc.zoom = preset || String(scale);
+      if (active === doc) refreshControls();
+    },
+    mode(value) {
+      doc.mode = value;
+      if (active === doc) refreshControls();
     },
     rendered(number, error) {
       if (error) {
@@ -332,6 +365,7 @@ function activate(doc, focus = false) {
       doc.view.resume();
     }
     notice(doc.message, doc.error);
+    doc.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (focus) doc.tab.focus();
     showUnlock(doc);
   }
@@ -399,7 +433,7 @@ function openFiles(files) {
     const id = `doc-${++sequence}`;
     const doc = {
       file, kind, name: file.name, controller: new AbortController(),
-      state: 'pending', page: 1, scroll: 0, zoom: kind === 'pdf' ? 'page-width' : '1', query: '', matchStatus: '', message: '',
+      state: 'pending', page: 1, scroll: 0, mode: 'continuous', scale: 1, zoom: kind === 'pdf' ? 'page-width' : '1', query: '', matchStatus: '', message: '',
     };
     const pair = document.createElement('div');
     pair.className = 'tab-pair';
@@ -410,6 +444,8 @@ function openFiles(files) {
     doc.tab.setAttribute('aria-controls', id);
     doc.tab.setAttribute('aria-selected', 'false');
     doc.tab.tabIndex = -1;
+    doc.tab.title = file.name;
+    pair.dataset.kind = kind;
     const close = button('×', `关闭 ${file.name}`, () => closeDocument(doc));
     close.className = 'close';
     pair.append(doc.tab, close);
@@ -421,6 +457,15 @@ function openFiles(files) {
     doc.viewport.setAttribute('aria-labelledby', doc.tab.id);
     doc.viewport.tabIndex = 0;
     doc.viewport.hidden = true;
+    const interacted = () => { doc.interacted = true; doc.saved = null; };
+    for (const type of ['wheel', 'pointerdown', 'touchstart']) {
+      doc.viewport.addEventListener(type, interacted, { passive: true, signal: doc.controller.signal });
+    }
+    doc.viewport.addEventListener('keydown', event => {
+      if (!event.ctrlKey && !event.metaKey && !event.altKey &&
+          ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key) &&
+          !event.target.closest?.('input, textarea, select, button, a, [contenteditable]')) interacted();
+    }, { signal: doc.controller.signal });
     if (kind === 'pdf') {
       const pages = document.createElement('div');
       pages.className = 'pdfViewer';
@@ -439,6 +484,41 @@ function navigate(page) {
   active.interacted = true;
   active.saved = null;
   active.view.page(page);
+  ui.page.value = active.page;
+}
+
+function validZoom(value) {
+  return zooms.has(value) || (/^\d+(\.\d+)?$/.test(value) && Number(value) >= 0.25 && Number(value) <= 5);
+}
+
+function changeZoom(value) {
+  if (!active?.ready || !validZoom(value)) return;
+  active.interacted = true;
+  active.saved = null;
+  active.zoom = value;
+  active.view.zoom(value);
+  captureScroll(active);
+  persist(active);
+  refreshControls();
+}
+
+function stepZoom(direction) {
+  if (!active?.ready) return;
+  active.interacted = true;
+  active.saved = null;
+  if (active.kind === 'pdf') active.view.stepZoom(direction);
+  else changeZoom(String(Math.max(0.5, Math.min(3, Math.round((Number(active.zoom) + direction * 0.1) * 100) / 100))));
+  persist(active);
+}
+
+function clearSearch() {
+  ui.query.value = '';
+  ui['clear-search'].disabled = true;
+  if (!active?.ready) return;
+  active.query = '';
+  active.textCheck = active.lastFind = null;
+  active.view.find('');
+  setMatch(active, '');
 }
 
 function setMatch(doc, value) {
@@ -487,13 +567,26 @@ async function chooseFile() {
   selecting = true;
   try {
     const source = await nativeReader.select();
-    if (source) openFiles([source]);
+    if (source) await acceptFiles([source]);
     else if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   } catch (error) { notice(fileError(error), true); }
   finally { selecting = false; }
 }
+
+async function acceptFiles(files) {
+  const failed = active?.state === 'error' ? active : null;
+  if (files.length && failed) {
+    await closeDocument(failed);
+    if (documents.includes(failed)) {
+      await Promise.allSettled(files.map(file => file.close()));
+      return;
+    }
+  }
+  openFiles(files);
+}
 ui.open.addEventListener('click', chooseFile);
 ui['open-empty'].addEventListener('click', chooseFile);
+ui.reopen.addEventListener('click', chooseFile);
 if (desktop) {
   let lastFocus;
   document.addEventListener('focusin', event => {
@@ -530,7 +623,11 @@ if (desktop) {
     if (!response.ok) throw new Error('Reader mount acknowledgment rejected');
   };
 } else {
-  ui.files.addEventListener('change', () => { openFiles([...ui.files.files].map(browserFile)); ui.files.value = ''; });
+  ui.files.addEventListener('change', () => {
+    const files = [...ui.files.files].map(browserFile);
+    ui.files.value = '';
+    void acceptFiles(files);
+  });
   window.addEventListener('dragover', event => {
     event.preventDefault();
     if (event.dataTransfer?.types.includes('Files')) ui['drop-area'].classList.add('dragging');
@@ -554,29 +651,42 @@ window.addEventListener('keydown', event => {
     if (key === 'o' && desktop) { event.preventDefault(); void chooseFile(); }
     else if (key === 'w' && active && desktop) { event.preventDefault(); void closeDocument(active); }
     else if (key === 'f' && active?.ready) { event.preventDefault(); ui.query.focus(); }
+    else if (active?.ready && !event.target.closest?.('input, textarea, select, [contenteditable]')) {
+      if (['+', '=', '-'].includes(key)) { event.preventDefault(); stepZoom(key === '-' ? -1 : 1); }
+      else if (key === '0') { event.preventDefault(); changeZoom(active.kind === 'pdf' ? 'page-width' : '1'); }
+    }
   } else if (event.key === 'Escape') {
-    if (!ui.sidebar.hidden) { setSidebar(false); ui['sidebar-toggle'].focus(); }
-    else if (document.activeElement === ui.query) active?.viewport.focus();
-  } else if (active?.ready && !event.shiftKey && !event.target.closest?.('input, textarea, select, [contenteditable]') && (event.key === 'PageDown' || event.key === 'PageUp')) {
-    event.preventDefault();
-    const direction = event.key === 'PageDown' ? 1 : -1;
-    if (active.kind === 'pdf') navigate(active.page + direction);
-    else active.viewport.scrollBy({ top: direction * active.viewport.clientHeight * 0.9 });
+    if (ui.query.value || document.activeElement === ui.query) { event.preventDefault(); clearSearch(); active?.viewport.focus(); }
+    else if (!ui.sidebar.hidden) { event.preventDefault(); setSidebar(false); ui['sidebar-toggle'].focus(); }
+  } else if (active?.ready && !event.shiftKey && event.target.closest?.('.viewport') && !event.target.closest?.('input, textarea, select, [contenteditable]')) {
+    const key = event.key;
+    if (active.kind === 'pdf' && ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'r', 'R'].includes(key)) {
+      event.preventDefault();
+      if (key === 'Home') navigate(1);
+      else if (key === 'End') navigate(active.pdf.numPages);
+      else if (key.toLowerCase() === 'r') active.view.rotate();
+      else navigate(active.page + (key === 'ArrowRight' ? 1 : -1));
+    } else if (key === 'PageDown' || key === 'PageUp') {
+      event.preventDefault();
+      const direction = key === 'PageDown' ? 1 : -1;
+      if (active.kind === 'pdf' && active.mode === 'page') navigate(active.page + direction);
+      else active.viewport.scrollBy({ top: direction * active.viewport.clientHeight * 0.9 });
+    }
   }
 });
 ui.previous.addEventListener('click', () => navigate(active.page - 1));
 ui.next.addEventListener('click', () => navigate(active.page + 1));
 ui['page-form'].addEventListener('submit', event => { event.preventDefault(); navigate(ui.page.valueAsNumber); });
-ui.zoom.addEventListener('change', () => {
-  if (!active?.ready || !zooms.has(ui.zoom.value)) return;
-  active.interacted = true;
-  active.saved = null;
-  active.zoom = ui.zoom.value;
-  active.view.zoom(active.zoom);
-  captureScroll(active);
-  persist(active);
+ui.page.addEventListener('blur', () => { if (active?.ready && active.kind === 'pdf') ui.page.value = active.page; });
+ui.zoom.addEventListener('change', () => changeZoom(ui.zoom.value));
+ui['zoom-in'].addEventListener('click', () => stepZoom(1));
+ui['zoom-out'].addEventListener('click', () => stepZoom(-1));
+ui.rotation.addEventListener('click', () => { if (active?.ready && active.kind === 'pdf') active.view.rotate(); });
+ui['view-mode'].addEventListener('change', () => {
+  if (active?.ready && active.kind === 'pdf') active.view.mode(ui['view-mode'].value);
 });
 ui['sidebar-toggle'].addEventListener('click', () => setSidebar(ui.sidebar.hidden));
+ui['sidebar-close'].addEventListener('click', () => { setSidebar(false); ui['sidebar-toggle'].focus(); });
 function selectSidebarMode(mode) {
   sidebarMode = mode;
   ui['outline-toggle'].setAttribute('aria-pressed', String(mode === 'outline'));
@@ -587,9 +697,14 @@ ui['outline-toggle'].addEventListener('click', () => selectSidebarMode('outline'
 ui['thumbnails-toggle'].addEventListener('click', () => selectSidebarMode('thumbnails'));
 ui.search.addEventListener('submit', event => { event.preventDefault(); find(false); });
 ui['find-previous'].addEventListener('click', () => find(true));
+ui['clear-search'].addEventListener('click', () => { clearSearch(); ui.query.focus(); });
+ui.query.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); find(true); }
+});
 ui.query.addEventListener('input', () => {
   if (!active?.ready) return;
   active.query = ui.query.value.trim();
+  ui['clear-search'].disabled = !ui.query.value;
   active.textCheck = active.lastFind = null;
   active.view.find('');
   setMatch(active, '');

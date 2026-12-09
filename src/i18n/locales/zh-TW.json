@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "合樞 Clasho",
+    "title": "Convia",
     "description": "桌面工作台"
   },
   "common": {
@@ -3044,10 +3044,10 @@
   },
   "dbUpgrade": {
     "title": "資料庫版本過新",
-    "description": "目前資料庫高於此版本的 Clasho 所支援的版本。請先備份資料。",
+    "description": "目前資料庫高於此版本的 Convia 所支援的版本。請先備份資料。",
     "versionInfo": "資料庫版本 v{{db}} · 應用支援 v{{supported}}",
     "dbPath": "資料庫檔案",
-    "noUpdateChannel": "此組建未設定 Clasho 更新管道。請保留資料庫，並改用相容的 Clasho 版本。",
+    "noUpdateChannel": "此組建未設定 Convia 更新管道。請保留資料庫，並改用相容的 Convia 版本。",
     "checking": "正在檢查可用更新…",
     "updateAvailable": "發現新版本 v{{version}}，升級後即可繼續使用。",
     "incompatibleTitle": "升級也無法解決",
@@ -5688,7 +5688,7 @@
     "deleteSessionHint": "請在 DeepSeek Harness 中刪除此工作階段，以保持原生歷史記錄一致。"
   },
   "autoUpdate": {
-    "channelUnavailable": "此組建未設定 Clasho 更新管道。",
+    "channelUnavailable": "此組建未設定 Convia 更新管道。",
     "toggle": "自動下載更新",
     "toggleHelp": "在背景下載新版本，下載完成後詢問是否安裝，不會未經確認就安裝。",
     "unsupported": "可攜版和 Linux 的 deb / rpm 安裝套件不支援自動更新",
@@ -5925,12 +5925,14 @@
     "agentList": "Agent 用戶端",
     "agentScope": "本機設定",
     "agentRead": "讀取設定",
-    "agentReadNote": "從此工具的本機設定讀取預設供應商。不會修改設定檔、啟動 Agent 或傳送請求。",
+    "agentReadNote": "從此工具的本機設定讀取預設供應商與模型。不會修改設定檔、啟動 Agent 或傳送請求。",
     "agentReadError": "無法讀取此工具的設定。請重試以檢查目前的值。",
-    "desktopRequired": "此操作需要 Clasho 桌面應用程式。",
+    "desktopRequired": "此操作需要 Convia 桌面應用程式。",
     "provider": "預設供應商",
     "verification": "路由驗證",
     "channelsReason": "此版本未啟用 NewAPI 頻道管理。",
+    "managedBackendSupervisorMissing": "已驗證內建 NewAPI 資源，但尚未實作程序管理，因此無法啟動。",
+    "managedBackendExternalUnavailable": "目前無法連線至外部 NewAPI。此版本不會讀取、修改或停止外部服務。",
     "gatewayReason": "此版本尚未啟用受管的 Agent 閘道。",
     "networkReason": "此版本未啟用 Mihomo 整合。不會推斷系統代理伺服器或 TUN 狀態。",
     "requestsReason": "沒有可用的受管請求或計費來源。現有工具用量位於「設定 → 工具與擴充功能」。",
@@ -5945,7 +5947,135 @@
     "snapshotReadError": "無法讀取工作台狀態，請重試。",
     "preferences": "應用程式偏好設定",
     "preferencesIntro": "開啟現有的一般設定，用於語言、外觀和啟動。",
+    "settingsGroups": {
+      "general": {
+        "title": "一般"
+      },
+      "backends": {
+        "title": "後端與渠道",
+        "reason": "目前組建尚未提供託管或外部 NewAPI 管理。"
+      },
+      "network": {
+        "title": "網路與系統接管",
+        "reason": "目前組建尚未提供 Mihomo、訂閱、系統代理、TUN 與網路復原。"
+      },
+      "external": {
+        "title": "外部設定",
+        "reason": "芯舟（ChipDeck）整合暫緩；此處不讀取或修改外部設定。"
+      },
+      "migration": {
+        "title": "移轉與備份",
+        "reason": "Convia 的移轉預覽、獨立目錄匯入與復原尚未提供。既有工具工作流程仍在「工具與擴充功能」中。"
+      },
+      "updates": {
+        "title": "更新",
+        "reason": "Convia 自有簽署更新來源尚未接入，更新已停用，不檢查上游更新。"
+      },
+      "diagnostics": {
+        "title": "診斷",
+        "intro": "此處只顯示工作台已有的組建能力，不推斷執行健康狀態。去識別化支援套件匯出尚未提供。"
+      },
+      "about": {
+        "title": "關於",
+        "intro": "Convia 桌面工作台。此設定頁尚未提供發行版本與簽署組建身分。",
+        "sources": "桌面基底：CC Switch（MIT）。本機文件閱讀器使用 PDF.js、Marked、DOMPurify 等隨附元件，各自授權聲明隨資源提供。"
+      },
+      "welfare": {
+        "title": "公益簽到"
+      }
+    },
     "backToWorkbench": "返回工作台",
-    "keyboardHint": "Ctrl+1–6 切換區域"
+    "keyboardHint": "Ctrl+1–6 切換區域",
+    "welfare": {
+      "title": "公益簽到",
+      "intro": "追蹤你已在使用的 AI 公益站點，並在此裝置上每天簽到一次。資料不會傳送到其他位置。",
+      "import": "匯入書籤…",
+      "importHint": "選擇從瀏覽器匯出的書籤檔案。候選站點僅供核對，確認前不會儲存。",
+      "previewTitle": "書籤候選",
+      "confirm": "加入所選",
+      "cancel": "取消",
+      "candidate": "候選",
+      "folder": "資料夾",
+      "unsupported": "不受支援",
+      "rejected": "已拒絕",
+      "duplicateCount": "已略過 {{count}} 個重複站點",
+      "rejections": {
+        "unsupported_scheme": "不支援的連結類型",
+        "embedded_credentials": "連結包含密碼",
+        "local_or_private_address": "本機或私有位址",
+        "query_or_fragment": "連結包含查詢參數或片段",
+        "invalid_url": "無效連結",
+        "too_long": "連結過長"
+      },
+      "sites": "已追蹤站點",
+      "empty": "尚無站點。匯入書籤以核對候選。",
+      "schedule": "排程",
+      "time": "本地時間",
+      "timezone": "時區",
+      "enable": "啟用",
+      "disable": "停用",
+      "remove": "移除",
+      "pendingCleanup": "等待清理",
+      "noConnector": "此組建沒有該站點的連接器，因此無法啟用。",
+      "secretHint": "登入憑證由系統憑證保管庫儲存，絕不會在此顯示。",
+      "loading": "正在載入…",
+      "refresh": "重新整理",
+      "errors": {
+        "access_denied": "此操作僅可在工作台主視窗中使用。",
+        "invalid_input": "提供的值無效。",
+        "store_io": "無法讀取或寫入本機站點清單。",
+        "store_invalid_data": "本機站點清單已損毀。",
+        "store_already_exists": "該站點已在清單中。",
+        "store_not_found": "該站點已不存在。",
+        "store_permission_denied": "私有儲存空間無法使用。",
+        "vault_locked": "憑證保管庫已鎖定。",
+        "vault_unavailable": "憑證保管庫無法使用。",
+        "vault_not_found": "找不到已儲存的憑證。",
+        "vault_read_failed": "無法讀取已儲存的憑證。",
+        "vault_write_failed": "無法儲存憑證。",
+        "vault_delete_failed": "無法刪除憑證。",
+        "vault_invalid_reference": "憑證參照無效。",
+        "vault_invalid_secret": "憑證大小無效。",
+        "picker_failed": "無法開啟檔案選擇器。",
+        "unsafe_file": "所選檔案不是安全的一般檔案。",
+        "read_failed": "無法讀取檔案。",
+        "invalid_preview": "匯入預覽無效。",
+        "preview_expired": "匯入預覽已過期。請重新匯入檔案。",
+        "invalid_selection": "所選內容包含無效項目。",
+        "invalid_json": "檔案不是有效的書籤 JSON。",
+        "unsupported_format": "不支援此書籤格式。",
+        "too_large": "檔案過大。",
+        "too_many_nodes": "書籤檔案項目過多。",
+        "too_deep": "書籤資料夾巢狀過深。",
+        "scheduler_unavailable": "簽到排程器無法使用。"
+      },
+      "states": {
+        "disabled": "已停用",
+        "unsupported": "不受支援",
+        "needs_auth": "需要登入",
+        "needs_user": "需要操作",
+        "scheduled": "已排程",
+        "running": "簽到中",
+        "succeeded": "已簽到",
+        "already_checked_in": "已簽到",
+        "rate_limited": "受速率限制",
+        "failed": "失敗",
+        "pending_cleanup": "等待清理"
+      },
+      "reasons": {
+        "network": "網路錯誤",
+        "tls": "TLS 錯誤",
+        "invalid_response": "回應無效",
+        "rejected": "被拒絕",
+        "rate_limited": "速率限制",
+        "authentication_expired": "登入已過期",
+        "captcha": "需要 CAPTCHA",
+        "mfa": "需要多因素驗證",
+        "terms_changed": "條款已變更",
+        "account_action_required": "需要帳號操作",
+        "credential_unavailable": "憑證無法使用",
+        "internal": "內部錯誤"
+      }
+    }
   }
 }

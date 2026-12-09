@@ -1,7 +1,7 @@
 import {
   AnnotationEditorType, AnnotationMode, getDocument, PDFDataRangeTransport, PDFWorker, VerbosityLevel,
 } from 'pdfjs-dist/build/pdf.mjs';
-import { EventBus, FindState, PDFFindController, PDFLinkService, PDFSinglePageViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
+import { EventBus, FindState, PDFFindController, PDFLinkService, PDFViewer, ScrollMode } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url&no-inline';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { fileError } from './file-source.js';
@@ -99,7 +99,7 @@ export function makePageView(container, signal, callbacks) {
   const linkService = new PDFLinkService({ eventBus, ignoreDestinationZoom: true });
   linkService.externalLinkEnabled = false;
   const findController = new PDFFindController({ eventBus, linkService });
-  const viewer = new PDFSinglePageViewer({
+  const viewer = new PDFViewer({
     container, eventBus, linkService, findController, abortSignal: signal,
     annotationMode: AnnotationMode.DISABLE, annotationEditorMode: AnnotationEditorType.DISABLE,
     enableAutoLinking: false, enablePermissions: true, supportsPinchToZoom: false,
@@ -109,16 +109,46 @@ export function makePageView(container, signal, callbacks) {
   const on = (event, handler) => eventBus.on(event, handler, { signal });
   on('pagesinit', callbacks.init);
   on('pagechanging', ({ pageNumber }) => callbacks.page(pageNumber));
+  on('scalechanging', ({ scale, presetValue }) => callbacks.scale(scale, presetValue));
+  on('scrollmodechanged', ({ mode }) => callbacks.mode(mode === ScrollMode.PAGE ? 'page' : 'continuous'));
   on('pagerendered', ({ pageNumber, error }) => callbacks.rendered(pageNumber, error));
   on('updatefindcontrolstate', ({ state, rawQuery, matchesCount }) => callbacks.matches(rawQuery, matchesCount, state === FindState.NOT_FOUND));
   on('updatefindmatchescount', ({ matchesCount }) => callbacks.matches(findController.state?.query, matchesCount, false));
+  let resizeFrame;
+  let lastWidth = 0;
+  let lastHeight = 0;
+  const resize = new ResizeObserver(() => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      if (signal.aborted || !container.clientWidth || !container.clientHeight || !viewer.pdfDocument) return;
+      if (container.clientWidth === lastWidth && container.clientHeight === lastHeight) return;
+      lastWidth = container.clientWidth;
+      lastHeight = container.clientHeight;
+      viewer.update();
+      if (viewer.currentScaleValue?.startsWith('page-')) viewer.currentScaleValue = viewer.currentScaleValue;
+      viewer.update();
+    });
+  });
+  resize.observe(container);
+  signal.addEventListener('abort', () => { resize.disconnect(); cancelAnimationFrame(resizeFrame); }, { once: true });
   return {
     attach(pdf) { linkService.setDocument(pdf); viewer.setDocument(pdf); },
     close() { viewer.setDocument(null); linkService.setDocument(null); },
     suspend() { viewer.cleanup(); },
     resume() { viewer.update(); },
-    page(number) { viewer.currentPageNumber = number; },
-    zoom(value) { viewer.currentScaleValue = value; },
+    page(number) { viewer.currentPageNumber = number; viewer.update(); },
+    zoom(value) { viewer.update(); viewer.currentScaleValue = value; },
+    stepZoom(direction) {
+      viewer.currentScaleValue = String(Math.max(0.25, Math.min(5,
+        Math.round(viewer.currentScale * (direction > 0 ? 1.1 : 1 / 1.1) * 100) / 100)));
+    },
+    rotate() {
+      const page = viewer.currentPageNumber;
+      viewer.pagesRotation = (viewer.pagesRotation + 90) % 360;
+      viewer.currentPageNumber = page;
+      viewer.update();
+    },
+    mode(value) { viewer.scrollMode = value === 'page' ? ScrollMode.PAGE : ScrollMode.VERTICAL; },
     destination(dest) { return linkService.goToDestination(dest); },
     find(query, previous, again) {
       if (!query) { eventBus.dispatch('findbarclose', { source: viewer }); return; }

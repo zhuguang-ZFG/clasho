@@ -40,6 +40,8 @@ import { usePiCurrentState } from "@/lib/query/pi";
 import { useSettingsQuery } from "@/lib/query/settings";
 import { isTextEditableTarget } from "@/utils/domUtils";
 import { ReaderPane, type LeaveReader } from "./ReaderPane";
+import { WorkbenchSettings } from "./WorkbenchSettings";
+import { ManagedBackendCard } from "./ManagedBackendCard";
 import "./workbench.css";
 
 const CompatibilityTools = lazy(() => import("@/App"));
@@ -114,6 +116,8 @@ export function Workbench({
   const scroll = useRef<Partial<Record<Area, number>>>({});
   const shortcuts = useRef<(event: KeyboardEvent) => void>(() => {});
   const focusAgent = useRef<"detail" | "list" | null>(null);
+  const readerEpoch = desktop ? readerGeometryEpoch(snapshot) : null;
+  const showReader = area === "documents" && readerEpoch !== null && !entry;
 
   const navigate = (next: Area, tools: CompatibilityEntry | null = null) => {
     if (next === area && tools === entry) return;
@@ -138,8 +142,13 @@ export function Workbench({
 
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = scroll.current[area] ?? 0;
-    heading.current?.focus({ preventScroll: true });
-  }, [area, entry]);
+    const target = showReader
+      ? nav.current?.querySelector<HTMLButtonElement>(
+          '[data-workbench-section="documents"]',
+        )
+      : heading.current;
+    target?.focus({ preventScroll: true });
+  }, [area, entry, showReader]);
 
   useLayoutEffect(() => {
     if (focusAgent.current === "detail") agentHeading.current?.focus();
@@ -195,6 +204,13 @@ export function Workbench({
       const activeArea = nav.current?.querySelector<HTMLButtonElement>(
         '[aria-current="page"]',
       );
+      // The native accelerator owns the mounted reader's focus cycle. If no
+      // reader is active yet, let the fallback controls return to navigation.
+      if (showReader) {
+        event.preventDefault();
+        activeArea?.focus();
+        return;
+      }
       const list = content.current?.querySelector<HTMLButtonElement>(
         '.wb-agent-row[aria-pressed="true"]',
       );
@@ -235,8 +251,6 @@ export function Workbench({
   }, []);
 
   const activeSection = sections.find(({ id }) => id === area);
-  const readerEpoch = desktop ? readerGeometryEpoch(snapshot) : null;
-  const showReader = area === "documents" && readerEpoch !== null;
   const title = t(activeSection?.label ?? `workbench.${area}`);
   const stateLabel = readingSnapshot
     ? t("common.loading")
@@ -245,7 +259,7 @@ export function Workbench({
     ? t("common.loading")
     : t(desktop ? "workbench.snapshotReadError" : "workbench.desktopRequired");
   useEffect(() => {
-    document.title = `${title} · Clasho`;
+    document.title = `${title} · Convia`;
   }, [title]);
 
   const readRequested = readClients[agent] === true;
@@ -254,6 +268,10 @@ export function Workbench({
   const provider =
     readRequested && currentState.isSuccess && !fetching
       ? currentState.data.defaultProviderId
+      : null;
+  const model =
+    readRequested && currentState.isSuccess && !fetching
+      ? currentState.data.defaultModelId
       : null;
 
   return (
@@ -384,14 +402,16 @@ export function Workbench({
         </div>
       ) : (
         <main
-          className="wb-content"
+          className={`wb-content${showReader ? " wb-reader-content" : ""}`}
           id="workbench-content"
           ref={content}
           tabIndex={-1}
         >
           <div className={`wb-page${showReader ? " wb-reader-page" : ""}`}>
-            <header className="wb-heading">
-              <p className="wb-eyebrow">{t("workbench.area")}</p>
+            <header className={showReader ? "wb-reader-heading" : "wb-heading"}>
+              {!showReader && (
+                <p className="wb-eyebrow">{t("workbench.area")}</p>
+              )}
               <h1 ref={heading} tabIndex={-1}>
                 {title}
               </h1>
@@ -411,6 +431,7 @@ export function Workbench({
                 <AgentWorkbenchPane />
               </Suspense>
             )}
+            {area === "agent" && <ManagedBackendCard desktop={desktop} />}
             {area === "agent" && (
               <div className="wb-agent" data-agent-detail={showAgentDetail}>
                 <section
@@ -446,6 +467,16 @@ export function Workbench({
                   </h2>
                   <p id="wb-read-note">{t("workbench.agentReadNote")}</p>
                   <dl className="wb-facts" aria-live="polite">
+                    <div>
+                      <dt>{t("usage.model")}</dt>
+                      <dd>
+                        {fetching
+                          ? t("common.loading")
+                          : model?.trim()
+                            ? model
+                            : t("workbench.unknown")}
+                      </dd>
+                    </div>
                     <div>
                       <dt>{t("workbench.provider")}</dt>
                       <dd>
@@ -501,28 +532,12 @@ export function Workbench({
                     {t("workbench.desktopRequired")}
                   </p>
                 )}
-                <div className="wb-settings">
-                  {(["tools", "preferences"] as const).map((kind) => (
-                    <section className="wb-card" key={kind}>
-                      <h2>{t(`workbench.${kind}`)}</h2>
-                      <p>{t(`workbench.${kind}Intro`)}</p>
-                      <button
-                        type="button"
-                        className="wb-action"
-                        aria-disabled={!desktop}
-                        aria-describedby={
-                          !desktop ? "wb-settings-desktop" : undefined
-                        }
-                        onClick={() => {
-                          if (desktop) navigate("settings", { kind });
-                        }}
-                      >
-                        {t(`workbench.${kind}`)}{" "}
-                        <ArrowRight aria-hidden="true" />
-                      </button>
-                    </section>
-                  ))}
-                </div>
+                <WorkbenchSettings
+                  desktop={desktop}
+                  snapshot={snapshot}
+                  openEditor={(kind) => navigate("settings", { kind })}
+                  onNavigateToAgent={() => navigate("agent")}
+                />
               </>
             )}
             {showReader && (

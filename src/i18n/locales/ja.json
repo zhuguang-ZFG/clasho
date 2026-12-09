@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Clasho",
+    "title": "Convia",
     "description": "Claude Code・Codex・Gemini CLI のためのオールインワンアシスタント"
   },
   "common": {
@@ -3043,7 +3043,7 @@
     "tip3": "• 全体を () で囲み、オブジェクトリテラル式にしてください"
   },
   "dbUpgrade": {
-    "noUpdateChannel": "このビルドには Clasho の更新チャネルがありません。データベースを保持し、互換性のある Clasho ビルドを使用してください。",
+    "noUpdateChannel": "このビルドには Convia の更新チャネルがありません。データベースを保持し、互換性のある Convia ビルドを使用してください。",
     "title": "データベースのバージョンが新しすぎます",
     "description": "このデータベースは新しいバージョンの CC Switch で作成されています。続行するにはアプリを更新してください。更新してもデータは削除されません。",
     "versionInfo": "データベース v{{db}} · アプリ対応 v{{supported}}",
@@ -5688,7 +5688,7 @@
     "deleteSessionHint": "履歴の整合性を保つため、DeepSeek Harness でこのセッションを削除してください。"
   },
   "autoUpdate": {
-    "channelUnavailable": "このビルドには Clasho の更新チャネルが設定されていません。",
+    "channelUnavailable": "このビルドには Convia の更新チャネルが設定されていません。",
     "toggle": "アップデートを自動でダウンロード",
     "toggleHelp": "新しいバージョンをバックグラウンドでダウンロードし、インストール前に確認します。確認なしにインストールすることはありません。",
     "unsupported": "ポータブル版と Linux の deb / rpm パッケージでは利用できません",
@@ -5925,12 +5925,14 @@
     "agentList": "エージェントクライアント",
     "agentScope": "ローカル設定",
     "agentRead": "設定を読み取る",
-    "agentReadNote": "このツールのローカル設定から既定のプロバイダーを読み取ります。プロファイルの変更、エージェントの起動、リクエストの送信は行いません。",
+    "agentReadNote": "このツールのローカル設定から既定のプロバイダーとモデルを読み取ります。プロファイルの変更、エージェントの起動、リクエストの送信は行いません。",
     "agentReadError": "このツールの設定を読み取れませんでした。再試行して現在の値を確認してください。",
-    "desktopRequired": "この操作には Clasho デスクトップアプリが必要です。",
+    "desktopRequired": "この操作には Convia デスクトップアプリが必要です。",
     "provider": "既定のプロバイダー",
     "verification": "ルート検証",
     "channelsReason": "このビルドでは NewAPI のチャンネル管理が有効になっていません。",
+    "managedBackendSupervisorMissing": "同梱 NewAPI リソースは検証済みですが、プロセス管理が未実装のため起動できません。",
+    "managedBackendExternalUnavailable": "外部 NewAPI インスタンスへの接続は利用できません。このビルドは外部サービスの読み取り、変更、停止を行いません。",
     "gatewayReason": "このビルドでは管理対象のエージェントゲートウェイが有効になっていません。",
     "networkReason": "このビルドでは Mihomo 連携が有効になっていません。システムプロキシや TUN の状態は推測しません。",
     "requestsReason": "管理対象のリクエストまたは課金ソースがありません。既存のツール使用量は「設定 → ツールと拡張機能」にあります。",
@@ -5945,7 +5947,135 @@
     "snapshotReadError": "ワークベンチの状態を読み取れませんでした。もう一度お試しください。",
     "preferences": "アプリケーション設定",
     "preferencesIntro": "言語、外観、起動に関する既存の一般設定を開きます。",
+    "settingsGroups": {
+      "general": {
+        "title": "一般"
+      },
+      "backends": {
+        "title": "バックエンドとチャネル",
+        "reason": "このビルドでは、管理対象または外部の NewAPI を管理できません。"
+      },
+      "network": {
+        "title": "ネットワークとシステム制御",
+        "reason": "このビルドでは、Mihomo、サブスクリプション、システムプロキシ、TUN、ネットワーク復旧を利用できません。"
+      },
+      "external": {
+        "title": "外部設定",
+        "reason": "ChipDeck 連携は保留中です。ここでは外部設定の読み取りや変更を行いません。"
+      },
+      "migration": {
+        "title": "移行とバックアップ",
+        "reason": "Convia の移行プレビュー、独立ディレクトリへのインポート、復旧は未提供です。既存の操作は「ツールと拡張機能」にあります。"
+      },
+      "updates": {
+        "title": "更新",
+        "reason": "Convia 独自の署名付き更新元がないため、更新は無効です。上流の更新は確認しません。"
+      },
+      "diagnostics": {
+        "title": "診断",
+        "intro": "ワークベンチに表示済みのビルド機能です。稼働状態は推測しません。機密情報を除いたサポートパッケージの出力は未提供です。"
+      },
+      "about": {
+        "title": "このアプリについて",
+        "intro": "Convia デスクトップワークベンチ。この設定画面にはリリースバージョンと署名付きビルド情報はまだありません。",
+        "sources": "デスクトップ基盤：CC Switch（MIT）。ローカル文書リーダーは PDF.js、Marked、DOMPurify などの同梱コンポーネントを使用し、それぞれのライセンス表記を含みます。"
+      },
+      "welfare": {
+        "title": "ウェルフェアチェックイン"
+      }
+    },
     "backToWorkbench": "ワークベンチに戻る",
-    "keyboardHint": "Ctrl+1–6 でエリアを切り替え"
+    "keyboardHint": "Ctrl+1–6 でエリアを切り替え",
+    "welfare": {
+      "title": "ウェルフェアチェックイン",
+      "intro": "すでに利用している AI ウェルフェアサイトを登録し、この端末で 1 日 1 回チェックインします。データは他へ送信されません。",
+      "import": "ブックマークを読み込む…",
+      "importHint": "ブラウザから書き出したブックマークファイルを選択してください。候補は確認用に表示され、確定するまで保存されません。",
+      "previewTitle": "ブックマーク候補",
+      "confirm": "選択項目を追加",
+      "cancel": "キャンセル",
+      "candidate": "候補",
+      "folder": "フォルダー",
+      "unsupported": "未対応",
+      "rejected": "拒否",
+      "duplicateCount": "重複する {{count}} 件のサイトをスキップしました",
+      "rejections": {
+        "unsupported_scheme": "サポートされていないリンク種別",
+        "embedded_credentials": "リンクにパスワードが含まれています",
+        "local_or_private_address": "ローカルまたはプライベートアドレス",
+        "query_or_fragment": "リンクにクエリまたはフラグメントが含まれています",
+        "invalid_url": "無効なリンク",
+        "too_long": "リンクが長すぎます"
+      },
+      "sites": "登録済みサイト",
+      "empty": "サイトはまだありません。ブックマークを読み込んで候補を確認してください。",
+      "schedule": "スケジュール",
+      "time": "現地時刻",
+      "timezone": "タイムゾーン",
+      "enable": "有効にする",
+      "disable": "無効にする",
+      "remove": "削除",
+      "pendingCleanup": "クリーンアップ待ち",
+      "noConnector": "このビルドにはこのサイト用のコネクターがないため、有効にできません。",
+      "secretHint": "サインイン情報はシステムの資格情報保管庫に保存され、ここに表示されることはありません。",
+      "loading": "読み込み中…",
+      "refresh": "更新",
+      "errors": {
+        "access_denied": "この操作はワークベンチのメインウィンドウでのみ利用できます。",
+        "invalid_input": "指定された値が無効です。",
+        "store_io": "ローカルのサイト一覧を読み書きできませんでした。",
+        "store_invalid_data": "ローカルのサイト一覧が破損しています。",
+        "store_already_exists": "このサイトはすでに一覧にあります。",
+        "store_not_found": "このサイトはもう存在しません。",
+        "store_permission_denied": "プライベートストレージを利用できません。",
+        "vault_locked": "資格情報保管庫がロックされています。",
+        "vault_unavailable": "資格情報保管庫を利用できません。",
+        "vault_not_found": "保存された資格情報が見つかりません。",
+        "vault_read_failed": "保存された資格情報を読み取れませんでした。",
+        "vault_write_failed": "資格情報を保存できませんでした。",
+        "vault_delete_failed": "資格情報を削除できませんでした。",
+        "vault_invalid_reference": "資格情報の参照が無効です。",
+        "vault_invalid_secret": "資格情報のサイズが無効です。",
+        "picker_failed": "ファイル選択画面を開けませんでした。",
+        "unsafe_file": "選択したファイルは安全な通常ファイルではありません。",
+        "read_failed": "ファイルを読み取れませんでした。",
+        "invalid_preview": "読み込みプレビューが無効です。",
+        "preview_expired": "読み込みプレビューの有効期限が切れました。もう一度ファイルを読み込んでください。",
+        "invalid_selection": "選択内容に無効な項目があります。",
+        "invalid_json": "ファイルは有効なブックマーク JSON ではありません。",
+        "unsupported_format": "このブックマーク形式には対応していません。",
+        "too_large": "ファイルが大きすぎます。",
+        "too_many_nodes": "ブックマークファイルの項目が多すぎます。",
+        "too_deep": "ブックマークのフォルダー階層が深すぎます。",
+        "scheduler_unavailable": "チェックインスケジューラーを利用できません。"
+      },
+      "states": {
+        "disabled": "無効",
+        "unsupported": "未対応",
+        "needs_auth": "サインインが必要",
+        "needs_user": "操作が必要",
+        "scheduled": "予定済み",
+        "running": "チェックイン中",
+        "succeeded": "チェックイン済み",
+        "already_checked_in": "チェックイン済み",
+        "rate_limited": "レート制限中",
+        "failed": "失敗",
+        "pending_cleanup": "クリーンアップ待ち"
+      },
+      "reasons": {
+        "network": "ネットワークエラー",
+        "tls": "TLS エラー",
+        "invalid_response": "無効な応答",
+        "rejected": "拒否されました",
+        "rate_limited": "レート制限",
+        "authentication_expired": "認証の有効期限切れ",
+        "captcha": "CAPTCHA が必要",
+        "mfa": "多要素認証が必要",
+        "terms_changed": "利用規約が変更されました",
+        "account_action_required": "アカウントの操作が必要",
+        "credential_unavailable": "資格情報を利用できません",
+        "internal": "内部エラー"
+      }
+    }
   }
 }

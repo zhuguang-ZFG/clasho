@@ -154,7 +154,7 @@ export function DatabaseUpgrade({ payload }: DatabaseUpgradeProps) {
             <p className="text-sm text-fg-2">
               {t(
                 "dbUpgrade.description",
-                "当前数据库高于此版本的 Clasho 所支持的版本。请先备份数据。",
+                "当前数据库高于此版本的 Convia 所支持的版本。请先备份数据。",
               )}
             </p>
             {dbVersion != null && supportedVersion != null && (

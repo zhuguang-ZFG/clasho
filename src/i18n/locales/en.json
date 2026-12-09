@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Clasho",
+    "title": "Convia",
     "description": "Desktop workstation"
   },
   "common": {
@@ -3044,10 +3044,10 @@
   },
   "dbUpgrade": {
     "title": "Database version is too new",
-    "description": "This database is newer than this version of Clasho supports. Back up your data before proceeding.",
+    "description": "This database is newer than this version of Convia supports. Back up your data before proceeding.",
     "versionInfo": "Database v{{db}} · App supports v{{supported}}",
     "dbPath": "Database file",
-    "noUpdateChannel": "This build has no Clasho update channel. Keep this database and use a compatible Clasho build.",
+    "noUpdateChannel": "This build has no Convia update channel. Keep this database and use a compatible Convia build.",
     "checking": "Checking for available updates…",
     "updateAvailable": "Version v{{version}} is available; upgrading will let you continue.",
     "incompatibleTitle": "Upgrading won't fix this",
@@ -5688,7 +5688,7 @@
     "deleteSessionHint": "Delete this session in DeepSeek Harness to keep its history consistent."
   },
   "autoUpdate": {
-    "channelUnavailable": "No Clasho update channel is configured for this build.",
+    "channelUnavailable": "No Convia update channel is configured for this build.",
     "toggle": "Download updates automatically",
     "toggleHelp": "Downloads new versions in the background and asks before installing. Nothing is installed without your confirmation.",
     "unsupported": "Not available for the portable build or Linux deb / rpm packages",
@@ -5843,7 +5843,7 @@
       "mode": "Working folder",
       "isolated": "Separate Git worktree",
       "shared": "Use project folder directly",
-      "isolatedDescription": "Starts from the current Git commit, without uncommitted changes. Clasho keeps the worktree and branch after the session ends.",
+      "isolatedDescription": "Starts from the current Git commit, without uncommitted changes. Convia keeps the worktree and branch after the session ends.",
       "sharedDescription": "The tool can modify files in the selected folder. Other sessions using it see the same changes.",
       "isolatedBadge": "Separate worktree",
       "sharedBadge": "Shared folder",
@@ -5926,12 +5926,14 @@
     "agentList": "Agent clients",
     "agentScope": "Local configuration",
     "agentRead": "Read configuration",
-    "agentReadNote": "Reads the default provider from this tool’s local configuration. Does not modify a profile, launch an Agent, or send a request.",
+    "agentReadNote": "Reads the default provider and model from this tool’s local configuration. Does not modify a profile, launch an Agent, or send a request.",
     "agentReadError": "Could not read this tool’s configuration. Retry to check the current value.",
-    "desktopRequired": "This action needs the Clasho desktop app.",
+    "desktopRequired": "This action needs the Convia desktop app.",
     "provider": "Default provider",
     "verification": "Route verification",
     "channelsReason": "NewAPI channel management is not enabled in this build.",
+    "managedBackendSupervisorMissing": "The bundled NewAPI resource is verified, but process supervision is not implemented, so it cannot be started.",
+    "managedBackendExternalUnavailable": "Connecting to an external NewAPI instance is not available. This build will not read, modify, or stop external services.",
     "gatewayReason": "The managed Agent gateway has not been enabled in this build.",
     "networkReason": "The Mihomo integration is not enabled in this build. No system proxy or TUN state is inferred.",
     "requestsReason": "No managed request or billing source is available. Existing tool usage is under Settings → Tools & extensions.",
@@ -5945,7 +5947,135 @@
     "toolsIntro": "Open existing providers, accounts, MCP, prompts, skills, plugins, and sessions.",
     "preferences": "Application preferences",
     "preferencesIntro": "Open the existing general settings for language, appearance and startup.",
+    "settingsGroups": {
+      "general": {
+        "title": "General"
+      },
+      "backends": {
+        "title": "Backends & channels",
+        "reason": "Managed and external NewAPI administration is not available in this build."
+      },
+      "network": {
+        "title": "Network & system control",
+        "reason": "Mihomo, subscriptions, system proxy, TUN and network recovery are not available in this build."
+      },
+      "external": {
+        "title": "External configuration",
+        "reason": "ChipDeck integration is deferred. No external configuration is read or changed here."
+      },
+      "migration": {
+        "title": "Migration & backups",
+        "reason": "Convia migration preview, independent-directory import and recovery are not available yet. Existing tool workflows remain under Tools & extensions."
+      },
+      "updates": {
+        "title": "Updates",
+        "reason": "Updates are disabled until Convia has its own signed update source. No upstream update check is made."
+      },
+      "diagnostics": {
+        "title": "Diagnostics",
+        "intro": "These are the build capabilities already shown in the workbench. Runtime health is not inferred. Redacted support-bundle export is not available yet."
+      },
+      "about": {
+        "title": "About",
+        "intro": "Convia desktop workbench. A release version and signed build identity are not supplied by this settings view.",
+        "sources": "Desktop base: CC Switch (MIT). The local document reader uses PDF.js, Marked, DOMPurify and other bundled components with their own license notices."
+      },
+      "welfare": {
+        "title": "Welfare check-in"
+      }
+    },
     "backToWorkbench": "Back to workbench",
-    "keyboardHint": "Ctrl+1–6 to switch areas"
+    "keyboardHint": "Ctrl+1–6 to switch areas",
+    "welfare": {
+      "title": "Welfare check-in",
+      "intro": "Track the AI welfare sites you already use and check in once a day on this device. No data is sent anywhere else.",
+      "import": "Import bookmarks…",
+      "importHint": "Choose a bookmarks file exported from your browser. Candidates are shown for review and nothing is saved until you confirm.",
+      "previewTitle": "Bookmark candidates",
+      "confirm": "Add selected",
+      "cancel": "Cancel",
+      "candidate": "Candidate",
+      "folder": "Folder",
+      "unsupported": "Unsupported",
+      "rejected": "Rejected",
+      "duplicateCount": "{{count}} duplicate sites skipped",
+      "rejections": {
+        "unsupported_scheme": "Unsupported link type",
+        "embedded_credentials": "Link contains a password",
+        "local_or_private_address": "Local or private address",
+        "query_or_fragment": "Link contains a query or fragment",
+        "invalid_url": "Invalid link",
+        "too_long": "Link is too long"
+      },
+      "sites": "Tracked sites",
+      "empty": "No sites yet. Import bookmarks to review candidates.",
+      "schedule": "Schedule",
+      "time": "Local time",
+      "timezone": "Time zone",
+      "enable": "Enable",
+      "disable": "Disable",
+      "remove": "Remove",
+      "pendingCleanup": "Cleanup pending",
+      "noConnector": "This site has no built-in connector in this build, so it cannot be enabled.",
+      "secretHint": "Sign-in credentials are stored by the system credential vault and are never shown here.",
+      "loading": "Loading…",
+      "refresh": "Refresh",
+      "errors": {
+        "access_denied": "This action is only available in the main workbench window.",
+        "invalid_input": "The provided value is invalid.",
+        "store_io": "The local site list could not be read or written.",
+        "store_invalid_data": "The local site list is damaged.",
+        "store_already_exists": "This site is already in the list.",
+        "store_not_found": "This site no longer exists.",
+        "store_permission_denied": "Private storage is not available.",
+        "vault_locked": "The credential vault is locked.",
+        "vault_unavailable": "The credential vault is not available.",
+        "vault_not_found": "The stored credential was not found.",
+        "vault_read_failed": "The stored credential could not be read.",
+        "vault_write_failed": "The credential could not be saved.",
+        "vault_delete_failed": "The credential could not be deleted.",
+        "vault_invalid_reference": "The credential reference is invalid.",
+        "vault_invalid_secret": "The credential size is invalid.",
+        "picker_failed": "The file picker could not be opened.",
+        "unsafe_file": "The selected file is not a safe regular file.",
+        "read_failed": "The file could not be read.",
+        "invalid_preview": "The import preview is invalid.",
+        "preview_expired": "The import preview expired. Import the file again.",
+        "invalid_selection": "The selection contains invalid entries.",
+        "invalid_json": "The file is not valid bookmark JSON.",
+        "unsupported_format": "This bookmark format is not supported.",
+        "too_large": "The file is too large.",
+        "too_many_nodes": "The bookmark file has too many entries.",
+        "too_deep": "The bookmark folders are nested too deeply.",
+        "scheduler_unavailable": "The check-in scheduler is not available."
+      },
+      "states": {
+        "disabled": "Disabled",
+        "unsupported": "Unsupported",
+        "needs_auth": "Sign-in required",
+        "needs_user": "Action required",
+        "scheduled": "Scheduled",
+        "running": "Checking in",
+        "succeeded": "Checked in",
+        "already_checked_in": "Already checked in",
+        "rate_limited": "Rate limited",
+        "failed": "Failed",
+        "pending_cleanup": "Cleanup pending"
+      },
+      "reasons": {
+        "network": "Network error",
+        "tls": "TLS error",
+        "invalid_response": "Invalid response",
+        "rejected": "Rejected",
+        "rate_limited": "Rate limited",
+        "authentication_expired": "Sign-in expired",
+        "captcha": "CAPTCHA required",
+        "mfa": "Multi-factor authentication required",
+        "terms_changed": "Terms changed",
+        "account_action_required": "Account action required",
+        "credential_unavailable": "Credential unavailable",
+        "internal": "Internal error"
+      }
+    }
   }
 }

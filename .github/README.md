@@ -55,10 +55,10 @@ npm --prefix modules/document-reader run preview -- --base ./
 pnpm install --frozen-lockfile
 npm --prefix modules/document-reader ci
 pnpm typecheck
-pnpm tauri build --debug --target x86_64-pc-windows-msvc --no-bundle -- --locked
+node node_modules/@tauri-apps/cli/tauri.js build --debug --target x86_64-pc-windows-msvc --no-bundle -- --locked
 ```
 
-产物为 `src-tauri/target/x86_64-pc-windows-msvc/debug/clasho.exe`。这一步只构建，不启动或安装。开发构建仍继承部分上游首次启动行为；请用隔离 Windows 用户和测试数据验收，不要用现用客户端配置试跑。
+默认产物为 `src-tauri/target/x86_64-pc-windows-msvc/debug/clasho.exe`。这一步只构建，不启动或安装。开发构建仍继承部分上游首次启动行为；请用隔离 Windows 用户和测试数据验收，不要用现用客户端配置试跑。
 
 ## 路线图
 

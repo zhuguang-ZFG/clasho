@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "reference": {
+    "cc_switch_commit": "73ce411e2c987dca21628678e731b947eb91b4b3",
+    "magpie_commit": "97651b1b9b77e63ca939e9bfbbbe56a4a4f54ebb",
+    "newapi_commit": "04dfcbb7128982d78b63a2ecb15f6d20c7305f44",
+    "mihomo_commit": "0455d0d28c4526937380505153e65a843d8612e8",
+    "mihomo_zip_sha256": "f6b855de8722781caea62686f0301f89625fc558d48c1103ffdd98dad7f7f488"
+  },
+  "measured": {
+    "newapi_source_commit": null,
+    "mihomo_source_commit": null,
+    "newapi_exe_sha256": null,
+    "newapi_patch_sha256": null,
+    "mihomo_zip_sha256": null,
+    "mihomo_exe_sha256": null,
+    "recovery_sha256": null,
+    "validation_source_sha256": null,
+    "go_version": null,
+    "bun_version": null,
+    "python_version": null,
+    "powershell_version": null
+  },
+  "lab": {
+    "authorization_id": null,
+    "vm_id": null,
+    "snapshot_id": null,
+    "windows_build": null,
+    "architecture": null,
+    "rollback_available": null,
+    "dedicated_account": null,
+    "host_data_mounted": null,
+    "public_egress_allowed": null,
+    "network": {
+      "cidr": null,
+      "origin_host": "relay.clasho.test",
+      "origin_address": null,
+      "direct_address": null,
+      "egress_a_address": null,
+      "egress_b_address": null,
+      "ca_sha256": null,
+      "firewall_policy_sha256": null,
+      "origin_port": null,
+      "backend_port": null,
+      "proxy_a_port": null,
+      "proxy_b_port": null
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Clasho",
+  "productName": "Convia",
   "mainBinaryName": "clasho",
   "version": "4.0.48",
   "identifier": "io.clasho.desktop",
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "合枢 Clasho",
+        "title": "Convia",
         "titleBarStyle": "Overlay",
         "trafficLightPosition": { "x": 14, "y": 16 },
         "width": 1000,
@@ -34,8 +34,8 @@
   },
   "bundle": {
     "active": true,
-    "publisher": "Clasho",
-    "shortDescription": "Clasho Desktop Workstation",
+    "publisher": "Convia",
+    "shortDescription": "Convia Desktop Workstation",
     "targets": "all",
     "createUpdaterArtifacts": false,
     "icon": [

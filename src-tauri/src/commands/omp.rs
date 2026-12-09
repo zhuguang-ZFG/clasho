@@ -4,19 +4,19 @@ use crate::services::pi_state::PiCurrentState;
 use crate::store::AppState;
 use tauri::State;
 
-/// Explicit providers in models.yml, plus the provider part of `modelRoles.default` (which may
+/// Explicit providers in models.yml, plus the provider/model in `modelRoles.default` (which may
 /// name a built-in provider with no explicit node). Same shape as Pi's state.
 fn current_state(state: &AppState) -> Result<PiCurrentState, AppError> {
     let _guard = futures::executor::block_on(state.proxy_service.lock_switch_for_app("omp"));
     let enabled_provider_ids = crate::omp_config::get_providers()?.into_keys().collect();
-    let default_provider_id =
-        crate::omp_config::read_default_provider_id().unwrap_or_else(|error| {
-            log::warn!("Failed to read Oh My Pi default model: {error}");
-            None
-        });
+    let defaults = crate::omp_config::read_default_model().unwrap_or_else(|error| {
+        log::warn!("Failed to read Oh My Pi default model: {error}");
+        Default::default()
+    });
     Ok(PiCurrentState {
         enabled_provider_ids,
-        default_provider_id,
+        default_provider_id: defaults.provider_id,
+        default_model_id: defaults.model_id,
     })
 }
 
@@ -58,10 +58,55 @@ mod tests {
         let current = current_state(&state).unwrap();
         assert_eq!(current.enabled_provider_ids, vec!["managed", "native"]);
         assert_eq!(current.default_provider_id.as_deref(), Some("managed"));
+        assert_eq!(current.default_model_id.as_deref(), Some("model-a"));
 
         write("providers: {}\n", "modelRoles:\n  default: openai/gpt-4o\n");
         let builtin = current_state(&state).unwrap();
         assert!(builtin.enabled_provider_ids.is_empty());
         assert_eq!(builtin.default_provider_id.as_deref(), Some("openai"));
+        assert_eq!(builtin.default_model_id.as_deref(), Some("gpt-4o"));
+    }
+
+    #[test]
+    #[serial]
+    fn default_model_readback_preserves_slashes_and_handles_missing_or_invalid_settings() {
+        let _agent = TestAgentDir::new();
+        let state = AppState::new(Arc::new(Database::memory().unwrap()));
+        let settings_path = crate::omp_config::get_omp_agent_dir()
+            .unwrap()
+            .join("config.yml");
+        let absent = current_state(&state).unwrap();
+        assert_eq!(absent.default_provider_id, None);
+        assert_eq!(absent.default_model_id, None);
+        assert!(!settings_path.exists(), "readback must not create settings");
+
+        let models = "providers:\n  custom:\n    baseUrl: https://api.example.com/v1\n";
+        for (settings, provider, model) in [
+            (
+                "modelRoles:\n  default: builtin/org/model/v2\n",
+                Some("builtin"),
+                Some("org/model/v2"),
+            ),
+            ("modelRoles:\n  default: builtin\n", Some("builtin"), None),
+            ("modelRoles:\n  default: builtin/\n", Some("builtin"), None),
+            ("modelRoles:\n  default: /model\n", None, None),
+            ("modelRoles:\n  default: 42\n", None, None),
+            ("modelRoles:\n  default: ''\n", None, None),
+            ("modelRoles:\n  plan: builtin/other\n", None, None),
+            ("{}\n", None, None),
+            ("[invalid-root]\n", None, None),
+            ("modelRoles: [broken\n", None, None),
+        ] {
+            write(models, settings);
+            let current = current_state(&state).unwrap();
+            assert_eq!(current.enabled_provider_ids, vec!["custom"], "{settings}");
+            assert_eq!(
+                current.default_provider_id.as_deref(),
+                provider,
+                "{settings}"
+            );
+            assert_eq!(current.default_model_id.as_deref(), model, "{settings}");
+            assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings);
+        }
     }
 }
