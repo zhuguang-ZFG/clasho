@@ -13,6 +13,7 @@ use tauri::{async_runtime, ipc::Response, AppHandle, Manager, State, Webview};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::{oneshot, watch, Semaphore};
 use uuid::Uuid;
+use zeroize::Zeroize;
 
 use crate::{main_window::LABEL, sync_utils::MutexExt};
 
@@ -206,6 +207,7 @@ pub(crate) struct AgentWorkbench {
     registry: Mutex<Registry>,
     picker: Semaphore,
     git: Arc<tokio::sync::Mutex<()>>,
+    gateway: tokio::sync::Mutex<Option<Arc<crate::agent_gateway::AgentGateway>>>,
 }
 
 impl Default for AgentWorkbench {
@@ -214,6 +216,7 @@ impl Default for AgentWorkbench {
             registry: Mutex::default(),
             picker: Semaphore::new(1),
             git: Arc::default(),
+            gateway: tokio::sync::Mutex::default(),
         }
     }
 }
@@ -227,6 +230,35 @@ impl AgentWorkbench {
             .find(|entry| entry.live.lock_recover().info.id == id)
             .cloned()
             .ok_or("session_not_found")
+    }
+
+    async fn gateway(&self) -> Result<Arc<crate::agent_gateway::AgentGateway>, &'static str> {
+        let mut slot = self.gateway.lock().await;
+        if let Some(gateway) = slot.as_ref() {
+            return Ok(Arc::clone(gateway));
+        }
+        let gateway =
+            crate::agent_gateway::AgentGateway::start_default(&crate::config::get_app_config_dir())
+                .await
+                .map_err(|error| {
+                    log::warn!("[AgentGateway] startup rejected: {error}");
+                    "agent_gateway_unavailable"
+                })?;
+        *slot = Some(Arc::clone(&gateway));
+        Ok(gateway)
+    }
+}
+
+struct CallerKeyGuard {
+    gateway: Arc<crate::agent_gateway::AgentGateway>,
+    key_id: Uuid,
+    secret: String,
+}
+
+impl Drop for CallerKeyGuard {
+    fn drop(&mut self) {
+        self.gateway.revoke(self.key_id);
+        self.secret.zeroize();
     }
 }
 
@@ -395,6 +427,37 @@ pub(crate) async fn agent_workbench_start(
     let tool = launch::TOOLS.iter().find(|tool| tool.id == request.tool);
     validate_start(&request, tool)?;
     let id = Uuid::new_v4();
+    let caller_key = if tool.is_some_and(|tool| tool.id == "pi") {
+        let gateway = state.gateway().await?;
+        let (route_revision, model) = crate::pi_takeover::active_route(
+            &crate::config::get_app_config_dir(),
+            crate::pi_takeover::DEFAULT_PROFILE_ID,
+        )
+        .unwrap_or_else(|| {
+            (
+                id.to_string(),
+                crate::pi_takeover::DEFAULT_MODEL_ID.to_string(),
+            )
+        });
+        let issued = gateway
+            .issue(crate::agent_gateway::CallerGrant {
+                profile_id: crate::pi_takeover::DEFAULT_PROFILE_ID.to_string(),
+                route_revision,
+                models: vec![model],
+            })
+            .map_err(|error| {
+                log::warn!("[AgentGateway] caller key issue rejected: {error}");
+                "agent_gateway_unavailable"
+            })?;
+        let (secret, key_id) = issued.into_secret();
+        Some(CallerKeyGuard {
+            gateway,
+            key_id,
+            secret,
+        })
+    } else {
+        None
+    };
     let (send, receive) = mpsc::sync_channel(16);
     let (finished, _) = watch::channel(false);
     let (session, custom) = {
@@ -457,11 +520,19 @@ pub(crate) async fn agent_workbench_start(
     let git = Arc::clone(&state.git);
     async_runtime::spawn(async move {
         let tracked = Arc::clone(&session);
-        let result = prepare_session(&session, git, tool, custom, request.args).await;
+        let result = prepare_session(&session, git, tool, custom, request.args, caller_key).await;
         match result {
-            Ok(Some((program, workspace, path, pi_dir))) => {
+            Ok(Some((program, workspace, path, pi_dir, caller_key))) => {
                 let work = async_runtime::spawn_blocking(move || {
-                    run_terminal(session, receive, program, &workspace.cwd, &path, pi_dir);
+                    run_terminal(
+                        session,
+                        receive,
+                        program,
+                        &workspace.cwd,
+                        &path,
+                        pi_dir,
+                        caller_key,
+                    );
                 });
                 if work.await.is_err() {
                     tracked.finish(None, Some("host_failed"));
@@ -480,12 +551,14 @@ async fn prepare_session(
     tool: Option<&'static launch::Tool>,
     custom: Option<PathBuf>,
     args: Vec<String>,
+    caller_key: Option<CallerKeyGuard>,
 ) -> Result<
     Option<(
         launch::Program,
         launch::Workspace,
         OsString,
         Option<PathBuf>,
+        Option<CallerKeyGuard>,
     )>,
     &'static str,
 > {
@@ -541,7 +614,29 @@ async fn prepare_session(
     } else {
         None
     };
-    Ok(Some((program, workspace, path, pi_dir)))
+    Ok(Some((program, workspace, path, pi_dir, caller_key)))
+}
+
+fn pi_environment(pi_dir: Option<&std::path::Path>, caller_key: Option<&str>) -> pty::EnvOverrides {
+    let Some(dir) = pi_dir else {
+        return pty::EnvOverrides::default();
+    };
+    let mut set = vec![(
+        OsString::from(crate::pi_takeover::PI_AGENT_DIR_ENV),
+        dir.as_os_str().to_os_string(),
+    )];
+    if let Some(caller_key) = caller_key {
+        set.push((
+            OsString::from(crate::pi_takeover::CALLER_KEY_ENV),
+            OsString::from(caller_key),
+        ));
+    }
+    pty::EnvOverrides {
+        set,
+        // Only Convia may provide the caller key. Never inherit it from the
+        // desktop process environment.
+        remove: vec![OsString::from(crate::pi_takeover::CALLER_KEY_ENV)],
+    }
 }
 
 fn run_terminal(
@@ -551,23 +646,16 @@ fn run_terminal(
     cwd: &std::path::Path,
     path: &std::ffi::OsStr,
     pi_dir: Option<PathBuf>,
+    caller_key: Option<CallerKeyGuard>,
 ) {
     if session.live.lock_recover().stop {
         session.finish(None, None);
         return;
     }
-    let env = match pi_dir {
-        Some(dir) => pty::EnvOverrides {
-            set: vec![(
-                OsString::from(crate::pi_takeover::PI_AGENT_DIR_ENV),
-                dir.into_os_string(),
-            )],
-            // Only Convia may provide the caller key. Never inherit it from
-            // the desktop process environment.
-            remove: vec![OsString::from(crate::pi_takeover::CALLER_KEY_ENV)],
-        },
-        None => pty::EnvOverrides::default(),
-    };
+    let env = pi_environment(
+        pi_dir.as_deref(),
+        caller_key.as_ref().map(|caller| caller.secret.as_str()),
+    );
     let weak = Arc::downgrade(&session);
     let pty = match pty::Pty::start(
         &program.executable,
@@ -820,5 +908,36 @@ mod tests {
             validate_start(&start("custom", &["--agent-dir", "X"]), None),
             Ok(())
         );
+    }
+
+    #[test]
+    fn isolated_pi_environment_sets_only_the_managed_directory_and_key() {
+        let env = pi_environment(
+            Some(std::path::Path::new("C:\\managed\\launch")),
+            Some("key"),
+        );
+        assert_eq!(env.remove, vec![OsString::from("CLASHO_CALLER_KEY")]);
+        assert!(env.set.iter().any(|(key, value)| {
+            key == &OsString::from("PI_CODING_AGENT_DIR")
+                && value == &OsString::from("C:\\managed\\launch")
+        }));
+        assert!(env.set.iter().any(|(key, value)| {
+            key == &OsString::from("CLASHO_CALLER_KEY") && value == &OsString::from("key")
+        }));
+    }
+
+    #[test]
+    fn isolated_pi_environment_without_key_still_removes_inherited_key() {
+        let env = pi_environment(Some(std::path::Path::new("C:\\managed\\launch")), None);
+        assert_eq!(env.remove, vec![OsString::from("CLASHO_CALLER_KEY")]);
+        assert_eq!(env.set.len(), 1);
+        assert_eq!(env.set[0].0, OsString::from("PI_CODING_AGENT_DIR"));
+    }
+
+    #[test]
+    fn non_isolated_start_does_not_touch_the_environment() {
+        let env = pi_environment(None, Some("unused"));
+        assert!(env.set.is_empty());
+        assert!(env.remove.is_empty());
     }
 }

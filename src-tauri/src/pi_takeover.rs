@@ -22,7 +22,7 @@ pub(crate) const PI_AGENT_DIR_ENV: &str = "PI_CODING_AGENT_DIR";
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) const CALLER_KEY_ENV: &str = "CLASHO_CALLER_KEY";
 const DEFAULT_BASE_URL: &str = "http://127.0.0.1:43921/v1";
-const DEFAULT_MODEL_ID: &str = "clasho-chat";
+pub(crate) const DEFAULT_MODEL_ID: &str = "clasho-chat";
 const PROVIDER_KEY: &str = "clasho";
 const PROVIDER_NAME: &str = "Convia Chat";
 
@@ -388,6 +388,17 @@ fn apply_at(
     }
 
     status_for_root(&root, profile_id)
+}
+
+/// The active generation and its managed default model, if one is published.
+/// Callers use this only to bind a caller-key grant to the route they are about
+/// to launch; the launch itself still materializes a fresh directory.
+#[cfg(target_os = "windows")]
+pub(crate) fn active_route(config_root: &Path, profile_id: &str) -> Option<(String, String)> {
+    let root = profile_root(config_root, profile_id).ok()?;
+    let record = read_active(&root).ok().flatten()?;
+    let model = record.defaults_after.model?;
+    Some((record.generation, model))
 }
 
 /// Materialize the active generation into a fresh Pi agent directory.
@@ -1060,6 +1071,24 @@ mod tests {
             .collect();
         source_entries.sort();
         assert_eq!(source_entries, vec!["models.json", "settings.json"]);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn active_route_reports_the_generation_and_managed_model() {
+        let (config, source) = setup();
+        assert_eq!(active_route(config.path(), "profile-1"), None);
+
+        apply_preview(config.path(), source.path());
+
+        let status = status_at(config.path(), "profile-1").expect("status");
+        assert_eq!(
+            active_route(config.path(), "profile-1"),
+            Some((
+                status.active_generation.expect("generation"),
+                DEFAULT_MODEL_ID.to_string()
+            ))
+        );
     }
 
     #[test]
