@@ -90,6 +90,7 @@ struct PreviewManifest {
     profile_id: String,
     source_dir: String,
     source_digest: String,
+    source_root_digest: String,
     active_generation: Option<String>,
     base_url: String,
     model_id: String,
@@ -202,6 +203,7 @@ fn preview_at(
 
     let _guard = takeover_lock();
     let active_generation = read_active(&root)?.map(|record| record.generation);
+    let source_root_digest = source_root_digest(&source_dir)?;
     let snapshot = SourceSnapshot::read(&source_dir)?;
     let source_digest = snapshot.digest();
     let source_models = snapshot.document(snapshot.models.as_deref())?;
@@ -224,7 +226,13 @@ fn preview_at(
         provider: Some(PROVIDER_KEY.to_string()),
         model: Some(model_id.clone()),
     };
-    let preview_id = compute_preview_id(&source_digest, &base_url, &model_id);
+    let preview_id = compute_preview_id(
+        &source_digest,
+        &source_root_digest,
+        active_generation.as_deref(),
+        &base_url,
+        &model_id,
+    );
     let preview_dir = root.join("previews").join(&preview_id);
     let models_bytes = json_bytes(&candidate_models)?;
     let settings_bytes = json_bytes(&candidate_settings)?;
@@ -234,6 +242,7 @@ fn preview_at(
         profile_id: request.profile_id.clone(),
         source_dir: source_dir.to_string_lossy().to_string(),
         source_digest: source_digest.clone(),
+        source_root_digest,
         active_generation,
         base_url: base_url.clone(),
         model_id: model_id.clone(),
@@ -287,6 +296,8 @@ fn apply_at(
         || manifest.profile_id != profile_id
         || compute_preview_id(
             &manifest.source_digest,
+            &manifest.source_root_digest,
+            manifest.active_generation.as_deref(),
             &manifest.base_url,
             &manifest.model_id,
         ) != preview_id
@@ -305,6 +316,9 @@ fn apply_at(
         fs::read(preview_dir.join("settings.json")).map_err(|_| TakeoverError::PreviewMissing)?;
 
     let source_dir = PathBuf::from(&manifest.source_dir);
+    if source_root_digest(&source_dir)? != manifest.source_root_digest {
+        return Err(TakeoverError::SourceChanged);
+    }
     let snapshot = SourceSnapshot::read(&source_dir)?;
     if snapshot.digest() != manifest.source_digest {
         return Err(TakeoverError::SourceChanged);
@@ -771,12 +785,41 @@ fn settings_with_defaults(mut settings: Value, model_id: &str) -> TakeoverResult
     Ok(settings)
 }
 
-fn compute_preview_id(source_digest: &str, base_url: &str, model_id: &str) -> String {
+fn source_root_digest(path: &Path) -> TakeoverResult<String> {
+    let canonical = path
+        .canonicalize()
+        .map_err(|_| TakeoverError::InvalidSource)?;
+    if !canonical.is_dir() {
+        return Err(TakeoverError::InvalidSource);
+    }
+    let root = canonical.to_string_lossy();
     let mut hasher = Sha256::new();
-    hasher.update(b"clasho-pi-takeover-preview-v1");
-    for value in [source_digest, base_url, model_id] {
+    hasher.update(b"clasho-pi-source-root-v1");
+    hasher.update((root.len() as u64).to_le_bytes());
+    hasher.update(root.as_bytes());
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn compute_preview_id(
+    source_digest: &str,
+    source_root_digest: &str,
+    active_generation: Option<&str>,
+    base_url: &str,
+    model_id: &str,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"clasho-pi-takeover-preview-v2");
+    for value in [source_digest, source_root_digest, base_url, model_id] {
         hasher.update((value.len() as u64).to_le_bytes());
         hasher.update(value.as_bytes());
+    }
+    match active_generation {
+        Some(generation) => {
+            hasher.update(b"\x01");
+            hasher.update((generation.len() as u64).to_le_bytes());
+            hasher.update(generation.as_bytes());
+        }
+        None => hasher.update(b"\x00"),
     }
     format!("{:x}", hasher.finalize())
 }
@@ -1051,6 +1094,10 @@ mod tests {
             .expect("status")
             .active_generation;
 
+        let re_preview =
+            preview_at(config.path(), request(source.path())).expect("re-preview after apply");
+        assert_ne!(first.preview_id, re_preview.preview_id);
+
         let error = apply_at(config.path(), "profile-1", &first.preview_id)
             .expect_err("preview from before the active change must reject");
 
@@ -1166,10 +1213,30 @@ mod tests {
 
     #[test]
     fn preview_id_binds_the_input_boundaries() {
+        let base = compute_preview_id("source", "root", None, "http://host/v1", "ab");
         assert_ne!(
-            compute_preview_id("source", "http://host/v1", "ab"),
-            compute_preview_id("source", "http://host/v1a", "b")
+            base,
+            compute_preview_id("source", "root", None, "http://host/v1a", "b")
         );
+        assert_ne!(
+            base,
+            compute_preview_id("source", "other-root", None, "http://host/v1", "ab")
+        );
+        assert_ne!(
+            base,
+            compute_preview_id("source", "root", Some("generation"), "http://host/v1", "ab")
+        );
+    }
+
+    #[test]
+    fn preview_id_binds_the_canonical_source_root() {
+        let (config, source) = setup();
+        let (_, other) = setup();
+
+        let first = preview_at(config.path(), request(source.path())).expect("first preview");
+        let second = preview_at(config.path(), request(other.path())).expect("second preview");
+
+        assert_ne!(first.preview_id, second.preview_id);
     }
 
     #[test]
