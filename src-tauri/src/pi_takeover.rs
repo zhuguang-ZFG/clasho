@@ -90,6 +90,7 @@ struct PreviewManifest {
     profile_id: String,
     source_dir: String,
     source_digest: String,
+    active_generation: Option<String>,
     base_url: String,
     model_id: String,
     defaults_before: PiDefaults,
@@ -200,6 +201,7 @@ fn preview_at(
     let provider_after = provider_node(&base_url, &model_id);
 
     let _guard = takeover_lock();
+    let active_generation = read_active(&root)?.map(|record| record.generation);
     let snapshot = SourceSnapshot::read(&source_dir)?;
     let source_digest = snapshot.digest();
     let source_models = snapshot.document(snapshot.models.as_deref())?;
@@ -232,6 +234,7 @@ fn preview_at(
         profile_id: request.profile_id.clone(),
         source_dir: source_dir.to_string_lossy().to_string(),
         source_digest: source_digest.clone(),
+        active_generation,
         base_url: base_url.clone(),
         model_id: model_id.clone(),
         defaults_before: defaults_before.clone(),
@@ -289,6 +292,11 @@ fn apply_at(
         ) != preview_id
     {
         return Err(TakeoverError::PreviewMissing);
+    }
+
+    let active_generation = read_active(&root)?.map(|record| record.generation);
+    if active_generation != manifest.active_generation {
+        return Err(TakeoverError::ActiveConflict);
     }
 
     let models_bytes =
@@ -1026,6 +1034,33 @@ mod tests {
 
         assert_eq!(error, TakeoverError::SourceChanged);
         assert!(!profile_root_for(config.path()).join("active.json").exists());
+    }
+
+    #[test]
+    fn apply_rejects_a_preview_created_before_the_active_generation_changed() {
+        let (config, source) = setup();
+        let first = preview_at(config.path(), request(source.path())).expect("first preview");
+        let mut second_request = request(source.path());
+        second_request.base_url = Some("http://127.0.0.1:43922/v1".to_string());
+        second_request.model_id = Some("second-model".to_string());
+        let second = preview_at(config.path(), second_request).expect("second preview");
+        assert_ne!(first.preview_id, second.preview_id);
+
+        apply_at(config.path(), "profile-1", &second.preview_id).expect("second apply");
+        let generation = status_at(config.path(), "profile-1")
+            .expect("status")
+            .active_generation;
+
+        let error = apply_at(config.path(), "profile-1", &first.preview_id)
+            .expect_err("preview from before the active change must reject");
+
+        assert_eq!(error, TakeoverError::ActiveConflict);
+        assert_eq!(
+            status_at(config.path(), "profile-1")
+                .expect("status")
+                .active_generation,
+            generation
+        );
     }
 
     #[test]
