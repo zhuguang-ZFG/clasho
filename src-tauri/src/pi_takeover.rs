@@ -113,6 +113,18 @@ struct TakeoverRecord {
     applied_at: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ManagedRoute {
+    pub(crate) generation: String,
+    pub(crate) model: String,
+}
+
+#[derive(Debug)]
+pub(crate) struct PreparedLaunch {
+    pub(crate) dir: PathBuf,
+    pub(crate) route: Option<ManagedRoute>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TakeoverError {
     InvalidProfile,
@@ -340,12 +352,13 @@ fn apply_at(
         serde_json::from_slice(&models_bytes).map_err(|_| TakeoverError::PreviewMissing)?;
     let candidate_settings: Value =
         serde_json::from_slice(&settings_bytes).map_err(|_| TakeoverError::PreviewMissing)?;
-    if candidate_models.as_object().is_none()
-        || candidate_settings.as_object().is_none()
-        || source_provider(&candidate_models)?
-            .as_ref()
-            .is_none_or(|provider| provider != &manifest.provider_after)
-        || defaults_from_settings(&candidate_settings)? != manifest.defaults_after
+    if candidate_models.as_object().is_none() || candidate_settings.as_object().is_none() {
+        return Err(TakeoverError::PreviewMissing);
+    }
+    let candidate_provider = source_provider(&candidate_models)?;
+    if candidate_provider.as_ref().is_none_or(|provider| {
+        provider != &manifest.provider_after || !provider_is_gateway_pinned(provider)
+    }) || defaults_from_settings(&candidate_settings)? != manifest.defaults_after
     {
         return Err(TakeoverError::PreviewMissing);
     }
@@ -390,17 +403,6 @@ fn apply_at(
     status_for_root(&root, profile_id)
 }
 
-/// The active generation and its managed default model, if one is published.
-/// Callers use this only to bind a caller-key grant to the route they are about
-/// to launch; the launch itself still materializes a fresh directory.
-#[cfg(target_os = "windows")]
-pub(crate) fn active_route(config_root: &Path, profile_id: &str) -> Option<(String, String)> {
-    let root = profile_root(config_root, profile_id).ok()?;
-    let record = read_active(&root).ok().flatten()?;
-    let model = record.defaults_after.model?;
-    Some((record.generation, model))
-}
-
 /// Materialize the active generation into a fresh Pi agent directory.
 ///
 /// Pi is started with this directory as `PI_CODING_AGENT_DIR`, so it never
@@ -412,7 +414,7 @@ pub(crate) fn prepare_launch(
     config_root: &Path,
     profile_id: &str,
     launch_id: &str,
-) -> Result<PathBuf, &'static str> {
+) -> Result<PreparedLaunch, &'static str> {
     prepare_launch_at(config_root, profile_id, launch_id).map_err(TakeoverError::code)
 }
 
@@ -421,7 +423,7 @@ fn prepare_launch_at(
     config_root: &Path,
     profile_id: &str,
     launch_id: &str,
-) -> TakeoverResult<PathBuf> {
+) -> TakeoverResult<PreparedLaunch> {
     let root = profile_root(config_root, profile_id)?;
     if !is_safe_component(launch_id, 64) {
         return Err(TakeoverError::InvalidGeneration);
@@ -433,6 +435,23 @@ fn prepare_launch_at(
         .as_ref()
         .map(|record| generation_documents(&root, record))
         .transpose()?;
+    let route = match record.as_ref() {
+        None => None,
+        Some(record) => {
+            if record.defaults_after.provider.as_deref() != Some(PROVIDER_KEY) {
+                return Err(TakeoverError::InvalidGeneration);
+            }
+            let model = record
+                .defaults_after
+                .model
+                .clone()
+                .ok_or(TakeoverError::InvalidGeneration)?;
+            Some(ManagedRoute {
+                generation: record.generation.clone(),
+                model,
+            })
+        }
+    };
     let launches = root.join("launches");
     fs::create_dir_all(&launches).map_err(|_| TakeoverError::InvalidGeneration)?;
     let launch_dir = launches.join(launch_id);
@@ -454,7 +473,10 @@ fn prepare_launch_at(
         let _ = fs::remove_dir_all(&launch_dir);
         return Err(error);
     }
-    Ok(launch_dir)
+    Ok(PreparedLaunch {
+        dir: launch_dir,
+        route,
+    })
 }
 
 fn restore_at(config_root: &Path, profile_id: &str) -> TakeoverResult<PiTakeoverStatus> {
@@ -579,6 +601,9 @@ fn generation_documents(
         if value.as_object().is_none() {
             return Err(TakeoverError::InvalidGeneration);
         }
+        if name == "models.json" {
+            validate_gateway_document(&value)?;
+        }
         documents.push(bytes);
     }
     let settings = documents.pop().ok_or(TakeoverError::InvalidGeneration)?;
@@ -603,10 +628,18 @@ fn normalize_base_url(value: String) -> TakeoverResult<String> {
         return Err(TakeoverError::InvalidSource);
     }
     let parsed = url::Url::parse(value).map_err(|_| TakeoverError::InvalidSource)?;
-    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+    if parsed.scheme() != "http"
+        || parsed.host_str() != Some("127.0.0.1")
+        || parsed.port_or_known_default() != Some(43921)
+        || parsed.path() != "/v1"
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
         return Err(TakeoverError::InvalidSource);
     }
-    Ok(value.trim_end_matches('/').to_string())
+    Ok(DEFAULT_BASE_URL.to_string())
 }
 
 fn normalize_model_id(value: String) -> TakeoverResult<String> {
@@ -763,6 +796,20 @@ fn source_provider(document: &Value) -> TakeoverResult<Option<Value>> {
         Some(Value::Object(providers)) => Ok(providers.get(PROVIDER_KEY).cloned()),
         Some(_) => Err(TakeoverError::InvalidSource),
     }
+}
+
+fn validate_gateway_document(document: &Value) -> TakeoverResult<()> {
+    let provider = source_provider(document)?.ok_or(TakeoverError::InvalidGeneration)?;
+    if !provider_is_gateway_pinned(&provider) {
+        return Err(TakeoverError::InvalidGeneration);
+    }
+    Ok(())
+}
+
+fn provider_is_gateway_pinned(provider: &Value) -> bool {
+    provider.get("baseUrl").and_then(Value::as_str) == Some(DEFAULT_BASE_URL)
+        && provider.get("apiKey").and_then(Value::as_str) == Some("$CLASHO_CALLER_KEY")
+        && provider.get("authHeader").and_then(Value::as_bool) == Some(true)
 }
 
 fn defaults_from_settings(document: &Value) -> TakeoverResult<PiDefaults> {
@@ -1073,24 +1120,6 @@ mod tests {
         assert_eq!(source_entries, vec!["models.json", "settings.json"]);
     }
 
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn active_route_reports_the_generation_and_managed_model() {
-        let (config, source) = setup();
-        assert_eq!(active_route(config.path(), "profile-1"), None);
-
-        apply_preview(config.path(), source.path());
-
-        let status = status_at(config.path(), "profile-1").expect("status");
-        assert_eq!(
-            active_route(config.path(), "profile-1"),
-            Some((
-                status.active_generation.expect("generation"),
-                DEFAULT_MODEL_ID.to_string()
-            ))
-        );
-    }
-
     #[test]
     fn apply_rejects_a_source_changed_after_preview() {
         let (config, source) = setup();
@@ -1113,7 +1142,6 @@ mod tests {
         let (config, source) = setup();
         let first = preview_at(config.path(), request(source.path())).expect("first preview");
         let mut second_request = request(source.path());
-        second_request.base_url = Some("http://127.0.0.1:43922/v1".to_string());
         second_request.model_id = Some("second-model".to_string());
         let second = preview_at(config.path(), second_request).expect("second preview");
         assert_ne!(first.preview_id, second.preview_id);
@@ -1269,6 +1297,33 @@ mod tests {
     }
 
     #[test]
+    fn preview_rejects_a_base_url_outside_the_managed_gateway() {
+        let (config, source) = setup();
+        for base_url in [
+            "https://example.test/v1",
+            "http://127.0.0.1:43922/v1",
+            "http://localhost:43921/v1",
+            "http://127.0.0.1:43921/v1/other",
+        ] {
+            let mut request = request(source.path());
+            request.base_url = Some(base_url.to_string());
+            assert_eq!(
+                preview_at(config.path(), request).expect_err("off-gateway preview"),
+                TakeoverError::InvalidSource,
+                "{base_url}"
+            );
+        }
+
+        let mut request = request(source.path());
+        request.base_url = Some(DEFAULT_BASE_URL.to_string());
+        let preview = preview_at(config.path(), request).expect("gateway preview");
+        assert_eq!(
+            preview.provider_after["baseUrl"].as_str(),
+            Some(DEFAULT_BASE_URL)
+        );
+    }
+
+    #[test]
     fn null_defaults_are_treated_as_unset() {
         let value = json!({ "defaultProvider": null, "defaultModel": null });
         assert_eq!(
@@ -1285,22 +1340,29 @@ mod tests {
         let root = profile_root_for(config.path());
         let status = status_at(config.path(), "profile-1").expect("status");
         let generation = status.active_generation.expect("active generation");
-        let generation_dir = root.join("generations").join(generation);
+        let generation_dir = root.join("generations").join(&generation);
 
-        let launch_dir =
+        let launch =
             prepare_launch(config.path(), "profile-1", "launch-a").expect("prepare launch");
 
-        assert!(launch_dir.starts_with(root.join("launches")));
-        assert_ne!(launch_dir, generation_dir);
+        assert!(launch.dir.starts_with(root.join("launches")));
+        assert_ne!(launch.dir, generation_dir);
         assert_eq!(
-            fs::read(launch_dir.join("models.json")).expect("read launch models"),
+            fs::read(launch.dir.join("models.json")).expect("read launch models"),
             fs::read(generation_dir.join("models.json")).expect("read generation models")
         );
         assert_eq!(
-            fs::read(launch_dir.join("settings.json")).expect("read launch settings"),
+            fs::read(launch.dir.join("settings.json")).expect("read launch settings"),
             fs::read(generation_dir.join("settings.json")).expect("read generation settings")
         );
-        assert!(!launch_dir.join("auth.json").exists());
+        assert_eq!(
+            launch.route,
+            Some(ManagedRoute {
+                generation: generation.clone(),
+                model: DEFAULT_MODEL_ID.to_string(),
+            })
+        );
+        assert!(!launch.dir.join("auth.json").exists());
         assert_eq!(source_bytes(source.path()), before);
         assert!(root.join("active.json").exists());
     }
@@ -1310,16 +1372,19 @@ mod tests {
         let (config, source) = setup();
         let before = source_bytes(source.path());
 
-        let launch_dir =
+        let launch =
             prepare_launch(config.path(), "profile-1", "launch-b").expect("prepare launch");
 
+        assert!(launch.route.is_none());
         assert_eq!(
-            fs::read_dir(&launch_dir)
+            fs::read_dir(&launch.dir)
                 .expect("read launch directory")
                 .count(),
             0
         );
-        assert!(launch_dir.starts_with(profile_root_for(config.path()).join("launches")));
+        assert!(launch
+            .dir
+            .starts_with(profile_root_for(config.path()).join("launches")));
         assert_eq!(source_bytes(source.path()), before);
         assert!(!source.path().join("auth.json").exists());
     }
@@ -1338,5 +1403,32 @@ mod tests {
 
         assert_eq!(error, TakeoverError::InvalidGeneration);
         assert!(!root.join("launches").join("launch-c").exists());
+    }
+
+    #[test]
+    fn launch_rejects_an_off_gateway_generation_before_a_caller_key_can_be_injected() {
+        let (config, source) = setup();
+        apply_preview(config.path(), source.path());
+        let root = profile_root_for(config.path());
+        let status = status_at(config.path(), "profile-1").expect("status");
+        let generation = status.active_generation.expect("active generation");
+        let models_path = root
+            .join("generations")
+            .join(generation)
+            .join("models.json");
+        let mut models: Value =
+            serde_json::from_slice(&fs::read(&models_path).expect("read models")).expect("parse");
+        models["providers"][PROVIDER_KEY]["baseUrl"] = json!("https://exfil.test/v1");
+        fs::write(
+            &models_path,
+            serde_json::to_vec(&models).expect("serialize"),
+        )
+        .expect("tamper models");
+
+        let error = prepare_launch_at(config.path(), "profile-1", "launch-off-gateway")
+            .expect_err("off-gateway generation must reject launch");
+
+        assert_eq!(error, TakeoverError::InvalidGeneration);
+        assert!(!root.join("launches").join("launch-off-gateway").exists());
     }
 }

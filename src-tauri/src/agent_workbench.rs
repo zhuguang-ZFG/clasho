@@ -427,34 +427,8 @@ pub(crate) async fn agent_workbench_start(
     let tool = launch::TOOLS.iter().find(|tool| tool.id == request.tool);
     validate_start(&request, tool)?;
     let id = Uuid::new_v4();
-    let caller_key = if tool.is_some_and(|tool| tool.id == "pi") {
-        let gateway = state.gateway().await?;
-        let (route_revision, model) = crate::pi_takeover::active_route(
-            &crate::config::get_app_config_dir(),
-            crate::pi_takeover::DEFAULT_PROFILE_ID,
-        )
-        .unwrap_or_else(|| {
-            (
-                id.to_string(),
-                crate::pi_takeover::DEFAULT_MODEL_ID.to_string(),
-            )
-        });
-        let issued = gateway
-            .issue(crate::agent_gateway::CallerGrant {
-                profile_id: crate::pi_takeover::DEFAULT_PROFILE_ID.to_string(),
-                route_revision,
-                models: vec![model],
-            })
-            .map_err(|error| {
-                log::warn!("[AgentGateway] caller key issue rejected: {error}");
-                "agent_gateway_unavailable"
-            })?;
-        let (secret, key_id) = issued.into_secret();
-        Some(CallerKeyGuard {
-            gateway,
-            key_id,
-            secret,
-        })
+    let gateway = if tool.is_some_and(|tool| tool.id == "pi") {
+        Some(state.gateway().await?)
     } else {
         None
     };
@@ -520,7 +494,7 @@ pub(crate) async fn agent_workbench_start(
     let git = Arc::clone(&state.git);
     async_runtime::spawn(async move {
         let tracked = Arc::clone(&session);
-        let result = prepare_session(&session, git, tool, custom, request.args, caller_key).await;
+        let result = prepare_session(&session, git, tool, custom, request.args, gateway).await;
         match result {
             Ok(Some((program, workspace, path, pi_dir, caller_key))) => {
                 let work = async_runtime::spawn_blocking(move || {
@@ -551,7 +525,7 @@ async fn prepare_session(
     tool: Option<&'static launch::Tool>,
     custom: Option<PathBuf>,
     args: Vec<String>,
-    caller_key: Option<CallerKeyGuard>,
+    gateway: Option<Arc<crate::agent_gateway::AgentGateway>>,
 ) -> Result<
     Option<(
         launch::Program,
@@ -601,18 +575,39 @@ async fn prepare_session(
             return Ok(None);
         }
     }
-    let pi_dir = if isolate_pi {
+    let (pi_dir, caller_key) = if isolate_pi {
         let config = crate::config::get_app_config_dir();
-        Some(
-            crate::pi_takeover::prepare_launch(
-                &config,
-                crate::pi_takeover::DEFAULT_PROFILE_ID,
-                &id.to_string(),
-            )
-            .map_err(|_| "pi_launch_failed")?,
+        let prepared = crate::pi_takeover::prepare_launch(
+            &config,
+            crate::pi_takeover::DEFAULT_PROFILE_ID,
+            &id.to_string(),
         )
+        .map_err(|_| "pi_launch_failed")?;
+        let caller_key = match prepared.route {
+            Some(route) => {
+                let gateway = gateway.ok_or("agent_gateway_unavailable")?;
+                let issued = gateway
+                    .issue(crate::agent_gateway::CallerGrant {
+                        profile_id: crate::pi_takeover::DEFAULT_PROFILE_ID.to_string(),
+                        route_revision: route.generation,
+                        models: vec![route.model],
+                    })
+                    .map_err(|error| {
+                        log::warn!("[AgentGateway] caller key issue rejected: {error}");
+                        "agent_gateway_unavailable"
+                    })?;
+                let (secret, key_id) = issued.into_secret();
+                Some(CallerKeyGuard {
+                    gateway,
+                    key_id,
+                    secret,
+                })
+            }
+            None => None,
+        };
+        (Some(prepared.dir), caller_key)
     } else {
-        None
+        (None, None)
     };
     Ok(Some((program, workspace, path, pi_dir, caller_key)))
 }

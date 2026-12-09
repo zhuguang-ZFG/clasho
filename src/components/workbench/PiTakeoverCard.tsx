@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Route } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
+  PI_GATEWAY_BASE_URL,
   PI_TAKEOVER_PROFILE_ID,
   applyPiTakeover,
   previewPiTakeover,
@@ -61,7 +62,7 @@ export function PiTakeoverCard({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [preview, setPreview] = useState<PiTakeoverPreview | null>(null);
   const [stale, setStale] = useState(false);
-  const [baseUrl, setBaseUrl] = useState("");
+  const baseUrl = PI_GATEWAY_BASE_URL;
   const [modelId, setModelId] = useState("");
 
   const refresh = useCallback(async () => {
@@ -86,13 +87,6 @@ export function PiTakeoverCard({
     if (!preview) return;
     setPreview(null);
     setStale(true);
-  };
-
-  const updateBaseUrl = (value: string) => {
-    setBaseUrl(value);
-    setError(null);
-    setNotice(null);
-    invalidatePreview();
   };
 
   const updateModelId = (value: string) => {
@@ -275,8 +269,8 @@ export function PiTakeoverCard({
             placeholder={t("workbench.piTakeover.baseUrlPlaceholder")}
             autoComplete="off"
             spellCheck={false}
+            readOnly
             disabled={!desktop || busy !== null}
-            onChange={(event) => updateBaseUrl(event.target.value)}
           />
         </label>
         <label className="wb-takeover-field" htmlFor={`${fieldId}-model-id`}>
