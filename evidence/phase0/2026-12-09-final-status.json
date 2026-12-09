@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-09T20:55:00+08:00",
+  "overall": {
+    "status": "PASS",
+    "gates_passed": 4,
+    "gates_total": 4,
+    "note": "P0-1 through P0-4 PASS against ISO 3aedf0bd... and input lock 28f24474.... Source bindings and fixed unittest results are recorded in the snapshot. Snapshot was redacted; all four verifiers were rerun on the redacted copy. Uncovered product-level checks remain, so this is not a product release approval."
+  },
+  "inputs": {
+    "lock_sha256": "28f24474a606b679c34639171f983576521abfefee7824258f4069c2726585d1",
+    "iso_sha256": "3aedf0bd3bc9a4bd43ba546428aa2291889a040a25b54455b0fb943e3be9ef5b",
+    "p0_1_exe_sha256": "595b173eeb594f52219b328bf75b62e51f6963df7cc53592dd77c9271566b21c"
+  },
+  "snapshot": {
+    "path": "<PHASE0_SHARE_SNAPSHOT>/run-final-3aedf",
+    "file_count": 55,
+    "sha256sums_entries": 54,
+    "sha256sums_verified": true,
+    "bindings_status": "PASS",
+    "bindings_checks": 16,
+    "bindings_checks_passed": 16,
+    "redacted": true,
+    "redaction_method": "URL userinfo passwords replaced with *** in p0-2.json and p0-3.json; host/port/path retained",
+    "redaction_replacements": 42,
+    "redaction_equality_verified": true,
+    "unmasked_url_userinfo_in_snapshot": 0,
+    "raw_evidence_private_path": "<PHASE0_PRIVATE_EVIDENCE>"
+  },
+  "historical_failed_snapshots": {
+    "run-final-067a": {
+      "status": "archived-private-only",
+      "shareable": false,
+      "private_path": "<PHASE0_PRIVATE_HISTORICAL>/run-final-067a",
+      "windows_export_path_removed": "<PHASE0_SHARE_SNAPSHOT>/run-final-067a",
+      "files": 47,
+      "unmasked_url_userinfo": {
+        "p0-2.json": 26,
+        "p0-3.json": 16,
+        "total": 42
+      },
+      "verification": "diff -qr clean before removal; private manifest 47/47 verified"
+    },
+    "run-final-88a6": {
+      "status": "archived-private-only",
+      "shareable": false,
+      "private_path": "<PHASE0_PRIVATE_HISTORICAL>/run-final-88a6",
+      "windows_export_path_removed": "<PHASE0_SHARE_SNAPSHOT>/run-final-88a6",
+      "files": 50,
+      "unmasked_url_userinfo": {
+        "p0-2.json": 25,
+        "p0-3.json": 16,
+        "total": 41
+      },
+      "verification": "diff -qr clean before removal; private manifest 50/50 verified"
+    }
+  },
+  "share_scope": [
+    "<PHASE0_SHARE_SNAPSHOT>/run-final-3aedf/",
+    "<PHASE0_SHARE_SNAPSHOT>/FINAL-REPORT.md",
+    "<PHASE0_SHARE_SNAPSHOT>/final-status.json"
+  ],
+  "gates": {
+    "p0_1": {
+      "status": "PASS",
+      "checks": 30,
+      "checks_passed": 30,
+      "cases_total": null,
+      "cases_passed": null,
+      "fixed_tests": {
+        "pattern": "test_bootstrap.py",
+        "status": "pass",
+        "tests": 8,
+        "tests_failed": 0,
+        "exit_code": 0,
+        "evidence": "p0-1-tests.json"
+      },
+      "evidence": ["p0-1.json", "p0-1-tests.json", "verdicts/p0-1.verdict.json"],
+      "highlight": "Two startup interruption samples (db, admin) recovered to one root, one user; original login succeeded; listener owner is child; exe hash matches lock."
+    },
+    "p0_2": {
+      "status": "PASS",
+      "checks": 15,
+      "checks_passed": 15,
+      "cases_total": 14,
+      "cases_passed": 14,
+      "fixed_tests": {
+        "pattern": "test_egress.py",
+        "status": "pass",
+        "tests": 6,
+        "tests_failed": 0,
+        "exit_code": 0,
+        "evidence": "p0-2-tests.json"
+      },
+      "evidence": ["p0-2.json", "origin-summary-p02.json", "p0-2-tests.json", "verdicts/p0-2.verdict.json"],
+      "highlight": "Unacknowledged channel update: no A requests until readback; both listeners retained; old SSE terminal 'done' observed after B request (post_switch_before_done_count=1); old_events=4, old_elapsed_ms=765; A=1/B=1."
+    },
+    "p0_3": {
+      "status": "PASS",
+      "checks": 7,
+      "checks_passed": 7,
+      "cases_total": 8,
+      "cases_passed": 8,
+      "fixed_tests": {
+        "pattern": "test_no_replay.py",
+        "status": "pass",
+        "tests": 8,
+        "tests_failed": 0,
+        "exit_code": 0,
+        "evidence": "p0-3-tests.json"
+      },
+      "evidence": ["p0-3.json", "origin-summary-p03.json", "p0-3-tests.json", "verdicts/p0-3.verdict.json"],
+      "highlight": "Rate case: 429 with Retry-After 3; primary=1, fallback=0. Dial/noheaders/ssecut/cancel have no unintended replay."
+    },
+    "p0_4": {
+      "status": "PASS",
+      "checks": 46,
+      "checks_passed": 46,
+      "cases_total": null,
+      "cases_passed": null,
+      "fixed_tests": {
+        "pattern": null,
+        "status": "pass",
+        "tests": 9,
+        "tests_failed": 0,
+        "exit_code": 0,
+        "evidence": "p0-4-tests.json"
+      },
+      "evidence": ["p0-4-*.json", "tun-mihomo.out", "recovery-tests.out", "verdicts/p0-4.verdict.json"],
+      "highlight": "Real Wintun TUN adapter/route/DNS takeover; separate Mihomo-only crash recovered through watchdog; restart all_restored=true."
+    }
+  },
+  "fixed_tests_total": 31,
+  "fixed_tests_passed": 31,
+  "retracted": [
+    {
+      "run": "88a6",
+      "gate": "P0-2",
+      "reason": "A traffic hit dead 127.0.0.1:18099 after acknowledged update; no old-stream terminal observation."
+    },
+    {
+      "run": "067a",
+      "gate": "P0-2",
+      "reason": "New stream_switch_before_terminal check is false; old SSE terminal was not observed after the B request, so stream drain before switch is not proven."
+    }
+  ],
+  "uncovered_product_checks": [
+    "Real Pi/OMP client SDK retry/cancel and Agent entry behavior",
+    "Product install/uninstall/upgrade, service lifecycle, old-tool shutdown and rollback",
+    "Performance, concurrency, long-running and network-flap behavior",
+    "Product certificate pinning, real user config migration, real proxy/driver compatibility",
+    "License/distribution review: NewAPI AGPL-3.0, Mihomo GPL-3.0; lab-only binaries; no source-offer or product redistribution review; Wintun DLL provenance lab-only",
+    "Host network/driver/DPI/trust-store untouched; TPM/Secure Boot not disabled"
+  ],
+  "task_verify": {
+    "status": "unverified",
+    "reason": "project-or-git-baseline-unavailable",
+    "checks_run": 0,
+    "note": "Not used as substitute for gate evidence"
+  },
+  "correction": "The earlier statement that all raw userinfo was confined to <PHASE0_PRIVATE_EVIDENCE> was incomplete. Failed snapshots run-final-067a and run-final-88a6 had also been exported to <PHASE0_SHARE_SNAPSHOT>. They were verified into <PHASE0_PRIVATE_HISTORICAL> and removed from the Windows export. Only run-final-3aedf, FINAL-REPORT.md, and final-status.json are shareable."
+}

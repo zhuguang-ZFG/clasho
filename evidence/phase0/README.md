@@ -1,7 +1,37 @@
 # 阶段 0 验收证据
 
-[阶段 0 计划](../../docs/superpowers/plans/2026-12-06-clasho-phase0.md) 的固定上游标签、提交、许可证及 Mihomo 的发布方 ZIP 摘要已核对。尚未独立校验 ZIP、构建受管候选或生成运行输入锁。
+状态：**PASS（2026-12-09）**。P0-1～P0-4 四个门禁在同一 ISO 与同一输入锁上完成 VM 实测，4/4 PASS；交叉绑定 16/16 为 true。完整快照的外部清单已复核：55 个文件、`SHA256SUMS` 54/54 通过，四套 guest 固定单测共 31/31 通过。
 
-没有可用且获授权的可回滚 Windows x64 实验环境，尚无运行报告。P0-1 至 P0-4 均为 `unverified`，不放行 Pi 桌面预览。Linux VPS 可作为隔离测试源站或出口，但不能替代 Windows 恢复用例。
+## 最终结果
 
-2026-12-08 已补充[准备源码](../../validation/phase0/README.md)：输入模板、只读预检及脱敏用例记录器。实际模板仍缺候选和实验信息，预检非零退出；合成单测不写入本证据目录、不代表任何 P0 运行通过。
+| 门禁 | 结果 | 检查 | Guest 固定单测 |
+|---|---|---:|---:|
+| P0-1 托管初始化 | PASS | 30/30 | 8/8 |
+| P0-2 同域双出口 | PASS | 15/15 + 14/14 cases | 6/6 |
+| P0-3 防重放 | PASS | 7/7 + 8/8 cases | 8/8 |
+| P0-4 TUN/恢复/重启 | PASS | 46/46 | 9/9 |
+
+- 输入锁：`28f24474a606b679c34639171f983576521abfefee7824258f4069c2726585d1`
+- Payload ISO：`3aedf0bd3bc9a4bd43ba546428aa2291889a040a25b54455b0fb943e3be9ef5b`
+- 交叉绑定：`bindings.json` 16/16 true；P0-1 候选 exe 与锁一致。
+- VM：Windows `10.0.26300`，可回滚快照 `installed`，`public_egress_allowed=false`。
+- 快照已脱敏：42 处 URL userinfo 密码/令牌替换为 `***`；未掩码 userinfo 计数为 0；脱敏后四个 verifier 全部重跑 PASS。
+
+脱敏副本已同步到本目录：
+
+- [2026-12-09-final-report.md](2026-12-09-final-report.md)
+- [2026-12-09-final-status.json](2026-12-09-final-status.json)
+- [2026-12-09-bindings.json](2026-12-09-bindings.json)
+
+原始 55 文件快照和私有证据不进入公开仓库；报告中的 `<PHASE0_SHARE_SNAPSHOT>` 与 `<PHASE0_PRIVATE_EVIDENCE>` 是外部路径占位符。复核时使用外部快照的 `SHA256SUMS` 和 `bindings.json`，不要把本目录的 3 个脱敏副本拼成运行快照。
+
+## 开放项
+
+- **许可证/构建风险**：NewAPI AGPL-3.0、Mihomo GPL-3.0 与 Wintun provenance 的产品分发、源码提供义务和可复现构建审查仍未完成。它不阻塞 Phase 0 放行或 Pi 桌面预览实施，但阻塞发行。
+- **产品级未覆盖项**：真实 Pi/OMP SDK 重试/取消、安装卸载升级、服务生命周期、性能/长时间运行/网络抖动、真实证书固定与用户配置迁移、真实代理/驱动兼容性、DPI 与信任库；均未由 Phase 0 证明。
+- `task_verify` 未提供可识别基线，结果仍为 `unverified`，不以快照证据替代。
+
+## 历史记录
+
+- 2026-12-08 的[准备源码](../../validation/phase0/README.md)与输入模板保留为历史记录；其中“尚无运行报告”的表述已被 2026-12-09 VM 结果取代。
+- 失败快照 `run-final-067a` / `run-final-88a6` 的 P0-2 结论已撤回，原始文件仅在实验机私有目录保留，不进入公开证据。
