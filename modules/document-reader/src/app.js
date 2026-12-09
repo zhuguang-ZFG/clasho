@@ -139,13 +139,20 @@ function refreshSidebar() {
 
 function persist(doc) {
   if (!doc.id || doc.saved || !doc.ready || !doc.displayed) return;
-  if (doc.kind === 'markdown') positions.saveMarkdownPosition(doc.id, doc.scroll, doc.zoom);
-  else positions.savePosition(doc.id, doc.page, doc.zoom);
+  if (doc.kind === 'markdown') {
+    let ratio = doc.ratio;
+    if (!doc.viewport.hidden && doc.viewport.clientHeight > 0) {
+      ratio = positions.scrollRatio(doc.viewport.scrollTop, doc.viewport.scrollHeight, doc.viewport.clientHeight);
+      doc.ratio = ratio;
+    }
+    positions.saveMarkdownPosition(doc.id, ratio ?? 0, doc.zoom);
+  } else positions.savePosition(doc.id, doc.page, doc.zoom);
 }
 
 function captureScroll(doc) {
   if (doc.kind !== 'markdown' || !doc.ready || doc !== active || doc.viewport.hidden) return;
   const scroll = doc.viewport.scrollTop;
+  doc.ratio = positions.scrollRatio(scroll, doc.viewport.scrollHeight, doc.viewport.clientHeight);
   if (doc.scroll === scroll) return;
   doc.scroll = scroll;
   doc.interacted = true;
@@ -163,8 +170,10 @@ function restore(doc) {
     ? saved.zoom : markdown ? '1' : 'page-width';
   doc.view.zoom(doc.zoom);
   if (markdown) {
-    doc.viewport.scrollTop = saved.scroll;
+    doc.viewport.scrollTop = positions.scrollTopForRatio(saved.scrollRatio,
+      doc.viewport.scrollHeight, doc.viewport.clientHeight);
     doc.scroll = doc.viewport.scrollTop;
+    doc.ratio = saved.scrollRatio;
   } else doc.view.page(Math.min(saved.page, doc.pdf.numPages));
   refreshControls();
 }
@@ -433,7 +442,7 @@ function openFiles(files) {
     const id = `doc-${++sequence}`;
     const doc = {
       file, kind, name: file.name, controller: new AbortController(),
-      state: 'pending', page: 1, scroll: 0, mode: 'continuous', scale: 1, zoom: kind === 'pdf' ? 'page-width' : '1', query: '', matchStatus: '', message: '',
+      state: 'pending', page: 1, scroll: 0, ratio: 0, mode: 'continuous', scale: 1, zoom: kind === 'pdf' ? 'page-width' : '1', query: '', matchStatus: '', message: '',
     };
     const pair = document.createElement('div');
     pair.className = 'tab-pair';

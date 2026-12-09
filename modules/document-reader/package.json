@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test scripts/reader-manifest.test.mjs",
+    "test": "node --test scripts/reader-manifest.test.mjs scripts/positions.test.mjs",
     "build": "vite build --base ./ && node scripts/stage-pdf-assets.mjs",
     "build:desktop": "vite build --base ./ --mode desktop --outDir dist-desktop && node scripts/stage-pdf-assets.mjs dist-desktop",
     "preview": "vite preview --host 127.0.0.1 --strictPort"

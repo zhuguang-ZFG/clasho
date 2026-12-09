@@ -34,6 +34,7 @@ jobs:
       macos_full: ${{ steps.scope.outputs.macos_full }}
       readme: ${{ steps.filter.outputs.readme || 'false' }}
       frontend_contracts: ${{ steps.filter.outputs.frontend_contracts || 'false' }}
+      reader: ${{ steps.filter.outputs.reader || 'true' }}
     steps:
       # On pull_request the filter reads changed files via the API (no checkout);
       # on push it needs a local git history to diff against.
@@ -67,6 +68,9 @@ jobs:
             frontend_contracts:
               # 纯 Rust PR 也检查 CI 路径覆盖，防止新增平台代码后静默漏检。
               - "src-tauri/**/*.rs"
+            reader:
+              - "modules/document-reader/**"
+              - ".github/workflows/ci.yml"
             backend:
               - "src-tauri/**"
               - "tests/config/*.json"
@@ -288,6 +292,34 @@ jobs:
 
       - name: Unit tests
         run: pnpm test:unit --project=jsdom --shard=${{ matrix.shard }}/2
+
+  reader:
+    name: Document Reader
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.reader == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: modules/document-reader/package-lock.json
+
+      - name: Install dependencies
+        run: npm --prefix modules/document-reader ci
+
+      - name: Run reader tests
+        run: npm --prefix modules/document-reader test
+
+      - name: Build browser reader
+        run: npm --prefix modules/document-reader run build
+
+      - name: Build desktop reader
+        run: npm --prefix modules/document-reader run build:desktop
 
   # 只改 README*.md 时不触发整套前端检查，单独跑多语言 README 一致性测试。
   readme-parity:
@@ -560,7 +592,7 @@ jobs:
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
-    needs: [changes, frontend, frontend-tests, readme-parity, frontend-contracts, backend]
+    needs: [changes, frontend, frontend-tests, reader, readme-parity, frontend-contracts, backend]
     if: always()
     permissions: {}
     steps:
