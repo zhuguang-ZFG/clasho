@@ -5900,6 +5900,7 @@
         "executable_not_selected": "Wählen Sie die ausführbare Datei erneut aus.",
         "tool_not_found": "Das ausgewählte Werkzeug wurde nicht gefunden. Suchen Sie erneut nach installierten Werkzeugen.",
         "pi_launch_failed": "Das isolierte Pi-Profil konnte nicht vorbereitet werden. Es wurde kein Pi-Prozess gestartet.",
+        "pi_agent_dir_override": "Pi-Sitzungen verwenden das isolierte verwaltete Verzeichnis. Entferne --agent-dir vor dem Start.",
         "pi_model_override": "Pi-Sitzungen verwenden den gespeicherten verwalteten Standard. Entferne --model vor dem Start.",
         "host_failed": "Der lokale Terminalhost wurde unerwartet beendet.",
         "terminal_start_failed": "Windows konnte das ausgewählte Werkzeug nicht im Terminal starten.",

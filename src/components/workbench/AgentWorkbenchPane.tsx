@@ -42,6 +42,7 @@ const errorKeys = new Set([
   "executable_not_selected",
   "tool_not_found",
   "pi_launch_failed",
+  "pi_agent_dir_override",
   "pi_model_override",
   "host_failed",
   "terminal_start_failed",

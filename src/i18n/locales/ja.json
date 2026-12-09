@@ -5900,6 +5900,7 @@
         "executable_not_selected": "実行ファイルを選び直してください。",
         "tool_not_found": "選択したツールが見つかりませんでした。インストール済みのツールを再検索してください。",
         "pi_launch_failed": "分離された Pi プロファイルを準備できませんでした。Pi プロセスは開始されていません。",
+        "pi_agent_dir_override": "Pi セッションは分離された管理対象ディレクトリを使用します。開始前に --agent-dir を削除してください。",
         "pi_model_override": "Pi セッションは保存済みの管理対象既定値を使用します。開始前に --model を削除してください。",
         "host_failed": "ローカルのターミナルホストが予期せず終了しました。",
         "terminal_start_failed": "Windows が選択したツールをターミナルで起動できませんでした。",

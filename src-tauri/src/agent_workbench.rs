@@ -339,6 +339,52 @@ pub(crate) async fn agent_workbench_pick_executable(
     pick(webview, state, true).await
 }
 
+fn pi_override_error(args: &[String]) -> Option<&'static str> {
+    if args
+        .iter()
+        .any(|arg| arg == "--model" || arg.starts_with("--model="))
+    {
+        Some("pi_model_override")
+    } else if args
+        .iter()
+        .any(|arg| arg == "--agent-dir" || arg.starts_with("--agent-dir="))
+    {
+        Some("pi_agent_dir_override")
+    } else {
+        None
+    }
+}
+
+fn start_name(request: &Start) -> Option<&str> {
+    request
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn validate_start(request: &Start, tool: Option<&launch::Tool>) -> Result<(), &'static str> {
+    if request.args.len() > 64
+        || request.args.iter().any(|arg| arg.contains('\0'))
+        || request.args.iter().map(|arg| arg.len()).sum::<usize>() > INPUT_LIMIT
+    {
+        return Err("invalid_arguments");
+    }
+    if tool.is_none() && request.tool != "custom" {
+        return Err("unknown_tool");
+    }
+    if tool.is_some_and(|tool| tool.id == "pi") {
+        if let Some(error) = pi_override_error(&request.args) {
+            return Err(error);
+        }
+    }
+    let name = start_name(request);
+    if name.is_some_and(|s| s.len() > 192 || s.chars().any(char::is_control)) {
+        return Err("invalid_name");
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) async fn agent_workbench_start(
     webview: Webview,
@@ -346,32 +392,8 @@ pub(crate) async fn agent_workbench_start(
     request: Start,
 ) -> Result<Uuid, &'static str> {
     require_main(&webview)?;
-    if request.args.len() > 64
-        || request.args.iter().any(|arg| arg.contains('\0'))
-        || request.args.iter().map(|arg| arg.len()).sum::<usize>() > INPUT_LIMIT
-    {
-        return Err("invalid_arguments");
-    }
     let tool = launch::TOOLS.iter().find(|tool| tool.id == request.tool);
-    if tool.is_none() && request.tool != "custom" {
-        return Err("unknown_tool");
-    }
-    if tool.is_some_and(|tool| tool.id == "pi")
-        && request
-            .args
-            .iter()
-            .any(|arg| arg == "--model" || arg.starts_with("--model="))
-    {
-        return Err("pi_model_override");
-    }
-    let name = request
-        .label
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    if name.is_some_and(|s| s.len() > 192 || s.chars().any(char::is_control)) {
-        return Err("invalid_name");
-    }
+    validate_start(&request, tool)?;
     let id = Uuid::new_v4();
     let (send, receive) = mpsc::sync_channel(16);
     let (finished, _) = watch::channel(false);
@@ -403,7 +425,7 @@ pub(crate) async fn agent_workbench_start(
         } else {
             None
         };
-        let label = name
+        let label = start_name(&request)
             .or_else(|| tool.map(|tool| tool.label))
             .or_else(|| custom.as_deref()?.file_stem()?.to_str())
             .unwrap_or("Agent")
@@ -738,5 +760,65 @@ pub(crate) async fn wait_for_shutdown(app: &AppHandle) {
         .is_err()
     {
         log::warn!("Agent workbench shutdown not confirmed before process exit; Windows Jobs retain kill-on-close");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn start(tool: &str, args: &[&str]) -> Start {
+        Start {
+            project_id: Uuid::nil(),
+            tool: tool.to_owned(),
+            executable_id: None,
+            label: None,
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            mode: DirectoryMode::Isolated,
+        }
+    }
+
+    fn pi() -> Option<&'static launch::Tool> {
+        launch::TOOLS.iter().find(|tool| tool.id == "pi")
+    }
+
+    #[test]
+    fn pi_start_rejects_agent_dir_overrides() {
+        assert_eq!(
+            validate_start(&start("pi", &["--agent-dir", "C:\\pi"]), pi()),
+            Err("pi_agent_dir_override")
+        );
+        assert_eq!(
+            validate_start(&start("pi", &["--agent-dir=C:\\pi"]), pi()),
+            Err("pi_agent_dir_override")
+        );
+    }
+
+    #[test]
+    fn pi_start_still_rejects_model_overrides() {
+        assert_eq!(
+            validate_start(&start("pi", &["--model", "x"]), pi()),
+            Err("pi_model_override")
+        );
+        assert_eq!(
+            validate_start(&start("pi", &["--model=x"]), pi()),
+            Err("pi_model_override")
+        );
+    }
+
+    #[test]
+    fn pi_start_accepts_ordinary_arguments() {
+        assert_eq!(
+            validate_start(&start("pi", &["--verbose", "prompt"]), pi()),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn non_pi_start_keeps_agent_dir_arguments() {
+        assert_eq!(
+            validate_start(&start("custom", &["--agent-dir", "X"]), None),
+            Ok(())
+        );
     }
 }
