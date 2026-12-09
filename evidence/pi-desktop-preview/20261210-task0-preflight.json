@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "kind": "instrument_preflight",
+  "generated_at": "2026-12-09T20:46:35.049144+00:00",
+  "result": "pass",
+  "product_traffic": "unverified",
+  "scope": "loopback gate/upstream; not a Pi or product request",
+  "counts": {
+    "upstream_received": 1,
+    "upstream_accepted": 1,
+    "gate_forwarded": 1,
+    "gate_rejected_model": 1,
+    "gate_rejected_path": 1,
+    "gate_rejected_auth": 1
+  },
+  "cases": [
+    {
+      "caseId": "preflight-legal-request",
+      "expected": {
+        "gate_status": 200,
+        "upstream_accepted": 1
+      },
+      "observed": {
+        "gate_status": 200,
+        "upstream_accepted": 1
+      },
+      "result": "pass"
+    },
+    {
+      "caseId": "preflight-unauthorized-model",
+      "expected": {
+        "gate_status": 403,
+        "upstream_accepted_delta": 0
+      },
+      "observed": {
+        "gate_status": 403,
+        "upstream_accepted_delta": 0,
+        "gate_rejected_model": 1
+      },
+      "result": "pass"
+    },
+    {
+      "caseId": "preflight-unauthorized-path",
+      "expected": {
+        "gate_status": 404,
+        "upstream_accepted_delta": 0
+      },
+      "observed": {
+        "gate_status": 404,
+        "upstream_accepted_delta": 0,
+        "gate_rejected_path": 1
+      },
+      "result": "pass"
+    },
+    {
+      "caseId": "preflight-missing-caller-key",
+      "expected": {
+        "gate_status": 401,
+        "upstream_accepted_delta": 0
+      },
+      "observed": {
+        "gate_status": 401,
+        "upstream_accepted_delta": 0,
+        "gate_rejected_auth": 1
+      },
+      "result": "pass"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "kind": "pi_agent_dir_fixture",
+  "generated_at": "2026-12-09T20:46:36.160531+00:00",
+  "result": "pass",
+  "product_traffic": "unverified",
+  "pi": {
+    "launcher": "<resolved Pi launcher>",
+    "version": "1.8.0",
+    "expected_version": "1.8.0",
+    "version_exit_code": 0,
+    "help_exit_code": 0,
+    "help_stdout_sha256": "a65d16908686f828362c079524559d84f99e3240a6846461aac1eaa16dc7e88a"
+  },
+  "agent_dir": "<temporary; removed>",
+  "agent_dir_kept": false,
+  "settings_json_created": false,
+  "model_override_keys": [],
+  "files": [
+    {
+      "path": "auth.json",
+      "bytes": 2,
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "json": {}
+    },
+    {
+      "path": "models-store.json",
+      "bytes": 2,
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "json": {}
+    }
+  ]
+}

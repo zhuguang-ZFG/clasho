@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "plan": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
+  "gateId": "PI-PREVIEW",
+  "status": "unverified",
+  "captured_at": "2026-12-09T20:42:55Z",
+  "phase0": {
+    "status": "PASS",
+    "lock_sha256": "28f24474a606b679c34639171f983576521abfefee7824258f4069c2726585d1",
+    "iso_sha256": "3aedf0bd3bc9a4bd43ba546428aa2291889a040a25b54455b0fb943e3be9ef5b",
+    "p0_1_exe_sha256": "595b173eeb594f52219b328bf75b62e51f6963df7cc53592dd77c9271566b21c",
+    "bindings_checks_passed": 16,
+    "bindings_checks_total": 16,
+    "note": "Phase 0 run lock and ISO are private; these hashes are the published binding values in evidence/phase0/2026-12-09-final-status.json."
+  },
+  "desktop": {
+    "source_commit": "e4637b809c0c484a287e85b1b4cdd7379573783e",
+    "source_branch": "main",
+    "platform": "windows",
+    "architecture": "x86_64",
+    "windows_build": "10.0.26300.9974",
+    "webview2_version": "158.0.4370.61",
+    "identifier": "io.clasho.desktop",
+    "build_entry": "pnpm tauri build",
+    "frontend_build": "pnpm run build:renderer",
+    "pnpm_lock_sha256": "ff6290edc74336594ba8adf4739fbb77df92fbad7cad779bd72cded1db9bc0d4",
+    "cargo_lock_sha256": "72845c6a858760961c2e2b8b208a714aa3fa2331fb57d2fb1e1bf9e9feaf4252"
+  },
+  "pi": {
+    "package": "@earendil-works/pi-coding-agent",
+    "version": "1.8.0",
+    "upstream_commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+    "package_json_sha256": "c6cea1d1b7290cd596285ca4037deccb9c9a1e68ed801daa80ba6faea12874e8",
+    "cli_bundle_sha256": "e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774",
+    "package_tree_sha256": "aa0b58bf1d6d007c42be998ec1dd2be40f60c080556b1874fc6b713ddb421c05",
+    "package_tree_scope": "regular files under the installed package excluding node_modules"
+  },
+  "isolation": {
+    "app_config_default": "%USERPROFILE%\\.clasho",
+    "app_config_home_override": "CC_SWITCH_TEST_HOME",
+    "app_store_override_key": "app_config_dir_override",
+    "legacy_cc_switch_read": false,
+    "pi_agent_dir_env": "PI_CODING_AGENT_DIR",
+    "caller_key_env": "CLASHO_CALLER_KEY",
+    "default_base_url": "http://127.0.0.1:43921/v1",
+    "agent_dir_fixture": "empty temp directory; Pi 1.8.0 help created empty auth.json and models-store.json; no settings.json or model override"
+  },
+  "instrument": {
+    "script": "validation/pi-desktop-preview/preflight_counter.py",
+    "result": "pass",
+    "legal_upstream_accepted": 1,
+    "unauthorized_model_upstream_accepted": 1,
+    "unauthorized_path_upstream_accepted": 1,
+    "unauthorized_model_rejected_at_gate": 1,
+    "unauthorized_path_rejected_at_gate": 1
+  },
+  "evidence": "evidence/pi-desktop-preview/20261210-task0-identity.json"
+}
