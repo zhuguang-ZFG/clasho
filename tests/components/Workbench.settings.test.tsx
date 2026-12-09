@@ -119,7 +119,7 @@ describe("workbench settings directory", () => {
     expect(native.invoke).not.toHaveBeenCalled();
   });
 
-  it("exposes the ten groups while limiting backend reads to resource inventory", () => {
+  it("exposes the ten groups while limiting backend reads to resource inventory and Pi status", () => {
     openSettings();
     expect(
       screen
@@ -164,9 +164,12 @@ describe("workbench settings directory", () => {
       }
       expect(within(region).queryByRole("link")).not.toBeInTheDocument();
     }
-    expect(native.invoke).toHaveBeenCalledTimes(2);
+    expect(native.invoke).toHaveBeenCalledTimes(3);
     expect(native.invoke).toHaveBeenCalledWith("managed_newapi_status");
     expect(native.invoke).toHaveBeenCalledWith("welfare_checkin_list_sites");
+    expect(native.invoke).toHaveBeenCalledWith("pi_takeover_status", {
+      profileId: "default",
+    });
   });
 
   it("shows managed and external NewAPI as unavailable without start or connect controls", () => {

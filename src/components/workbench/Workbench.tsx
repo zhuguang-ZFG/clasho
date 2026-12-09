@@ -42,6 +42,7 @@ import { isTextEditableTarget } from "@/utils/domUtils";
 import { ReaderPane, type LeaveReader } from "./ReaderPane";
 import { WorkbenchSettings } from "./WorkbenchSettings";
 import { ManagedBackendCard } from "./ManagedBackendCard";
+import { PiTakeoverCard } from "./PiTakeoverCard";
 import "./workbench.css";
 
 const CompatibilityTools = lazy(() => import("@/App"));
@@ -432,6 +433,9 @@ export function Workbench({
               </Suspense>
             )}
             {area === "agent" && <ManagedBackendCard desktop={desktop} />}
+            {area === "agent" && agent === "pi" && (
+              <PiTakeoverCard desktop={desktop} />
+            )}
             {area === "agent" && (
               <div className="wb-agent" data-agent-detail={showAgentDetail}>
                 <section
