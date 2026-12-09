@@ -48,11 +48,11 @@
   "instrument": {
     "script": "validation/pi-desktop-preview/preflight_counter.py",
     "result": "pass",
-    "legal_upstream_accepted": 1,
-    "unauthorized_model_upstream_accepted": 1,
-    "unauthorized_path_upstream_accepted": 1,
+    "upstream_accepted_total": 1,
+    "unauthorized_upstream_accepted_delta": 0,
     "unauthorized_model_rejected_at_gate": 1,
-    "unauthorized_path_rejected_at_gate": 1
+    "unauthorized_path_rejected_at_gate": 1,
+    "missing_caller_key_rejected_at_gate": 1
   },
   "evidence": "evidence/pi-desktop-preview/20261210-task0-identity.json"
 }

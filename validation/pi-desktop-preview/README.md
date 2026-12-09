@@ -25,7 +25,7 @@
 ## 命令
 
 ```powershell
-# 计数仪器预检：合法请求上游计数 1；越权模型／路径上游计数保持 1（新增 0）
+# 计数仪器预检：合法请求上游计数 1；越权模型／路径／缺失 key 的上游新增计数保持 0
 python validation/pi-desktop-preview/preflight_counter.py
 
 # 空 Pi 档预检：确认版本、隔离写入和没有项目级模型覆盖
@@ -37,6 +37,8 @@ python validation/phase0/lab.py --lock validation/phase0/inputs.lock.json
 ```
 
 `prepare_agent_fixture.py` 使用临时目录并在结束时删除；若需要保留观察结果，加 `--keep` 并读取输出的 `agentDir`。
+
+仓库内的 `validation/phase0/inputs.lock.json` 是未完成模板，`lab.py` 对其返回 exit 2 / `unverified`；阶段 0 的真实运行锁在私有 VM 目录，公开证据只引用其发布摘要。
 
 ## 结论边界
 
