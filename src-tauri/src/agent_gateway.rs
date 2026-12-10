@@ -7,13 +7,14 @@
 
 use axum::{
     body::{Body, Bytes},
-    extract::{DefaultBodyLimit, State},
+    extract::{DefaultBodyLimit, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use bytes::Buf as _;
 use chrono::Utc;
 use futures::StreamExt;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -24,6 +25,7 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
+    pin::Pin,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -40,10 +42,22 @@ const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 const SCHEMA_VERSION: u32 = 1;
 const CONFIG_DIR: &str = "agent-gateway";
 const CONFIG_FILE: &str = "upstream.json";
-const REQUEST_ID_HEADER: &str = "x-clasho-request-id";
+const REQUEST_ID_HEADER: &str = "x-convia-request-id";
+/// Absolute lifetime of one request: from the moment its headers are parsed,
+/// through reading the request body, the upstream exchange, and the last
+/// response byte. It always wins over every other deadline and is never reset.
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(300);
 /// Deadline from upstream submission to the first deliverable body event.
 /// Response headers, SSE heartbeat comments, and empty role frames do not count.
 const FIRST_EVENT_TIMEOUT: Duration = Duration::from_secs(60);
+/// Maximum quiet period after the first deliverable event. Only semantic SSE
+/// progress refreshes it: heartbeat comments, role-only frames, and partial
+/// events leave it untouched.
+const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(45);
+/// Internal cap for one buffered SSE event (and for one buffered non-stream
+/// body while the first event is awaited). A peer that exceeds it is rejected
+/// instead of growing gateway memory without bound.
+const MAX_BUFFERED_EVENT_BYTES: usize = MAX_BODY_BYTES;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum GatewayError {
@@ -102,7 +116,9 @@ struct KeyRecord {
 }
 
 /// In-memory key registry. The secret is returned once and only its SHA-256
-/// digest is retained; no secret is serialized or logged.
+/// digest is retained; no secret is serialized or logged. Issuing a key for a
+/// newer route generation retires that profile's earlier generations so a
+/// rotated preview cannot dispatch new requests with an old secret.
 #[derive(Default)]
 pub(crate) struct CallerKeyStore {
     records: Mutex<Vec<KeyRecord>>,
@@ -119,15 +135,20 @@ impl CallerKeyStore {
         bytes.fill(0);
         let digest: [u8; 32] = Sha256::digest(secret.as_bytes()).into();
         let key_id = Uuid::new_v4();
-        self.records
-            .lock()
-            .map_err(|_| GatewayError::Io)?
-            .push(KeyRecord {
-                key_id,
-                digest,
-                grant: grant.clone(),
-                revoked: false,
-            });
+        let mut records = self.records.lock().map_err(|_| GatewayError::Io)?;
+        for record in records.iter_mut() {
+            if record.grant.profile_id == grant.profile_id
+                && record.grant.route_revision != grant.route_revision
+            {
+                record.revoked = true;
+            }
+        }
+        records.push(KeyRecord {
+            key_id,
+            digest,
+            grant: grant.clone(),
+            revoked: false,
+        });
         Ok(IssuedCallerKey { secret, key_id })
     }
 
@@ -160,6 +181,20 @@ impl CallerKeyStore {
         }
         revoked
     }
+
+    /// Re-checks revocation and the granted route revision immediately before
+    /// a request is dispatched. A key revoked after authentication must not
+    /// send a new request.
+    fn is_dispatchable(&self, key_id: Uuid, route_revision: &str) -> bool {
+        let Ok(records) = self.records.lock() else {
+            return false;
+        };
+        records.iter().any(|record| {
+            record.key_id == key_id
+                && !record.revoked
+                && record.grant.route_revision == route_revision
+        })
+    }
 }
 
 fn validate_grant(grant: &CallerGrant) -> Result<(), GatewayError> {
@@ -188,8 +223,10 @@ fn validate_grant(grant: &CallerGrant) -> Result<(), GatewayError> {
 pub(crate) struct GatewayConfig {
     upstream_base_url: Option<Url>,
     evidence_root: Option<PathBuf>,
-    /// Private so only in-module tests can shorten the deadline.
+    /// Private so only in-module tests can shorten the deadlines.
     first_event_timeout: Duration,
+    stream_idle_timeout: Duration,
+    total_timeout: Duration,
 }
 
 impl GatewayConfig {
@@ -204,6 +241,8 @@ impl GatewayConfig {
             upstream_base_url,
             evidence_root,
             first_event_timeout: FIRST_EVENT_TIMEOUT,
+            stream_idle_timeout: STREAM_IDLE_TIMEOUT,
+            total_timeout: TOTAL_TIMEOUT,
         })
     }
 }
@@ -420,6 +459,7 @@ impl AgentGateway {
         let app = Router::new()
             .route("/v1/chat/completions", post(chat_completions))
             .route("/v1/models", get(models))
+            .fallback(unsupported_protocol)
             .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
             .with_state(state);
         log::info!("[AgentGateway] listening on {addr}");
@@ -469,12 +509,85 @@ impl Drop for AgentGateway {
     }
 }
 
-async fn chat_completions(
-    State(state): State<GatewayState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
+async fn unsupported_protocol(State(state): State<GatewayState>, request: Request) -> Response {
+    let path = request.uri().path();
+    if path != "/v1" && !path.starts_with("/v1/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let request_id = Uuid::new_v4().to_string();
+    let evidence = AttemptEvidence::result(
+        &request_id,
+        "rejected_protocol",
+        Some(StatusCode::BAD_REQUEST.as_u16()),
+        0,
+    );
+    state.evidence.record(&evidence);
+    error_response(
+        StatusCode::BAD_REQUEST,
+        "unsupported_protocol",
+        "This API protocol is not supported by the managed gateway.",
+        &request_id,
+    )
+}
+
+async fn chat_completions(State(state): State<GatewayState>, request: Request) -> Response {
+    // The absolute lifetime starts with the request headers: reading the body,
+    // contacting the upstream, streaming, and writing the response all share it.
+    let deadline = tokio::time::Instant::now() + state.config.total_timeout;
+    let request_id = Uuid::new_v4().to_string();
+    let (parts, body) = request.into_parts();
+    let headers = parts.headers;
+    let body = match read_request_body(&headers, body, deadline).await {
+        Ok(body) => body,
+        Err(BodyRejected::Timeout) => {
+            let mut evidence = AttemptEvidence::result(
+                &request_id,
+                "timeout",
+                Some(StatusCode::GATEWAY_TIMEOUT.as_u16()),
+                0,
+            );
+            evidence.delivery = Some("not_sent");
+            evidence.timeout_phase = Some("total");
+            state.evidence.record(&evidence);
+            return error_response_with_type(
+                StatusCode::GATEWAY_TIMEOUT,
+                "api_error",
+                "request_timeout",
+                "The request body was not received before the deadline.",
+                &request_id,
+            );
+        }
+        Err(BodyRejected::TooLarge) => {
+            let evidence = AttemptEvidence::result(
+                &request_id,
+                "rejected_body",
+                Some(StatusCode::PAYLOAD_TOO_LARGE.as_u16()),
+                0,
+            );
+            state.evidence.record(&evidence);
+            return error_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request_body_too_large",
+                "The request body is larger than the gateway accepts.",
+                &request_id,
+            );
+        }
+        Err(BodyRejected::Closed) => {
+            let evidence = AttemptEvidence::result(
+                &request_id,
+                "rejected_body",
+                Some(StatusCode::BAD_REQUEST.as_u16()),
+                0,
+            );
+            state.evidence.record(&evidence);
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "The request body could not be read.",
+                &request_id,
+            );
+        }
+    };
     let auth = authenticate(&state.keys, &headers);
     let (key_id, grant) = match auth {
         Some(auth) => auth,
@@ -488,8 +601,9 @@ async fn chat_completions(
             );
             evidence.requested_model = requested.as_deref();
             state.evidence.record(&evidence);
-            return error_response(
+            return error_response_with_type(
                 StatusCode::UNAUTHORIZED,
+                "authentication_error",
                 "invalid_caller_key",
                 "A valid caller key is required.",
                 &request_id,
@@ -512,7 +626,7 @@ async fn chat_completions(
             state.evidence.record(&evidence);
             return error_response(
                 StatusCode::BAD_REQUEST,
-                "invalid_json",
+                "invalid_request",
                 "The request body must be a JSON object.",
                 &request_id,
             );
@@ -522,7 +636,7 @@ async fn chat_completions(
         let mut evidence = AttemptEvidence::result(
             &request_id,
             "rejected_model",
-            Some(StatusCode::FORBIDDEN.as_u16()),
+            Some(StatusCode::BAD_REQUEST.as_u16()),
             0,
         );
         evidence.profile_id = Some(&grant.profile_id);
@@ -530,9 +644,9 @@ async fn chat_completions(
         evidence.grant_revision = Some(&grant.route_revision);
         state.evidence.record(&evidence);
         return error_response(
-            StatusCode::FORBIDDEN,
-            "model_not_granted",
-            "The caller key is not granted this model.",
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "The request body must name a model.",
             &request_id,
         );
     };
@@ -550,7 +664,7 @@ async fn chat_completions(
         state.evidence.record(&evidence);
         return error_response(
             StatusCode::FORBIDDEN,
-            "model_not_granted",
+            "scope_denied",
             "The caller key is not granted this model.",
             &request_id,
         );
@@ -570,9 +684,10 @@ async fn chat_completions(
         evidence.requested_model = Some(model);
         evidence.stream = stream;
         state.evidence.record(&evidence);
-        return error_response(
+        return error_response_with_type(
             StatusCode::SERVICE_UNAVAILABLE,
-            "upstream_unavailable",
+            "api_error",
+            "backend_unavailable",
             "No managed upstream is configured.",
             &request_id,
         );
@@ -580,14 +695,37 @@ async fn chat_completions(
     let endpoint = match upstream_endpoint(base, "chat/completions") {
         Ok(endpoint) => endpoint,
         Err(_) => {
-            return error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "invalid_upstream",
+            return error_response_with_type(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "api_error",
+                "backend_unavailable",
                 "The managed upstream configuration is invalid.",
                 &request_id,
             )
         }
     };
+
+    if !state.keys.is_dispatchable(key_id, &grant.route_revision) {
+        let mut evidence = AttemptEvidence::result(
+            &request_id,
+            "rejected_auth",
+            Some(StatusCode::UNAUTHORIZED.as_u16()),
+            0,
+        );
+        evidence.profile_id = Some(&grant.profile_id);
+        evidence.caller_key_id = Some(key_id.to_string());
+        evidence.grant_revision = Some(&grant.route_revision);
+        evidence.requested_model = Some(model);
+        evidence.stream = stream;
+        state.evidence.record(&evidence);
+        return error_response_with_type(
+            StatusCode::UNAUTHORIZED,
+            "authentication_error",
+            "invalid_caller_key",
+            "The caller key is no longer valid.",
+            &request_id,
+        );
+    }
 
     let mut intent = AttemptEvidence::result(&request_id, "forwarding", None, 1);
     intent.phase = "intent";
@@ -609,32 +747,50 @@ async fn chat_completions(
         request = request.header(header::ACCEPT, accept);
     }
 
-    let deadline = tokio::time::Instant::now() + state.config.first_event_timeout;
-    let response = match tokio::time::timeout_at(deadline, request.send()).await {
+    // The first-event window starts when the request is submitted, and it can
+    // never extend the absolute deadline that started at the request headers.
+    let first_event_deadline =
+        (tokio::time::Instant::now() + state.config.first_event_timeout).min(deadline);
+    let response = match tokio::time::timeout_at(first_event_deadline, request.send()).await {
         Ok(Ok(response)) => response,
         Ok(Err(error)) => {
             log::warn!("[AgentGateway] upstream request failed: {error}");
+            let not_sent = error.is_connect();
+            let (response_status, code, message) = if not_sent {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "backend_unavailable",
+                    "The managed upstream is not accepting requests.",
+                )
+            } else {
+                (
+                    StatusCode::BAD_GATEWAY,
+                    "upstream_outcome_unknown",
+                    "The managed upstream did not accept the request.",
+                )
+            };
             let mut evidence = AttemptEvidence::result(
                 &request_id,
-                "upstream_unavailable",
-                Some(StatusCode::BAD_GATEWAY.as_u16()),
+                if not_sent {
+                    "upstream_unavailable"
+                } else {
+                    "unknown"
+                },
+                Some(response_status.as_u16()),
                 1,
             );
             evidence.profile_id = Some(&grant.profile_id);
             evidence.caller_key_id = Some(key_id.to_string());
             evidence.grant_revision = Some(&grant.route_revision);
             evidence.requested_model = Some(model);
-            evidence.delivery = Some(if error.is_connect() {
-                "not_sent"
-            } else {
-                "unknown"
-            });
+            evidence.delivery = Some(if not_sent { "not_sent" } else { "unknown" });
             evidence.stream = stream;
             state.evidence.record(&evidence);
-            return error_response(
-                StatusCode::BAD_GATEWAY,
-                "upstream_unavailable",
-                "The managed upstream did not accept the request.",
+            return error_response_with_type(
+                response_status,
+                "api_error",
+                code,
+                message,
                 &request_id,
             );
         }
@@ -647,6 +803,7 @@ async fn chat_completions(
                 model,
                 stream,
                 None,
+                deadline_phase(first_event_deadline, deadline),
             )
         }
     };
@@ -671,23 +828,53 @@ async fn chat_completions(
         evidence.stream = stream;
         evidence.backend_request_id = backend_request_id;
         state.evidence.record(&evidence);
-        let stream = response
-            .bytes_stream()
-            .map(|chunk| chunk.map_err(io::Error::other));
-        return upstream_response(
-            status,
-            content_type,
-            cache_control,
-            request_id,
-            Body::from_stream(stream),
-        );
+
+        let retry_after = if status == StatusCode::TOO_MANY_REQUESTS {
+            let mut values = response.headers().get_all(header::RETRY_AFTER).iter();
+            match (values.next(), values.next()) {
+                (Some(value), None) if valid_retry_after(value) => Some(value.clone()),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let (safe_status, error_type, code, message) = match status {
+            StatusCode::TOO_MANY_REQUESTS => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limit_error",
+                "rate_limited",
+                "The managed upstream rate-limited the request.",
+            ),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => (
+                StatusCode::BAD_GATEWAY,
+                "api_error",
+                "upstream_auth_failed",
+                "The managed upstream rejected its authentication.",
+            ),
+            _ => (
+                StatusCode::BAD_GATEWAY,
+                "api_error",
+                "upstream_rejected",
+                "The managed upstream rejected the request.",
+            ),
+        };
+        let mut safe_response =
+            error_response_with_type(safe_status, error_type, code, message, &request_id);
+        if let Some(retry_after) = retry_after {
+            safe_response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, retry_after);
+        }
+        return safe_response;
     }
 
     // Commit a 2xx only after the first deliverable event: a qualifying SSE
     // event for streaming requests, or a complete valid JSON body otherwise.
     let mut body_stream = Box::pin(response.bytes_stream());
     let first_event =
-        match wait_for_first_event(&mut body_stream, deadline, stream == Some(true)).await {
+        match wait_for_first_event(&mut body_stream, first_event_deadline, stream == Some(true))
+            .await
+        {
             FirstEvent::Ready(buffer) => buffer,
             FirstEvent::TimedOut => {
                 return first_event_timeout_response(
@@ -698,7 +885,32 @@ async fn chat_completions(
                     model,
                     stream,
                     backend_request_id,
+                    deadline_phase(first_event_deadline, deadline),
                 )
+            }
+            FirstEvent::Overflow => {
+                log::warn!("[AgentGateway] upstream sent an over-limit response before delivery");
+                let mut evidence = AttemptEvidence::result(
+                    &request_id,
+                    "stream_overflow",
+                    Some(StatusCode::BAD_GATEWAY.as_u16()),
+                    1,
+                );
+                evidence.profile_id = Some(&grant.profile_id);
+                evidence.caller_key_id = Some(key_id.to_string());
+                evidence.grant_revision = Some(&grant.route_revision);
+                evidence.requested_model = Some(model);
+                evidence.delivery = Some("possibly_sent");
+                evidence.stream = stream;
+                evidence.backend_request_id = backend_request_id;
+                state.evidence.record(&evidence);
+                return error_response_with_type(
+                    StatusCode::BAD_GATEWAY,
+                    "api_error",
+                    "upstream_outcome_unknown",
+                    "The managed upstream sent a response the gateway cannot buffer.",
+                    &request_id,
+                );
             }
             FirstEvent::Closed | FirstEvent::Failed => {
                 let mut evidence = AttemptEvidence::result(
@@ -715,8 +927,9 @@ async fn chat_completions(
                 evidence.stream = stream;
                 evidence.backend_request_id = backend_request_id;
                 state.evidence.record(&evidence);
-                return error_response(
+                return error_response_with_type(
                     StatusCode::BAD_GATEWAY,
+                    "api_error",
                     "upstream_outcome_unknown",
                     "The managed upstream connection ended before a response was available.",
                     &request_id,
@@ -731,10 +944,34 @@ async fn chat_completions(
     evidence.requested_model = Some(model);
     evidence.delivery = Some("started");
     evidence.stream = stream;
-    evidence.backend_request_id = backend_request_id;
+    evidence.backend_request_id = backend_request_id.clone();
     state.evidence.record(&evidence);
+    let initial_terminal = stream == Some(true) && sse_body_has_terminal(&first_event);
 
-    let rest = body_stream.map(|chunk| chunk.map_err(io::Error::other));
+    let rest: Pin<Box<dyn futures::Stream<Item = Result<Bytes, io::Error>> + Send>> =
+        if stream == Some(true) {
+            Box::pin(sse_relay(
+                body_stream,
+                deadline,
+                state.config.stream_idle_timeout,
+                initial_terminal,
+                RelayEvidence {
+                    writer: state.evidence.clone(),
+                    request_id: request_id.clone(),
+                    profile_id: grant.profile_id.clone(),
+                    caller_key_id: key_id.to_string(),
+                    grant_revision: grant.route_revision.clone(),
+                    requested_model: model.to_string(),
+                    stream,
+                    backend_request_id: backend_request_id.clone(),
+                },
+                status.as_u16(),
+            ))
+        } else {
+            // A non-stream body is fully buffered before delivery, so the tail
+            // is empty: the absolute deadline already covered every byte.
+            Box::pin(futures::stream::empty())
+        };
     let body =
         futures::stream::once(async move { Ok::<Bytes, io::Error>(first_event) }).chain(rest);
     upstream_response(
@@ -746,19 +983,74 @@ async fn chat_completions(
     )
 }
 
+/// Request-body read outcome. The read is bounded by the absolute deadline
+/// and by `MAX_BODY_BYTES`, and no upstream attempt happens on any failure.
+enum BodyRejected {
+    Timeout,
+    TooLarge,
+    Closed,
+}
+
+/// Buffers at most `MAX_BODY_BYTES` and gives up at the absolute deadline,
+/// which started before the first body byte was read.
+async fn read_request_body(
+    headers: &HeaderMap,
+    body: Body,
+    deadline: tokio::time::Instant,
+) -> Result<Bytes, BodyRejected> {
+    if headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .is_some_and(|length| length > MAX_BODY_BYTES as u64)
+    {
+        return Err(BodyRejected::TooLarge);
+    }
+    let mut stream = body.into_data_stream();
+    let mut buffer = bytes::BytesMut::new();
+    loop {
+        match tokio::time::timeout_at(deadline, stream.next()).await {
+            Err(_) => return Err(BodyRejected::Timeout),
+            Ok(None) => return Ok(buffer.freeze()),
+            Ok(Some(Err(_))) => return Err(BodyRejected::Closed),
+            Ok(Some(Ok(chunk))) => {
+                if buffer.len() + chunk.len() > MAX_BODY_BYTES {
+                    return Err(BodyRejected::TooLarge);
+                }
+                buffer.extend_from_slice(&chunk);
+            }
+        }
+    }
+}
+
+/// The total deadline wins whenever it coincides with another deadline.
+fn deadline_phase(reached: tokio::time::Instant, total: tokio::time::Instant) -> &'static str {
+    if reached >= total {
+        "total"
+    } else {
+        "first_event"
+    }
+}
+
 enum FirstEvent {
     Ready(Bytes),
     TimedOut,
+    Overflow,
     Closed,
     Failed,
 }
 
+/// Waits for the first deliverable byte under `deadline`, buffering at most
+/// `MAX_BUFFERED_EVENT_BYTES`. Streaming progress is scanned incrementally, so
+/// a run of heartbeats or role-only frames neither satisfies the deadline nor
+/// grows gateway memory without bound.
 async fn wait_for_first_event(
     body: &mut (impl futures::Stream<Item = Result<Bytes, reqwest::Error>> + Unpin),
     deadline: tokio::time::Instant,
     streaming: bool,
 ) -> FirstEvent {
     let mut buffer = bytes::BytesMut::new();
+    let mut scanned = 0_usize;
     loop {
         match tokio::time::timeout_at(deadline, body.next()).await {
             Err(_) => return FirstEvent::TimedOut,
@@ -777,11 +1069,263 @@ async fn wait_for_first_event(
                     continue;
                 }
                 buffer.extend_from_slice(&chunk);
-                if streaming && first_deliverable_sse_event_end(&buffer).is_some() {
-                    return FirstEvent::Ready(buffer.freeze());
+                if streaming {
+                    let mut deliverable = false;
+                    while let Some((end, event)) = next_sse_event(&buffer, scanned) {
+                        scanned = end;
+                        if sse_event_is_deliverable(event) {
+                            deliverable = true;
+                            break;
+                        }
+                    }
+                    if deliverable {
+                        return FirstEvent::Ready(buffer.freeze());
+                    }
+                }
+                if buffer.len() > MAX_BUFFERED_EVENT_BYTES {
+                    return FirstEvent::Overflow;
                 }
             }
         }
+    }
+}
+
+/// Terminal states of one relayed response body. Each one is appended to the
+/// evidence log at most once and only when it is observable.
+enum RelayOutcome {
+    Completed,
+    Interrupted,
+    Overflow,
+    IdleTimeout,
+    TotalTimeout,
+}
+
+impl RelayOutcome {
+    fn fields(&self) -> (&'static str, &'static str, Option<&'static str>) {
+        match self {
+            Self::Completed => ("completed", "completed", None),
+            Self::Interrupted => ("stream_interrupted", "interrupted", None),
+            Self::Overflow => ("stream_overflow", "interrupted", None),
+            Self::IdleTimeout => ("timeout", "interrupted", Some("stream_idle")),
+            Self::TotalTimeout => ("timeout", "interrupted", Some("total")),
+        }
+    }
+}
+
+/// Owned copy of the attribution already attached to the `forwarded` row, so a
+/// terminal row can be appended without borrowing per-request state.
+struct RelayEvidence {
+    writer: Arc<EvidenceWriter>,
+    request_id: String,
+    profile_id: String,
+    caller_key_id: String,
+    grant_revision: String,
+    requested_model: String,
+    stream: Option<bool>,
+    backend_request_id: Option<String>,
+}
+
+impl RelayEvidence {
+    fn record(&self, outcome: &str, delivery: &str, timeout_phase: Option<&str>, http_status: u16) {
+        let mut evidence = AttemptEvidence::result(&self.request_id, outcome, Some(http_status), 1);
+        evidence.profile_id = Some(&self.profile_id);
+        evidence.caller_key_id = Some(self.caller_key_id.clone());
+        evidence.grant_revision = Some(&self.grant_revision);
+        evidence.requested_model = Some(&self.requested_model);
+        evidence.delivery = Some(delivery);
+        evidence.timeout_phase = timeout_phase;
+        evidence.stream = self.stream;
+        evidence.backend_request_id = self.backend_request_id.clone();
+        // Terminal rows carry state only: never upstream body, error text, or URL.
+        self.writer.record(&evidence);
+    }
+}
+
+/// Relayed SSE body. Bytes are forwarded verbatim; a bounded side buffer only
+/// tracks semantic progress and the terminal `[DONE]`.
+struct SseRelay {
+    inner: Pin<Box<dyn futures::Stream<Item = Result<Bytes, reqwest::Error>> + Send>>,
+    pending: bytes::BytesMut,
+    idle_timeout: Duration,
+    idle_deadline: tokio::time::Instant,
+    deadline: tokio::time::Instant,
+    terminal: bool,
+    finished: bool,
+    status: u16,
+    evidence: RelayEvidence,
+}
+
+impl SseRelay {
+    /// Returns `true` when the peer exceeded the per-event buffer cap.
+    fn observe(&mut self, chunk: &[u8]) -> bool {
+        self.pending.extend_from_slice(chunk);
+        let scan = scan_sse_events(&self.pending);
+        if scan.consumed > 0 {
+            self.pending.advance(scan.consumed);
+        }
+        if scan.terminal {
+            self.terminal = true;
+        }
+        if scan.progressed || scan.terminal {
+            self.idle_deadline = tokio::time::Instant::now() + self.idle_timeout;
+        }
+        scan.overflow || self.pending.len() > MAX_BUFFERED_EVENT_BYTES
+    }
+
+    fn finish(&mut self, outcome: RelayOutcome) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        let (name, delivery, phase) = outcome.fields();
+        self.evidence.record(name, delivery, phase, self.status);
+    }
+}
+
+impl Drop for SseRelay {
+    /// A body dropped before any terminal state means the caller went away.
+    /// The guard records that fact, and dropping the inner stream releases the
+    /// upstream connection. No plaintext is recorded.
+    fn drop(&mut self) {
+        if !self.finished {
+            self.finished = true;
+            self.evidence
+                .record("client_cancelled", "cancelled", None, self.status);
+        }
+    }
+}
+
+fn sse_relay(
+    stream: Pin<Box<dyn futures::Stream<Item = Result<Bytes, reqwest::Error>> + Send>>,
+    deadline: tokio::time::Instant,
+    idle_timeout: Duration,
+    initial_terminal: bool,
+    evidence: RelayEvidence,
+    status: u16,
+) -> impl futures::Stream<Item = Result<Bytes, io::Error>> {
+    let state = SseRelay {
+        inner: stream,
+        pending: bytes::BytesMut::new(),
+        idle_timeout,
+        idle_deadline: tokio::time::Instant::now() + idle_timeout,
+        deadline,
+        terminal: initial_terminal,
+        finished: false,
+        status,
+        evidence,
+    };
+    futures::stream::unfold(state, |mut state| async move {
+        loop {
+            if state.finished {
+                return None;
+            }
+            let now = tokio::time::Instant::now();
+            if now >= state.deadline {
+                let error = deadline_failure(&mut state, true);
+                return Some((Err(error), state));
+            }
+            // Once `[DONE]` is relayed, only trailing bytes may follow and the
+            // absolute deadline is the sole remaining bound.
+            let limit = if state.terminal {
+                state.deadline
+            } else {
+                state.idle_deadline.min(state.deadline)
+            };
+            if now >= limit {
+                let total = limit == state.deadline;
+                let error = deadline_failure(&mut state, total);
+                return Some((Err(error), state));
+            }
+            match tokio::time::timeout_at(limit, state.inner.next()).await {
+                Err(_) => {
+                    let total = limit == state.deadline;
+                    let error = deadline_failure(&mut state, total);
+                    return Some((Err(error), state));
+                }
+                Ok(None) => {
+                    if state.terminal {
+                        state.finish(RelayOutcome::Completed);
+                        return None;
+                    }
+                    state.finish(RelayOutcome::Interrupted);
+                    return Some((
+                        Err(io::Error::new(
+                            io::ErrorKind::UnexpectedEof,
+                            "stream_interrupted",
+                        )),
+                        state,
+                    ));
+                }
+                Ok(Some(Err(_))) => {
+                    log::warn!("[AgentGateway] upstream stream ended before completion");
+                    state.finish(RelayOutcome::Interrupted);
+                    return Some((Err(io::Error::other("stream_interrupted")), state));
+                }
+                Ok(Some(Ok(chunk))) => {
+                    if chunk.is_empty() {
+                        continue;
+                    }
+                    if state.observe(&chunk) {
+                        state.finish(RelayOutcome::Overflow);
+                        return Some((Err(io::Error::other("stream_event_too_large")), state));
+                    }
+                    return Some((Ok(chunk), state));
+                }
+            }
+        }
+    })
+}
+
+/// Accepts the two legal `Retry-After` forms: decimal delay seconds or an
+/// IMF-fixdate. The date must round-trip exactly so sloppy abbreviations do
+/// not pass as a verifiable hint.
+fn valid_retry_after(value: &HeaderValue) -> bool {
+    let Ok(text) = value.to_str() else {
+        return false;
+    };
+    if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return true;
+    }
+    chrono::NaiveDateTime::parse_from_str(text, "%a, %d %b %Y %H:%M:%S GMT")
+        .is_ok_and(|parsed| parsed.format("%a, %d %b %Y %H:%M:%S GMT").to_string() == text)
+}
+
+fn deadline_failure(state: &mut SseRelay, total: bool) -> io::Error {
+    if total {
+        state.finish(RelayOutcome::TotalTimeout);
+        io::Error::new(io::ErrorKind::TimedOut, "upstream_total_deadline_exceeded")
+    } else {
+        state.finish(RelayOutcome::IdleTimeout);
+        io::Error::new(io::ErrorKind::TimedOut, "upstream_stream_idle")
+    }
+}
+
+struct SseScan {
+    consumed: usize,
+    progressed: bool,
+    terminal: bool,
+    overflow: bool,
+}
+
+/// Scans only complete events; a trailing partial event stays buffered.
+fn scan_sse_events(buffer: &[u8]) -> SseScan {
+    let mut consumed = 0;
+    let mut progressed = false;
+    let mut terminal = false;
+    while let Some((end, event)) = next_sse_event(buffer, consumed) {
+        if sse_event_is_terminal(event) {
+            terminal = true;
+            progressed = true;
+        } else if sse_event_is_deliverable(event) {
+            progressed = true;
+        }
+        consumed = end;
+    }
+    SseScan {
+        consumed,
+        progressed,
+        terminal,
+        overflow: buffer.len() - consumed > MAX_BUFFERED_EVENT_BYTES,
     }
 }
 
@@ -790,20 +1334,6 @@ fn is_complete_chat_completion(buffer: &[u8]) -> bool {
         serde_json::from_slice::<Value>(buffer),
         Ok(Value::Object(_))
     )
-}
-
-/// Returns the end offset of the first complete SSE event that carries
-/// deliverable content. Heartbeats, comments, and empty role-only frames do not
-/// qualify, so a stall after them still hits the first-event deadline.
-fn first_deliverable_sse_event_end(buffer: &[u8]) -> Option<usize> {
-    let mut start = 0;
-    while let Some((end, event)) = next_sse_event(buffer, start) {
-        if sse_event_is_deliverable(event) {
-            return Some(end);
-        }
-        start = end;
-    }
-    None
 }
 
 fn next_sse_event(buffer: &[u8], start: usize) -> Option<(usize, &[u8])> {
@@ -861,6 +1391,35 @@ fn sse_event_is_deliverable(event: &[u8]) -> bool {
     json_event_is_deliverable(&value)
 }
 
+fn sse_event_is_terminal(event: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(event) else {
+        return false;
+    };
+    let mut data = String::new();
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let Some(value) = line.strip_prefix("data:") else {
+            continue;
+        };
+        if !data.is_empty() {
+            data.push('\n');
+        }
+        data.push_str(value.strip_prefix(' ').unwrap_or(value));
+    }
+    data.trim() == "[DONE]"
+}
+
+fn sse_body_has_terminal(buffer: &[u8]) -> bool {
+    let mut start = 0;
+    while let Some((end, event)) = next_sse_event(buffer, start) {
+        if sse_event_is_terminal(event) {
+            return true;
+        }
+        start = end;
+    }
+    false
+}
+
 fn json_event_is_deliverable(value: &Value) -> bool {
     if value.get("error").is_some_and(|error| !error.is_null()) {
         return true;
@@ -908,8 +1467,9 @@ fn first_event_timeout_response(
     model: &str,
     stream: Option<bool>,
     backend_request_id: Option<String>,
+    timeout_phase: &str,
 ) -> Response {
-    log::warn!("[AgentGateway] upstream first-event deadline exceeded");
+    log::warn!("[AgentGateway] upstream response deadline exceeded");
     let mut evidence = AttemptEvidence::result(
         request_id,
         "unknown",
@@ -921,7 +1481,7 @@ fn first_event_timeout_response(
     evidence.grant_revision = Some(&grant.route_revision);
     evidence.requested_model = Some(model);
     evidence.delivery = Some("possibly_sent");
-    evidence.timeout_phase = Some("first_event");
+    evidence.timeout_phase = Some(timeout_phase);
     evidence.stream = stream;
     evidence.backend_request_id = backend_request_id;
     state.evidence.record(&evidence);
@@ -929,7 +1489,7 @@ fn first_event_timeout_response(
         StatusCode::GATEWAY_TIMEOUT,
         "api_error",
         "upstream_outcome_unknown",
-        "The managed upstream did not deliver a response before the first-event deadline.",
+        "The managed upstream did not deliver a response before its deadline.",
         request_id,
     )
 }
@@ -964,8 +1524,9 @@ async fn models(State(state): State<GatewayState>, headers: HeaderMap) -> Respon
             0,
         );
         state.evidence.record(&evidence);
-        return error_response(
+        return error_response_with_type(
             StatusCode::UNAUTHORIZED,
+            "authentication_error",
             "invalid_caller_key",
             "A valid caller key is required.",
             &request_id,
@@ -1238,6 +1799,41 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(upstream.count.load(Ordering::SeqCst), 0);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "authentication_error");
+        assert_eq!(body["error"]["code"], "invalid_caller_key");
+    }
+
+    #[test]
+    fn dispatch_requires_a_live_matching_revision() {
+        let store = CallerKeyStore::default();
+        let key = store.issue(grant()).unwrap();
+        assert!(store.is_dispatchable(key.key_id(), "generation-1"));
+        assert!(!store.is_dispatchable(key.key_id(), "generation-2"));
+        assert!(!store.is_dispatchable(Uuid::new_v4(), "generation-1"));
+        assert!(store.revoke(key.key_id()));
+        assert!(!store.is_dispatchable(key.key_id(), "generation-1"));
+    }
+
+    #[test]
+    fn a_new_route_generation_retires_earlier_profile_keys() {
+        let store = CallerKeyStore::default();
+        let (first_secret, first_id) = store.issue(grant()).unwrap().into_secret();
+        let (same_generation, same_id) = store.issue(grant()).unwrap().into_secret();
+        assert!(store.is_dispatchable(first_id, "generation-1"));
+        assert!(store.is_dispatchable(same_id, "generation-1"));
+        assert!(store.authenticate(&first_secret).is_some());
+        assert!(store.authenticate(&same_generation).is_some());
+
+        let mut rotated = grant();
+        rotated.route_revision = "generation-2".to_string();
+        let (rotated_secret, rotated_id) = store.issue(rotated).unwrap().into_secret();
+        assert!(store.authenticate(&first_secret).is_none());
+        assert!(store.authenticate(&same_generation).is_none());
+        assert_eq!(store.authenticate(&rotated_secret).unwrap().0, rotated_id);
+        assert!(!store.is_dispatchable(first_id, "generation-1"));
+        assert!(!store.is_dispatchable(same_id, "generation-1"));
+        assert!(store.is_dispatchable(rotated_id, "generation-2"));
     }
 
     #[tokio::test]
@@ -1255,8 +1851,18 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(upstream.count.load(Ordering::SeqCst), 0);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "invalid_request_error");
+        assert_eq!(body["error"]["code"], "unsupported_protocol");
+
+        let unrelated = client()
+            .get(format!("{}/health", gateway.base_url()))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(unrelated.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -1276,6 +1882,31 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(upstream.count.load(Ordering::SeqCst), 0);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "invalid_request_error");
+        assert_eq!(body["error"]["code"], "scope_denied");
+    }
+
+    #[tokio::test]
+    async fn missing_model_is_an_invalid_request() {
+        let upstream = spawn_upstream(200).await;
+        let temp = tempdir().unwrap();
+        let gateway = AgentGateway::start(config(upstream.addr, temp.path()), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"messages": []}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 0);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "invalid_request_error");
+        assert_eq!(body["error"]["code"], "invalid_request");
     }
 
     #[tokio::test]
@@ -1307,6 +1938,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn inbound_request_id_is_replaced() {
+        let upstream = spawn_upstream(200).await;
+        let temp = tempdir().unwrap();
+        let gateway = AgentGateway::start(config(upstream.addr, temp.path()), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .header(REQUEST_ID_HEADER, "forged-request-id")
+            .json(&json!({"model": "clasho-chat", "messages": []}))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let issued = response
+            .headers()
+            .get(REQUEST_ID_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .unwrap();
+        assert_ne!(issued, "forged-request-id");
+        assert_eq!(Uuid::parse_str(issued).unwrap().to_string(), issued);
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
     async fn upstream_error_is_not_retried() {
         let upstream = spawn_upstream(500).await;
         let temp = tempdir().unwrap();
@@ -1321,8 +1980,11 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "api_error");
+        assert_eq!(body["error"]["code"], "upstream_rejected");
     }
 
     #[tokio::test]
@@ -1343,11 +2005,15 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "api_error");
+        assert_eq!(body["error"]["code"], "backend_unavailable");
         let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
         let text = fs::read_to_string(path).unwrap();
         let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
         assert_eq!(last["outcome"], "upstream_unavailable");
+        assert_eq!(last["httpStatus"], 503);
         assert_eq!(last["requestedModel"], "clasho-chat");
         assert_eq!(last["delivery"], "not_sent");
         assert_eq!(last["attemptCount"], 1);
@@ -1545,6 +2211,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "api_error");
+        assert_eq!(body["error"]["code"], "backend_unavailable");
     }
 
     #[tokio::test]
@@ -1718,3 +2387,7 @@ mod tests {
         assert_eq!(error, GatewayError::PortConflict);
     }
 }
+
+#[cfg(test)]
+#[path = "agent_gateway/lifetime_tests.rs"]
+mod lifetime_tests;
