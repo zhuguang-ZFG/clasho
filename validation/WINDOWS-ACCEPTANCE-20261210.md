@@ -24,3 +24,6 @@
 
 ## 通用
 10. 在 Windows 上重跑 `pnpm typecheck`、`pnpm test:unit`、`cargo test --locked`。box 的 Linux 结果不能替代：`#[cfg(windows)]` 代码（例如 `managed_newapi/private_dir.rs` 的 ACL 分支）在 Linux 上根本没有编译。
+
+## clasho-desktop-reader（box/dev）：Gemini OAuth 凭据
+11. Gemini OAuth 凭据不再硬编码在 `src-tauri/src/services/subscription.rs` 里。要启用 Gemini 过期 token 的自动刷新，需要在运行环境设置 `CLASHO_GEMINI_OAUTH_CLIENT_ID` 和 `CLASHO_GEMINI_OAUTH_CLIENT_SECRET`。两个都设置了才会刷新；缺任何一个就跳过刷新、不发网络请求。如果此时也没有可用的旧 token，额度查询会返回「Gemini OAuth client not configured…」错误。请在 Windows 上用真实 Gemini 账号验证：配置后能刷新，未配置时不崩溃、错误信息清楚。
