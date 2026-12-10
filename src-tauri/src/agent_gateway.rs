@@ -797,13 +797,15 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
         Err(_) => {
             return first_event_timeout_response(
                 &state,
-                &request_id,
-                &grant,
-                key_id,
-                model,
-                stream,
-                None,
-                deadline_phase(first_event_deadline, deadline),
+                TimedOutRequest {
+                    request_id: &request_id,
+                    grant: &grant,
+                    key_id,
+                    model,
+                    stream,
+                    backend_request_id: None,
+                    timeout_phase: deadline_phase(first_event_deadline, deadline),
+                },
             )
         }
     };
@@ -879,13 +881,15 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
             FirstEvent::TimedOut => {
                 return first_event_timeout_response(
                     &state,
-                    &request_id,
-                    &grant,
-                    key_id,
-                    model,
-                    stream,
-                    backend_request_id,
-                    deadline_phase(first_event_deadline, deadline),
+                    TimedOutRequest {
+                        request_id: &request_id,
+                        grant: &grant,
+                        key_id,
+                        model,
+                        stream,
+                        backend_request_id,
+                        timeout_phase: deadline_phase(first_event_deadline, deadline),
+                    },
                 )
             }
             FirstEvent::Overflow => {
@@ -1459,16 +1463,26 @@ fn delta_has_deliverable_content(delta: &Value) -> bool {
             .is_some_and(|call| !call.is_null())
 }
 
-fn first_event_timeout_response(
-    state: &GatewayState,
-    request_id: &str,
-    grant: &CallerGrant,
+struct TimedOutRequest<'a> {
+    request_id: &'a str,
+    grant: &'a CallerGrant,
     key_id: Uuid,
-    model: &str,
+    model: &'a str,
     stream: Option<bool>,
     backend_request_id: Option<String>,
-    timeout_phase: &str,
-) -> Response {
+    timeout_phase: &'a str,
+}
+
+fn first_event_timeout_response(state: &GatewayState, timed_out: TimedOutRequest<'_>) -> Response {
+    let TimedOutRequest {
+        request_id,
+        grant,
+        key_id,
+        model,
+        stream,
+        backend_request_id,
+        timeout_phase,
+    } = timed_out;
     log::warn!("[AgentGateway] upstream response deadline exceeded");
     let mut evidence = AttemptEvidence::result(
         request_id,

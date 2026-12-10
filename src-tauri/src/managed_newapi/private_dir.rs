@@ -459,6 +459,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn verify_rejects_group_or_other_access() {
+        use std::os::unix::fs::PermissionsExt;
         let temp = tempdir().unwrap();
         let dir = temp.path().join("shared");
         ensure_private_dir(&dir).unwrap();
