@@ -294,6 +294,17 @@ fn apply_at(
     profile_id: &str,
     preview_id: &str,
 ) -> TakeoverResult<PiTakeoverStatus> {
+    apply_at_with_generation(config_root, profile_id, preview_id, &new_generation_id())
+}
+
+/// Same publish path as [`apply_at`] with a caller-supplied generation id so a
+/// pre-existing generation directory can be exercised deterministically.
+fn apply_at_with_generation(
+    config_root: &Path,
+    profile_id: &str,
+    preview_id: &str,
+    generation: &str,
+) -> TakeoverResult<PiTakeoverStatus> {
     let root = profile_root(config_root, profile_id)?;
     if !is_lower_hex_64(preview_id) {
         return Err(TakeoverError::PreviewMissing);
@@ -365,18 +376,17 @@ fn apply_at(
         return Err(TakeoverError::PreviewMissing);
     }
 
-    let generation = new_generation_id();
     let applied_at = chrono::Utc::now().to_rfc3339();
     let record = TakeoverRecord {
         schema_version: SCHEMA_VERSION,
-        generation: generation.clone(),
+        generation: generation.to_string(),
         source_dir: manifest.source_dir.clone(),
         source_digest: manifest.source_digest.clone(),
         defaults_before: manifest.defaults_before.clone(),
         defaults_after: manifest.defaults_after.clone(),
         applied_at,
     };
-    let generation_dir = root.join("generations").join(&generation);
+    let generation_dir = root.join("generations").join(generation);
     fs::create_dir_all(root.join("generations")).map_err(|_| TakeoverError::InvalidGeneration)?;
     if generation_dir.exists() {
         return Err(TakeoverError::InvalidGeneration);
@@ -1432,5 +1442,171 @@ mod tests {
 
         assert_eq!(error, TakeoverError::InvalidGeneration);
         assert!(!root.join("launches").join("launch-off-gateway").exists());
+    }
+
+    #[test]
+    fn apply_rejects_a_tampered_or_deleted_preview_before_any_write() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let root = profile_root_for(config.path());
+        let preview_dir = root.join("previews").join(&preview.preview_id);
+        let manifest_path = preview_dir.join("preview.json");
+        let original = fs::read(&manifest_path).expect("read preview manifest");
+
+        let mut manifest: Value =
+            serde_json::from_slice(&original).expect("parse preview manifest");
+        manifest["modelId"] = json!("tampered-model");
+        fs::write(
+            &manifest_path,
+            serde_json::to_vec(&manifest).expect("serialize preview manifest"),
+        )
+        .expect("tamper preview manifest");
+
+        assert_eq!(
+            apply_at(config.path(), "profile-1", &preview.preview_id)
+                .expect_err("a manifest that no longer binds its preview id must reject"),
+            TakeoverError::PreviewMissing
+        );
+
+        fs::write(&manifest_path, b"{ not json").expect("corrupt preview manifest");
+        assert_eq!(
+            apply_at(config.path(), "profile-1", &preview.preview_id)
+                .expect_err("corrupt manifest must reject"),
+            TakeoverError::PreviewMissing
+        );
+
+        fs::remove_dir_all(&preview_dir).expect("delete preview directory");
+        assert_eq!(
+            apply_at(config.path(), "profile-1", &preview.preview_id)
+                .expect_err("deleted preview must reject"),
+            TakeoverError::PreviewMissing
+        );
+
+        assert!(!root.join("active.json").exists());
+        assert!(!root.join("generations").exists());
+        assert_eq!(source_bytes(source.path()), before);
+    }
+
+    #[test]
+    fn apply_rejects_a_pre_created_generation_directory() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let root = profile_root_for(config.path());
+        let generation_dir = root.join("generations").join("collision-generation");
+        fs::create_dir_all(&generation_dir).expect("pre-create generation directory");
+
+        let error = apply_at_with_generation(
+            config.path(),
+            "profile-1",
+            &preview.preview_id,
+            "collision-generation",
+        )
+        .expect_err("an existing generation directory must reject");
+
+        assert_eq!(error, TakeoverError::InvalidGeneration);
+        assert!(generation_dir.is_dir());
+        assert_eq!(
+            fs::read_dir(root.join("generations"))
+                .expect("read generations")
+                .count(),
+            1
+        );
+        assert!(!root.join("active.json").exists());
+        assert!(root.join("previews").join(&preview.preview_id).is_dir());
+        assert_eq!(source_bytes(source.path()), before);
+    }
+
+    #[test]
+    fn apply_rejects_a_source_file_deleted_after_preview() {
+        for deleted in ["models.json", "settings.json"] {
+            let (config, source) = setup();
+            let preview = preview_at(config.path(), request(source.path())).expect("preview");
+            let survivor = if deleted == "models.json" {
+                "settings.json"
+            } else {
+                "models.json"
+            };
+            let survivor_bytes =
+                fs::read(source.path().join(survivor)).expect("read surviving source file");
+            fs::remove_file(source.path().join(deleted)).expect("delete source file");
+
+            let error = apply_at(config.path(), "profile-1", &preview.preview_id)
+                .expect_err("a source file deleted after preview must reject");
+
+            assert_eq!(error, TakeoverError::SourceChanged, "{deleted}");
+            assert!(!source.path().join(deleted).exists());
+            assert_eq!(
+                fs::read(source.path().join(survivor)).expect("read surviving source file"),
+                survivor_bytes
+            );
+            let root = profile_root_for(config.path());
+            assert!(!root.join("active.json").exists());
+            assert!(!root.join("generations").exists());
+        }
+    }
+
+    #[test]
+    fn restore_without_an_active_pointer_is_idempotent() {
+        let (config, source) = setup();
+        let root = profile_root_for(config.path());
+
+        assert_eq!(
+            restore_at(config.path(), "profile-1")
+                .expect("first restore")
+                .state,
+            PiTakeoverState::None
+        );
+        assert_eq!(
+            restore_at(config.path(), "profile-1")
+                .expect("second restore")
+                .state,
+            PiTakeoverState::None
+        );
+        assert!(!root.exists());
+
+        apply_preview(config.path(), source.path());
+        let generation = status_at(config.path(), "profile-1")
+            .expect("status")
+            .active_generation
+            .expect("active generation");
+        restore_at(config.path(), "profile-1").expect("restore active profile");
+
+        let repeated = restore_at(config.path(), "profile-1").expect("restore again");
+
+        assert_eq!(repeated.state, PiTakeoverState::None);
+        assert_eq!(repeated.active_generation, None);
+        assert!(!root.join("active.json").exists());
+        assert!(root.join("generations").join(generation).is_dir());
+    }
+
+    #[test]
+    fn launch_after_restore_creates_an_empty_directory() {
+        let (config, source) = setup();
+        let before = source_bytes(source.path());
+        apply_preview(config.path(), source.path());
+        restore_at(config.path(), "profile-1").expect("restore");
+        let root = profile_root_for(config.path());
+
+        let launch = prepare_launch(config.path(), "profile-1", "launch-after-restore")
+            .expect("prepare launch");
+
+        assert!(launch.route.is_none());
+        assert_eq!(
+            launch.dir,
+            root.join("launches").join("launch-after-restore")
+        );
+        assert_eq!(
+            fs::read_dir(&launch.dir)
+                .expect("read launch directory")
+                .count(),
+            0
+        );
+        assert!(!launch.dir.join("models.json").exists());
+        assert!(!launch.dir.join("settings.json").exists());
+        assert!(!root.join("active.json").exists());
+        assert_eq!(source_bytes(source.path()), before);
+        assert!(!source.path().join("auth.json").exists());
     }
 }
