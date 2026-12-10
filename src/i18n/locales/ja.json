@@ -6024,9 +6024,6 @@
       }
     },
     "backToWorkbench": "ワークベンチに戻る",
-    "keyboardHint": "Ctrl+1–6 でエリアを切り替え",
-    "welfare": {
-      "noConnector": "このビルドにはこのサイト用のコネクターがないため、有効にできません。"
-    }
+    "keyboardHint": "Ctrl+1–6 でエリアを切り替え"
   }
 }

@@ -1,6 +1,6 @@
 # Convia 公益站签到适配器框架实施计划
 
-> **2026-12-10 暂停：** 公益站签到移出当前交付范围；本计划保留，未勾选项不执行，恢复时重排期。
+> **2026-12-10 暂停：** 公益站签到移出当前交付范围；本计划保留，未勾选项不执行，恢复时重排期。已完成的实施代码同日删除，恢复时按本计划与规格重做。
 
 > **For agentic workers:** 使用 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 逐任务执行。每项用 checkbox 跟踪。签到站点未经过独立审查和实测前，不得加入可运行 adapter。
 

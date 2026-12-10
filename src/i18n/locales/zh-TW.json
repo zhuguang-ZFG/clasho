@@ -6024,9 +6024,6 @@
       }
     },
     "backToWorkbench": "返回工作台",
-    "keyboardHint": "Ctrl+1–6 切換區域",
-    "welfare": {
-      "noConnector": "此組建沒有該站點的連接器，因此無法啟用。"
-    }
+    "keyboardHint": "Ctrl+1–6 切換區域"
   }
 }

@@ -6024,9 +6024,6 @@
       }
     },
     "backToWorkbench": "Çalışma alanına dön",
-    "keyboardHint": "Alanlar arasında geçiş: Ctrl+1–6",
-    "welfare": {
-      "noConnector": "Bu derlemede bu site için bağlayıcı yok, bu nedenle etkinleştirilemez."
-    }
+    "keyboardHint": "Alanlar arasında geçiş: Ctrl+1–6"
   }
 }

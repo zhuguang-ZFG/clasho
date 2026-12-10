@@ -158,7 +158,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
             "workbench.channelsReason",
         ),
         (&["reader.mount"][..], "workbench.documentsReason"),
-        (&["welfare.checkin"][..], "workbench.welfare.noConnector"),
         (&["legacy.import"][..], "workbench.unavailable"),
         (&["update.check"][..], "autoUpdate.channelUnavailable"),
     ]
@@ -185,12 +184,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
         }
         commands.insert(
             "agent.sessions",
-            CommandAvailability::Available {
-                state: Availability::Available,
-            },
-        );
-        commands.insert(
-            "welfare.manage",
             CommandAvailability::Available {
                 state: Availability::Available,
             },

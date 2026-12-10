@@ -46,8 +46,8 @@ pub mod live;
 #[cfg(target_os = "macos")]
 mod macos_tray_window;
 mod main_window;
-// The managed runtime and welfare adapter contracts are staged ahead of their
-// supervisors; their public surfaces are exercised by tests and the specs.
+// The managed runtime contract is staged ahead of its supervisor; its public
+// surface is exercised by tests and the specs.
 #[allow(dead_code)]
 mod managed_newapi;
 mod mcode_config;
@@ -86,10 +86,6 @@ mod tray_compat;
 mod tray_panel;
 mod usage_events;
 mod usage_script;
-// No real welfare adapter is registered in v1; the registry, transport and
-// future result variants stay test-covered until an adapter is approved.
-#[allow(dead_code)]
-mod welfare_checkin;
 mod window_fit;
 #[cfg(not(target_os = "linux"))]
 mod window_geometry;
@@ -1324,16 +1320,6 @@ pub fn run() {
             app.manage(services::kimi_oauth::KimiOAuthManager::default());
             app.manage(commands::QoderAuthState::default());
 
-            // 本地 AI 公益站点签到框架：存储与调度器均在本机；v1 没有注册任何站点连接器。
-            match crate::welfare_checkin::WelfareCheckinService::new() {
-                Ok(service) => {
-                    service.start_scheduler();
-                    app.manage(service);
-                    log::info!("✓ WelfareCheckinService initialized");
-                }
-                Err(error) => log::warn!("WelfareCheckinService 初始化失败: {error}"),
-            }
-
             // 初始化 SkillService
             let skill_service = SkillService::new();
             app.manage(commands::skill::SkillServiceState(Arc::new(skill_service)));
@@ -1836,11 +1822,6 @@ pub fn run() {
             commands::take_startup_attach_failures,
             tray::take_tray_navigation,
             workbench::get_workbench_snapshot,
-            commands::welfare_checkin::welfare_checkin_preview_bookmarks,
-            commands::welfare_checkin::welfare_checkin_confirm_candidates,
-            commands::welfare_checkin::welfare_checkin_list_sites,
-            commands::welfare_checkin::welfare_checkin_set_schedule,
-            commands::welfare_checkin::welfare_checkin_remove_site,
             commands::managed_newapi::managed_newapi_status,
             #[cfg(target_os = "windows")]
             agent_workbench::agent_workbench_snapshot,
@@ -2180,9 +2161,6 @@ pub fn run() {
 /// 把接上代理的客户端都指回直连（模式和代理路由保留，下次启动再接上），再停止代理。
 /// 客户端不能一直指着代理：开机自启默认关闭，CC Switch 一关客户端就连不上了。
 pub async fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
-    if let Some(welfare) = app_handle.try_state::<crate::welfare_checkin::WelfareCheckinService>() {
-        welfare.stop_scheduler();
-    }
     // 「添加账号」登到一半就退出：写回被临时清空的 agy 登录
     if let Some(agy) = app_handle.try_state::<commands::AgyAccountState>() {
         agy.0.abandon_pending_logins().await;

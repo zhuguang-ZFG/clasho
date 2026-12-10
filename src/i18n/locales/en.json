@@ -6024,9 +6024,6 @@
       }
     },
     "backToWorkbench": "Back to workbench",
-    "keyboardHint": "Ctrl+1–6 to switch areas",
-    "welfare": {
-      "noConnector": "This site has no built-in connector in this build, so it cannot be enabled."
-    }
+    "keyboardHint": "Ctrl+1–6 to switch areas"
   }
 }

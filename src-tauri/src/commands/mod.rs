@@ -45,7 +45,6 @@ mod xai_oauth;
 mod s3_sync;
 mod usage;
 mod webdav_sync;
-pub(crate) mod welfare_checkin;
 mod workbuddy_account;
 mod workspace;
 mod zcode;

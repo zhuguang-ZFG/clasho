@@ -6024,9 +6024,6 @@
       }
     },
     "backToWorkbench": "返回工作台",
-    "keyboardHint": "Ctrl+1–6 切换区域",
-    "welfare": {
-      "noConnector": "此构建没有该站点的连接器，因此无法启用。"
-    }
+    "keyboardHint": "Ctrl+1–6 切换区域"
   }
 }

@@ -6024,9 +6024,6 @@
       }
     },
     "backToWorkbench": "워크벤치로 돌아가기",
-    "keyboardHint": "Ctrl+1–6으로 영역 전환",
-    "welfare": {
-      "noConnector": "이 빌드에는 이 사이트용 커넥터가 없어 사용할 수 없습니다."
-    }
+    "keyboardHint": "Ctrl+1–6으로 영역 전환"
   }
 }

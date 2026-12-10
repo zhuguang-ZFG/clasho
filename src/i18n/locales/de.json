@@ -6024,9 +6024,6 @@
       }
     },
     "backToWorkbench": "Zurück zum Arbeitsbereich",
-    "keyboardHint": "Ctrl+1–6 zum Wechseln der Bereiche",
-    "welfare": {
-      "noConnector": "Für diese Seite ist in diesem Build kein Connector enthalten; sie kann daher nicht aktiviert werden."
-    }
+    "keyboardHint": "Ctrl+1–6 zum Wechseln der Bereiche"
   }
 }
