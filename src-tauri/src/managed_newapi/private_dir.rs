@@ -110,13 +110,8 @@ mod imp {
                 return Err(PrivateDirError::SecurityUnavailable);
             }
             let mut words = vec![0_u64; (length as usize).div_ceil(8)];
-            let ok = GetTokenInformation(
-                token,
-                class,
-                words.as_mut_ptr().cast(),
-                length,
-                &mut length,
-            );
+            let ok =
+                GetTokenInformation(token, class, words.as_mut_ptr().cast(), length, &mut length);
             CloseHandle(token);
             if ok == 0 {
                 return Err(PrivateDirError::SecurityUnavailable);
@@ -362,7 +357,14 @@ mod imp {
         if status != ERROR_SUCCESS {
             return Err(PrivateDirError::SecurityUnavailable);
         }
-        let result = inspect(descriptor, owner, dacl, &user, default_owner.as_ref(), &system);
+        let result = inspect(
+            descriptor,
+            owner,
+            dacl,
+            &user,
+            default_owner.as_ref(),
+            &system,
+        );
         unsafe {
             LocalFree(descriptor);
         }
