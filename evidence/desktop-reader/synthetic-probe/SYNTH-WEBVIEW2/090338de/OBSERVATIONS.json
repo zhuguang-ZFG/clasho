@@ -1,0 +1,20 @@
+{
+  "observedAtUtc": "2026-12-06T17:46:19.451Z",
+  "artifactSha256": "090338deb157fb1e898fa4cd17aca186be19c06f337564d8ec4f81ceed6e0d00",
+  "closed": 2,
+  "completed": 2,
+  "failure": null,
+  "main_calls": 1,
+  "native_resource_denials": 2,
+  "navigation_denials": 2,
+  "passed": true,
+  "pdf_worker_requests": 2,
+  "popup_denials": 2,
+  "reader_calls": 2,
+  "scale": 1.25,
+  "worker_asset_requests": 8,
+  "profileCleanup": {
+    "removed": true,
+    "elapsedMs": 287
+  }
+}

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clasho · Agent 排障原型</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #172338; --muted: #4f6179; --line: #dbe3ee; --paper: #fff; --canvas: #f3f6fb;
+    --nav: #122239; --nav-text: #c6d5e8; --accent: #214cb9;
+    --amber: #804400; --amber-bg: #fff4de; --green: #146044; --green-bg: #e5f5eb;
+    font: 15px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; color: var(--ink); background: var(--canvas); }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid #3267e1; outline-offset: 3px; }
+  h1, h2, h3, p, dl, dd { margin: 0; }
+  h1 { font-size: clamp(1.6rem, 4vw, 2.15rem); line-height: 1.2; letter-spacing: -.035em; }
+  h2 { font-size: 1.15rem; }
+  h3 { font-size: 1rem; }
+  p, dd, a { overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, Consolas, monospace; }
+  .shell { display: grid; grid-template-columns: 185px minmax(0, 1fr); min-height: 100vh; }
+  .rail { background: var(--nav); color: var(--nav-text); padding: 24px 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 9px 26px; color: #fff; font-size: 23px; font-weight: 700; }
+  .mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #c9dbff; color: #15294d; font-size: 18px; }
+  .rail nav { display: grid; gap: 4px; }
+  .rail nav > * { display: block; padding: 9px 12px; border-radius: 8px; }
+  .rail a { color: inherit; text-decoration: none; }
+  .rail a:hover { background: #203756; }
+  .rail [aria-current="page"] { background: #28446a; color: #fff; font-weight: 700; }
+  .rail :focus-visible { outline-color: #a8c7ff; }
+  .rail .outside { color: #afbdd0; }
+  .outside small { display: block; font-size: .73rem; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 18px; min-height: 64px; padding: 10px clamp(16px, 3vw, 38px); border-bottom: 1px solid var(--line); background: var(--paper); }
+  .statuses, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .chip { display: inline-block; width: fit-content; border-radius: 8px; padding: 3px 8px; color: var(--muted); background: #edf2f9; font-size: .78rem; font-weight: 600; }
+  .chip.ok { color: var(--green); background: var(--green-bg); }
+  .chip.warn { color: var(--amber); background: var(--amber-bg); }
+  .prototype { color: var(--muted); font-size: .78rem; }
+  main { max-width: 1240px; margin: auto; padding: clamp(16px, 3vw, 38px); }
+  .heading { display: grid; gap: 7px; margin: 3px 0 22px; }
+  .eyebrow { color: var(--muted); font-size: .77rem; font-weight: 700; letter-spacing: .08em; }
+  .muted, .hint { color: var(--muted); }
+  .hint { font-size: .85rem; }
+  .back { width: fit-content; margin-bottom: 4px; font-size: .87rem; }
+  .alert, .panel { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .alert { border-color: #edd5ad; border-inline-start: 4px solid #a35911; background: #fff9ee; padding: 14px 16px; margin-bottom: 17px; }
+  .alert h2 { color: var(--amber); }
+  .alert p { margin-top: 4px; }
+  .workspace { display: grid; grid-template-columns: minmax(230px, .8fr) minmax(0, 1.5fr); gap: 16px; align-items: start; }
+  .panel { min-width: 0; padding: 16px; }
+  .panel + .panel { margin-top: 12px; }
+  .panel-head, .agent-row { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+  .panel-head { margin-bottom: 13px; }
+  .agents { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .agents li { border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; }
+  .agents li.selected { border-color: #b5c8fb; background: #f0f5ff; }
+  .agents li p { margin-top: 4px; font-size: .82rem; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+  .facts dt { color: var(--muted); font-size: .78rem; }
+  .facts dd { margin-top: 2px; font-weight: 600; }
+  .actions { margin-top: 16px; }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); font-weight: 600; font-size: .87rem; text-decoration: none; }
+  .button:hover { background: #eff4ff; }
+  .button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .button.primary:hover { background: #173d9d; }
+  .trace { margin: 0; padding-inline-start: 22px; display: grid; gap: 10px; }
+  .trace li::marker { color: var(--muted); font-family: Consolas, monospace; }
+  .trace p { margin-top: 1px; }
+  .explain { margin-top: 12px; }
+  @media (max-width: 970px) { .shell { grid-template-columns: 155px minmax(0, 1fr); } }
+  @media (max-width: 830px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 620px) {
+    .shell { display: block; }
+    .rail { padding: 10px 12px; }
+    .brand { padding: 0 4px 7px; font-size: 19px; }
+    .mark { width: 28px; height: 28px; font-size: 15px; }
+    .rail nav { display: flex; flex-wrap: wrap; }
+    .rail nav > * { padding: 6px 8px; }
+    .outside small { display: inline; }
+  }
+  @media (max-width: 380px) { .facts { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand"><span class="mark" aria-hidden="true">C</span>Clasho</div>
+    <nav aria-label="工作台导航">
+      <a href="#agents" aria-current="page">Agent</a>
+      <a href="#channel">渠道</a>
+      <a href="#network">网络</a>
+      <a href="#request">请求与用量</a>
+      <span class="outside">设置 <small>未演示</small></span>
+    </nav>
+  </aside>
+  <div>
+    <header class="top">
+      <div class="statuses" aria-label="服务状态">
+        <span class="chip ok">Agent 网关 · 就绪</span>
+        <span class="chip warn">网络代理 · 1 条策略异常</span>
+      </div>
+      <span class="prototype">交互原型 · 所有数据均为演示</span>
+    </header>
+    <main>
+      <section id="agents" aria-labelledby="agents-heading">
+        <div class="heading">
+          <span class="eyebrow">工作台</span>
+          <h1 id="agents-heading" tabindex="-1">Agent 工作台</h1>
+          <p class="muted">按工具与配置档查看当前模型、接入方式和最近请求。</p>
+        </div>
+        <div class="alert">
+          <h2>Pi 的最近请求未能经代理出站</h2>
+          <p>Agent 网关已接收请求。故障在渠道出站，无须重新接管 Pi。</p>
+          <div class="actions"><a class="button primary" href="#request">查看失败请求</a></div>
+        </div>
+        <div class="workspace">
+          <div class="panel">
+            <div class="panel-head"><h2>客户端</h2><span class="hint">按配置档</span></div>
+            <ul class="agents">
+              <li class="selected">
+                <div class="agent-row"><strong>Pi · 日常</strong><span class="chip warn">出站失败</span></div>
+                <p>已接管 · <code>deepseek-v4.1-flash</code></p>
+              </li>
+              <li>
+                <div class="agent-row"><strong>OMP · 开发</strong><span class="chip">未接管</span></div>
+                <p>角色与备用链保持原配置</p>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <div class="panel">
+              <div class="panel-head"><h2>Pi · 日常</h2><span class="chip ok">已接管</span></div>
+              <dl class="facts">
+                <div><dt>配置模型</dt><dd><code>deepseek-v4.1-flash</code></dd></div>
+                <div><dt>接入方式</dt><dd>Clasho 本地 Agent 网关</dd></div>
+                <div><dt>当前路由验证</dt><dd>待验证</dd></div>
+                <div><dt>最近请求</dt><dd><a href="#request">10:42 · 出站失败</a></dd></div>
+              </dl>
+              <p class="hint explain">已接管表示配置已保存；本次失败不能验证当前路由可用。</p>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h2>受影响的出站</h2><span class="chip warn">策略不可用</span></div>
+              <p><a href="#channel">#104 · DeepSeek 渠道</a> 配置为经 <a href="#network">AI 专线</a> 出站。</p>
+              <p class="hint explain">无实际节点证据，本次节点未归因。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="request" aria-labelledby="request-heading" hidden>
+        <div class="heading">
+          <a class="back" href="#agents">← Agent 工作台</a>
+          <span class="eyebrow">请求与用量 / Pi · 日常</span>
+          <h1 id="request-heading" tabindex="-1">请求详情</h1>
+          <p class="muted">10:42:18 · <code>req-demo-001</code></p>
+        </div>
+        <div class="alert">
+          <h2>渠道出站代理不可用</h2>
+          <p>代理连接未建立，推理请求未发送至上游。未回退直连，也未重发。</p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>请求经过的阶段</h2><span class="chip warn">在出站阶段失败</span></div>
+          <ol class="trace">
+            <li><strong>Agent 网关</strong><p class="hint">已接收 · Pi / 日常</p></li>
+            <li><strong>模型与渠道</strong><p class="hint"><code>deepseek-v4.1-flash</code> · <a href="#channel">#104 · DeepSeek 渠道</a></p></li>
+            <li><strong>网络出站</strong><p class="hint">配置策略：AI 专线 · 本次实际节点：未归因</p></li>
+          </ol>
+          <div class="actions"><a class="button primary" href="#network">定位出站策略</a><a class="button" href="#channel">查看渠道绑定</a></div>
+        </div>
+      </section>
+      <section id="channel" aria-labelledby="channel-heading" hidden>
+        <div class="heading">
+          <a class="back" href="#request">← 返回失败请求</a>
+          <span class="eyebrow">渠道 / 出站绑定</span>
+          <h1 id="channel-heading" tabindex="-1">#104 · DeepSeek 渠道</h1>
+          <p class="muted">渠道已启用；当前出站不可用。</p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>渠道配置</h2><span class="chip">绑定已配置</span></div>
+          <dl class="facts">
+            <div><dt>模型</dt><dd><code>deepseek-v4.1-flash</code></dd></div>
+            <div><dt>出站策略</dt><dd>AI 专线</dd></div>
+            <div><dt>受影响的配置档</dt><dd>Pi · 日常</dd></div>
+            <div><dt>策略不可用时</dt><dd>返回错误，不直连</dd></div>
+          </dl>
+          <div class="actions"><a class="button primary" href="#network">查看 AI 专线</a></div>
+        </div>
+      </section>
+      <section id="network" aria-labelledby="network-heading" hidden>
+        <div class="heading">
+          <a class="back" href="#request">← 返回失败请求</a>
+          <span class="eyebrow">网络 / 策略组与节点</span>
+          <h1 id="network-heading" tabindex="-1">AI 专线</h1>
+          <p class="muted">渠道出站策略；与 Windows 系统代理和 TUN 分开。</p>
+        </div>
+        <div class="alert">
+          <h2>专用代理入口不可达</h2>
+          <p>当前无法通过该策略出站。先恢复代理入口，再从 Pi 发起新请求验证；不需要重新接管 Pi。</p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>策略配置与本次证据</h2><span class="chip warn">当前策略未验证</span></div>
+          <dl class="facts">
+            <div><dt>关联渠道</dt><dd><a href="#channel">#104 · DeepSeek 渠道</a></dd></div>
+            <div><dt>配置中的节点</dt><dd>新加坡 01</dd></div>
+            <div><dt>本次请求实际节点</dt><dd>未归因</dd></div>
+            <div><dt>本次直连回退</dt><dd>未发生</dd></div>
+          </dl>
+          <p class="hint explain">配置中选中的节点不代表该请求实际经过它。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<script>
+  const views = [...document.querySelectorAll('main > section')];
+  const links = document.querySelectorAll('nav a');
+
+  function showView(moveFocus) {
+    const selected = views.find(view => `#${view.id}` === location.hash) ?? views[0];
+    for (const view of views) view.hidden = view !== selected;
+    for (const link of links) {
+      if (link.hash === `#${selected.id}`) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    if (moveFocus) {
+      window.scrollTo(0, 0);
+      selected.querySelector('h1').focus({ preventScroll: true });
+    }
+  }
+
+  showView(false);
+  window.addEventListener('hashchange', () => showView(true));
+</script>
+</body>
+</html>

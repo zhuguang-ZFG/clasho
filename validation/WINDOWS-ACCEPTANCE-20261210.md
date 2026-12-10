@@ -1,0 +1,21 @@
+# 待 Windows 本机/VM 验收清单（box 无法执行，2026-12-10）
+
+下列项目都没有勾选。请在指定环境中按步骤执行，把结果按 `evidence/templates/` 落盘。
+
+## 阶段 0（需要授权的可回滚 Windows x64 VM，不要在日常主机上跑）
+1. 建 VM 快照、独立账户、专用私网（不出公网）；用实际测量值填写新的 `inputs.lock.json`，运行 `python validation/phase0/lab.py --lock <锁>`，要求 `ready_for_measurement`。
+2. 在 VM 用 Go 1.26.10 / Bun 1.4.4 构建打过 `newapi-managed.patch` 的 NewAPI exe，记录 SHA-256。另外在 Windows 上重跑 `go test ./controller ./model -count=1`，确认 12-08 那次 543 秒失败能否复现。
+3. P0-1：`python -m unittest discover -s validation/phase0 -p test_bootstrap.py -v`（端口占用负对照、中断重启、Windows 目录 ACL、证书 pinning）。
+4. P0-2：配好 Mihomo v1.19.34（核对 ZIP SHA-256 `f6b855de…f488`）和出口 A/B，运行 `test_egress.py`。
+5. P0-3：运行 `test_no_replay.py`（四个故障点 + 取消 + 预热连接）。
+6. P0-4：`powershell -NoProfile -File validation/phase0/network_recovery.ps1 -Action self-test`，再运行 `test_windows_recovery.py`；包括重启恢复。box 上跳过的 9 项 PowerShell 单测需要在这里跑。
+
+## 首条 Pi 桌面预览（阶段 0 放行后）
+7. 用 Windows / WebView2 构建并启动 clasho-public 桌面候选（隔离数据目录），固定 Pi 1.8.0 SHA-256，执行计划任务 0–5，最后跑 `task_verify run`。
+
+## 桌面阅读器
+8. Z0 解阻后（先解决许可）：在 Windows 独立数据目录构建最小候选，完成打开 / 高亮 / 保存失败 / 回原文 / 销毁探针。
+9. 任务 1–4 的 Windows 专属项：同窗子 WebView 隔离、托盘与轻量模式迁移、拖放与可信焦点、150% 缩放与跨屏、离线安装包（MSI）、安装后关闭再替换文件、WebView2 版本记录。
+
+## 通用
+10. 在 Windows 上重跑 `pnpm typecheck`、`pnpm test:unit`、`cargo test --locked`。box 的 Linux 结果不能替代：`#[cfg(windows)]` 代码（例如 `managed_newapi/private_dir.rs` 的 ACL 分支）在 Linux 上根本没有编译。

@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "caseId": "native-open",
+      "result": "pass",
+      "observed": "Native picker opened and rendered an 18-page local PDF."
+    },
+    {
+      "caseId": "reader-fills-host",
+      "result": "pass",
+      "observed": {
+        "host": {
+          "x": 64,
+          "y": 54,
+          "width": 1056,
+          "height": 646
+        },
+        "reader": {
+          "width": 1056,
+          "height": 646,
+          "dpr": 1.25
+        }
+      }
+    },
+    {
+      "caseId": "native-outline-and-thumbnails",
+      "result": "pass",
+      "observed": "Outline and thumbnail group reached page 14."
+    },
+    {
+      "caseId": "native-chinese-search",
+      "result": "pass",
+      "observed": "Two Chinese matches using embedded CMaps; clear operated."
+    },
+    {
+      "caseId": "native-display-controls",
+      "result": "pass",
+      "observed": "Zoom, rotation and reading modes operated."
+    },
+    {
+      "caseId": "native-independent-tabs",
+      "result": "pass",
+      "observed": "Second PDF retained its page and closed without affecting the first."
+    },
+    {
+      "caseId": "native-markdown-mixed-tabs",
+      "result": "pass",
+      "observed": "Markdown rendered through native FileSource; existing PDF survived."
+    },
+    {
+      "caseId": "native-password",
+      "result": "pass",
+      "observed": "Wrong password retried; correct password rendered and tab closed."
+    },
+    {
+      "caseId": "native-scan",
+      "result": "pass",
+      "observed": "Image-only PDF rendered with explicit no-text/OCR search result."
+    },
+    {
+      "caseId": "native-corrupt-recovery",
+      "result": "pass",
+      "observed": "Corrupt PDF showed visible recovery action; other PDF survived."
+    },
+    {
+      "caseId": "native-close-and-handle-release",
+      "result": "pass",
+      "observed": "Closing released file handle; synthetic PDF renamed and restored."
+    },
+    {
+      "caseId": "native-position-restore",
+      "result": "pass",
+      "observed": "Manual reopen of same-content file restored page 9 and zoom125%."
+    },
+    {
+      "caseId": "native-leave-releases",
+      "result": "pass",
+      "observed": "Open PDF rejected rename; leaving documents released it."
+    },
+    {
+      "caseId": "native-new-generation-empty",
+      "result": "pass",
+      "observed": "Remounted reader used new page target with no automatic file authorization."
+    }
+  ],
+  "version": {
+    "Browser": "Edg/158.0.4370.61",
+    "File-Path-Style": "windows",
+    "Protocol-Version": "1.3",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "V8-Version": "15.8.13.5",
+    "WebKit-Version": "537.36 (@933a6f1fcbadb6aa7d2048f66b7228145e38e68d)"
+  },
+  "reader": "https://clasho-reader.localhost/index.html",
+  "source": "debug EXE; native file picker; synthetic files"
+}

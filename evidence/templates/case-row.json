@@ -1,0 +1,10 @@
+{
+  "gateId": "",
+  "caseId": "",
+  "expected": "",
+  "observed": null,
+  "result": "unverified",
+  "evidenceRef": null,
+  "elapsedMs": null,
+  "notes": "无观测时 observed 可为 null；禁止把缺失日志写成 pass"
+}

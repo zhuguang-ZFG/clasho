@@ -1,0 +1,143 @@
+{
+  "cases": [
+    {
+      "caseId": "open-text-pdf-continuous",
+      "result": "pass",
+      "observed": "18-page PDF rendered; default continuous mode and text layer present.",
+      "seconds": 0.65
+    },
+    {
+      "caseId": "ordinary-wheel-crosses-pages",
+      "result": "pass",
+      "observed": {
+        "pageAfterWheel": "2"
+      },
+      "seconds": 0.18
+    },
+    {
+      "caseId": "outline-destination",
+      "result": "pass",
+      "observed": "Outline jumped to page 14.",
+      "seconds": 0.47
+    },
+    {
+      "caseId": "thumbnail-follows-current-page",
+      "result": "pass",
+      "observed": "Thumbnail batch follows visible and hidden sidebar jumps across 8-page groups.",
+      "seconds": 0.57
+    },
+    {
+      "caseId": "fit-width-reflows-at-720px",
+      "result": "pass",
+      "observed": {
+        "width": 705,
+        "scroll": 705
+      },
+      "seconds": 1.1
+    },
+    {
+      "caseId": "text-search-and-escape",
+      "result": "pass",
+      "observed": "Three matches found; Escape cleared search.",
+      "seconds": 0.41
+    },
+    {
+      "caseId": "chinese-search",
+      "result": "pass",
+      "observed": "Chinese text found twice using bundled CMap.",
+      "seconds": 0.43
+    },
+    {
+      "caseId": "navigation-zoom-rotation",
+      "result": "pass",
+      "observed": "Single/continuous, Home/End, rotation, zoom +/- and fit page operated.",
+      "seconds": 0.49
+    },
+    {
+      "caseId": "independent-tabs-close",
+      "result": "pass",
+      "observed": "Each PDF retained its page; closing second preserved first.",
+      "seconds": 0.44
+    },
+    {
+      "caseId": "versioned-reading-position",
+      "result": "pass",
+      "observed": "Same-content manual reopening restored page 9 and 125% zoom.",
+      "seconds": 0.63
+    },
+    {
+      "caseId": "protected-pdf-wrong-correct",
+      "result": "pass",
+      "observed": "Wrong password prompted retry; correct password rendered PDF; tab closed.",
+      "seconds": 0.24
+    },
+    {
+      "caseId": "scan-without-text-layer",
+      "result": "pass",
+      "observed": "Scan rendered and search explicitly reported absent text/OCR.",
+      "seconds": 0.61
+    },
+    {
+      "caseId": "corrupt-pdf-recovery",
+      "result": "pass",
+      "observed": "Broken document showed visible error/reopen action; other PDF survived.",
+      "seconds": 0.17
+    },
+    {
+      "caseId": "markdown-regression",
+      "result": "pass",
+      "observed": "Mixed Markdown still rendered; PDF-only controls were hidden.",
+      "seconds": 0.16
+    },
+    {
+      "caseId": "narrow-drawer-and-escape",
+      "result": "pass",
+      "observed": {
+        "w": 520,
+        "scroll": 520
+      },
+      "seconds": 0.16
+    },
+    {
+      "caseId": "close-long-document-and-continue",
+      "result": "pass",
+      "observed": "Closed a 120-page PDF during rendering; existing PDF continued to page 5.",
+      "seconds": 0.34
+    },
+    {
+      "caseId": "password-cancel",
+      "result": "pass",
+      "observed": "Cancel removed only the locked document and returned to the open PDF.",
+      "seconds": 0.23
+    },
+    {
+      "caseId": "replacement-does-not-reuse-history",
+      "result": "pass",
+      "observed": "Same name with different content opened at page 1 instead of reusing page 9.",
+      "seconds": 0.21
+    },
+    {
+      "caseId": "clear-reading-history",
+      "result": "pass",
+      "observed": "Clearing positions prevented an active document from immediately recreating its history.",
+      "seconds": 0.37
+    },
+    {
+      "caseId": "twelve-tab-resource-limit",
+      "result": "pass",
+      "observed": "The thirteenth document was rejected while the other tabs stayed usable.",
+      "seconds": 0.11
+    },
+    {
+      "caseId": "no-external-requests-or-js-errors",
+      "result": "pass",
+      "observed": {
+        "pageErrors": 0,
+        "externalRequests": 0
+      },
+      "seconds": 0.0
+    }
+  ],
+  "errors": [],
+  "external": []
+}

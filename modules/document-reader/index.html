@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+  <title>Convia · 文档</title>
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>文档</span><small>Convia</small></div>
+    <div class="row">
+      <span class="privacy">仅本地 · 不上传</span>
+      <button id="forget" type="button" class="quiet" title="清空保存在本机的阅读位置">清空阅读位置</button>
+      <button id="open" type="button" class="primary">打开文档</button>
+      <input type="file" id="files" accept=".pdf,.md,.markdown,application/pdf,text/markdown" multiple hidden>
+    </div>
+  </header>
+  <main id="drop-area">
+    <div id="tabs" role="tablist" aria-label="打开的文档" hidden></div>
+    <div id="tools" class="tools" hidden>
+      <div class="row" role="group" aria-label="阅读导航">
+        <button id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar" title="显示文档导航">目录与缩略图</button>
+        <div id="pdf-navigation" class="row" role="group" aria-label="页面">
+          <button id="previous" class="icon-button" type="button" aria-label="上一页" title="上一页（←）">‹</button>
+          <form id="page-form" class="row">
+            <label class="sr" for="page">页码</label>
+            <input id="page" type="number" min="1" step="1" required>
+            <button type="submit" class="sr" aria-label="跳转到页码">跳转</button>
+            <span id="page-count"></span>
+          </form>
+          <button id="next" class="icon-button" type="button" aria-label="下一页" title="下一页（→）">›</button>
+        </div>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button id="zoom-out" type="button" class="icon-button" aria-label="缩小" title="缩小（Ctrl+−）">−</button>
+        <label class="sr" for="zoom">缩放</label>
+        <select id="zoom">
+          <option value="page-width">适合宽度</option><option value="page-fit">适合页面</option>
+          <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+          <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option>
+        </select>
+        <button id="zoom-in" type="button" class="icon-button" aria-label="放大" title="放大（Ctrl+＋）">+</button>
+        <div id="pdf-display" class="row" role="group" aria-label="页面显示">
+          <label class="sr" for="view-mode">阅读方式</label>
+          <select id="view-mode" title="阅读方式"><option value="continuous">连续阅读</option><option value="page">单页阅读</option></select>
+          <button id="rotation" type="button" class="icon-button" aria-label="顺时针旋转页面" title="顺时针旋转页面（R）"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 5v5h-5M20 10a8 8 0 1 0-1 8"/></svg></button>
+        </div>
+      </div>
+      <form id="search" class="row" role="search" aria-label="文档搜索">
+        <label class="sr" for="query">搜索本文</label>
+        <input id="query" type="search" placeholder="搜索本文" maxlength="256" required>
+        <button id="find-previous" type="button" aria-label="上一个匹配">↑</button>
+        <button type="submit" aria-label="查找下一个匹配" title="下一个匹配（Enter）">↓</button>
+        <button id="clear-search" type="button" aria-label="清除搜索" title="清除搜索（Esc）">×</button>
+        <output id="matches" aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="notice-row" class="notice-row" hidden><p id="notice" class="notice" role="status" hidden></p><button id="reopen" type="button" hidden>重新选择文件</button></div>
+    <div class="workspace" id="workspace">
+      <aside id="sidebar" aria-label="文档导航" hidden>
+        <div class="row sidebar-tools" role="group" aria-label="导航方式">
+          <button id="outline-toggle" type="button" aria-pressed="true">目录</button>
+          <button id="thumbnails-toggle" type="button" aria-pressed="false">缩略图</button>
+          <button id="sidebar-close" type="button" class="icon-button" aria-label="收起导航" title="收起导航">×</button>
+        </div>
+        <div id="sidebar-content"></div>
+      </aside>
+      <div id="stage" aria-label="阅读区">
+        <section id="empty" class="welcome">
+          <svg class="file-icon" viewBox="0 0 64 72" fill="none" aria-hidden="true"><path d="M14 4h25l13 13v47a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Z" stroke="currentColor" stroke-width="2"/><path d="M39 4v14h13M20 31h22M20 41h22M20 51h14" stroke="currentColor" stroke-width="2"/></svg>
+          <h1>在这里继续阅读</h1>
+          <p>拖入 PDF 或 Markdown，或选择一个本地文件。</p>
+          <button id="open-empty" class="primary" type="button">选择文件</button>
+          <span class="welcome-hint">文件仅在本机读取 · 阅读位置自动保存</span>
+        </section>
+      </div>
+    </div>
+    <footer id="reader-status" hidden><span id="document-name"></span><span id="document-status"></span><span class="keyboard-help" title="← → 翻页 · Ctrl+F 搜索 · Ctrl+＋/− 缩放 · Ctrl+0 适合宽度 · R 旋转">← → 翻页 · Ctrl+F 搜索</span></footer>
+  </main>
+  <dialog id="unlock" aria-labelledby="unlock-title">
+    <form id="unlock-form" autocomplete="off">
+      <h2 id="unlock-title">打开受保护的 PDF</h2>
+      <p id="unlock-detail"></p>
+      <label for="password">文档密码</label>
+      <input id="password" type="password" autocomplete="off" required autofocus>
+      <div class="row dialog-actions">
+        <button id="cancel-unlock" type="button">取消打开</button>
+        <button type="submit" class="primary">解锁</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

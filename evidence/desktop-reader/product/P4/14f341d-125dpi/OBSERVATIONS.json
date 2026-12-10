@@ -1,0 +1,26 @@
+{
+  "sourceCommit": "14f341d3405dd5c8728b19e7d1b798237a3403c3",
+  "artifactSha256": "4cd9a6683b96010196c2882d301c461e3ea14aca7c65bf2b0331153fec308140",
+  "windowDpi": 120,
+  "normalExit": true,
+  "verifierExit": 0,
+  "observations": [
+    "Standard Windows user with separate fresh local and roaming folders",
+    "Actual visible Clasho window; product database, log and debug protocol scoped to the test user",
+    "Actual Documents page displayed the bundled reader in the main window",
+    "Real PDF opened through the native picker, showed page one and two, and held a no-rename handle",
+    "Native Markdown and PDF tabs coexist; switching back preserves PDF page two",
+    "Trusted F6 and Shift+F6 moved focus without revoking the PDF or Markdown sessions",
+    "Closing one tab releases only that file; the other file remains read-locked",
+    "Leaving Documents releases the remaining PDF; the re-mounted reader has no re-authorized files",
+    "Explorer found the actual Clasho tray icon",
+    "Actual window closed to tray and reopened through its tray callback",
+    "Tray right-click callback opened the actual app panel",
+    "Real tray Quit control terminated Clasho with exit 0",
+    "Explorer no longer reports the Clasho tray registration after Quit"
+  ],
+  "cleanup": [
+    "Temporary standard account and profile removed",
+    "Staged copy removed"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "msiSha256": "b54576c69febcbea651ee7cb12d517bf0f8a477fa9e850b4f3310a7b4c8cdad6",
+  "installedExeSha256": "c51661acdc237a46e644b1f299d20e389b98e8d6cc2ea74d0e44d17668136c3d",
+  "installExit": 0,
+  "uninstallExit": 0,
+  "verifierExit": 0,
+  "observations": [
+    "Disposable standard account, clean profile, verified MSI and existing machine WebView2",
+    "Install exited 0; default path, per-user unmanaged MSI registration and exact installed payload confirmed",
+    "Clasho protocol and Start menu shortcut point at its own EXE; application did not auto-launch",
+    "Uninstall exited 0, cleaned product files/protocol/shortcuts/registration and preserved unrelated Programs file byte-for-byte"
+  ],
+  "cleanup": [
+    "Temporary standard account and profile removed",
+    "Staged copy removed"
+  ]
+}
