@@ -14,7 +14,12 @@
 7. 用 Windows / WebView2 构建并启动 clasho-public 桌面候选（隔离数据目录），固定 Pi 1.8.0 SHA-256，执行计划任务 0–5，最后跑 `task_verify run`。
 
 ## 桌面阅读器
-8. Z0 解阻后（先解决许可）：在 Windows 独立数据目录构建最小候选，完成打开 / 高亮 / 保存失败 / 回原文 / 销毁探针。
+8. Z0（SDT 已经用本地补丁排除）：在 Windows 上
+   - 套用 `clasho-public/validation/desktop-reader/z0/patches/zotero-reader-clasho.patch`，按该目录 README 构建，用 `verify-no-sdt.mjs` 复核产物不含 SDT；
+   - 在 WebView2 里经 `https://clasho-reader.localhost` 挂载补丁后的阅读器，用原生 `reader_read` FileSource（`data.source`）打开 PDF，记录单次读取不超过 1 MiB、在途不超过 8 MiB、关闭后读取为 0 且文件可替换；
+   - 完成打开 / 选区高亮 / 保存失败 / 回原文 / 销毁探针，记录内存和外连计数为 0；
+   - 审查 frame / worker / CSP 方案（同源 `pdf/web/viewer.html` iframe、`pdf.worker.mjs`），实测框架拒绝派发计数；
+   - 用户确认 AGPLv3 组合与源码分发义务，并逐文件核对 `pdf/`（wasm、cmaps、字体）和 mathjax-fonts 的许可。
 9. 任务 1–4 的 Windows 专属项：同窗子 WebView 隔离、托盘与轻量模式迁移、拖放与可信焦点、150% 缩放与跨屏、离线安装包（MSI）、安装后关闭再替换文件、WebView2 版本记录。
 
 ## 通用

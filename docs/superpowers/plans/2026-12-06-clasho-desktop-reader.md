@@ -80,7 +80,7 @@
 | structured-document-text 子模块 | `7963c11faac4595be3bbe86b7574704a22c67bed`，本次未找到明确根许可 | 先确认有效授权，或证明从构建／运行依赖中完整排除；未解决则移植准入受阻。 |
 
 - [ ] 保存经过审查的精确上游／子模块／依赖锁、构建工具、许可证与资产清单；记录本地补丁及后续更新方式，不跟随浮动 HEAD。上表有任一实际分发依赖许可不明则停止合入／发行，不以仓库公开代替授权。
-- [ ] 验证 `createReader(options)` 的固定候选 web 构建：初始 `annotations`、增量 `setAnnotations/unsetAnnotations`、`onSaveAnnotations`、`onDeleteAnnotations`、`onAddToNote`、视图状态与 `navigate`。读存储、更新、删除、失败回滚和回原文由 Convia 适配，不把宿主能力当组件自带。原 PDF 只读靠原生文件层保证，不设置会一并禁止批注编辑的上游 `readOnly` 来代替。
+- [x] 验证 `createReader(options)` 的固定候选 web 构建：初始 `annotations`、增量 `setAnnotations/unsetAnnotations`、`onSaveAnnotations`、`onDeleteAnnotations`、`onAddToNote`、视图状态与 `navigate`。读存储、更新、删除、失败回滚和回原文由 Convia 适配，不把宿主能力当组件自带。原 PDF 只读靠原生文件层保证，不设置会一并禁止批注编辑的上游 `readOnly` 来代替。
 - [ ] 原生分块接入探针：当前上游 PDF 入口使用 `data.buf/url`，尚未证明能直接消费现有 `FileSource`。在固定私有源证明经审查的最小范围读取适配，保留 1 MiB/8 MiB 预算、取消与释放；不以整文件 `buf` 拷贝绕过限制。接口有必要变化时先修契约及负对照，不降低预算冒充通过。
 - [ ] 核对实际 iframe、worker、PDF 脚本与 CSP 依赖；现契约禁止 frame，若必须保留受限同源 frame，先提交精确源／角色／权限方案供另行审查，确认框架拒绝派发计数，不直接改成允许所有 frame、脚本或网络。能力无法在边界内成立即保持 `unverified`。
 - [ ] 在独立数据目录构建并运行最小候选，实际完成打开／选区高亮／保存失败／回原文／销毁探针；记录内存和受控外连零计数。浏览器成功不代替 Windows；此准入仅允许后续实现，不放行 R1–R5。
@@ -188,3 +188,12 @@
 - 固定候选 `npm ci && npm run build` 在 Linux 上通过，只证明能构建。createReader 运行时探针、分块 FileSource、frame/CSP 核对都没有做。
 - 锁与发现：`validation/desktop-reader/z0/zotero-reader.lock.json`（clasho-public）。报告：`evidence/desktop-reader/product/Z0/20261210-box/REPORT.md`。
 - 现有阅读器模块在 Linux 上回归：`modules/document-reader` 的 `npm test` 9 / 9 通过，`npm run build` 校验 217 项资产与 7 项依赖许可。
+
+## 2026-12-10 box（Linux）执行记录：Z0 本地补丁（SDT 已排除，Z0 未放行）
+
+- 用户决定用本地补丁移除 structured-document-text：`validation/desktop-reader/z0/patches/zotero-reader-clasho.patch`（sha256 `f6589680…cbd167`）。webpack 把所有 SDT 导入改指原创 fail-closed 替身，reader 忽略 `getSDTPack`。移除的能力：阅读模式、基于 SDT 的朗读分句、语义覆盖层和 SDT 搜索。
+- 打包证明：负对照（未打补丁）51 个 SDT 模块、23 处独有字面量命中；补丁后构建时 SDT 目录为空，962 个模块中 SDT 为 0，字面量命中 0。运行时负对照：未打补丁时 `getSDTPack` 被调用 3 次，补丁后 0 次。
+- 第 2 项已勾选，依据是 headless Chrome 156 实测：初始批注、set/unset、onSave、onDelete、鼠标选区后的 Add to note、选区高亮保存、视图状态、navigate 全部按预期；外连 0。这是 Linux 浏览器结果，WebView2 待 Windows。
+- 第 3 项未勾选：新增有界 FileSource 传输（单测 6/6；浏览器内 FileSource 读 5 次，单次最大 64 KiB，只读了约 29% 的文件，销毁后 0 次读取），但原生 `reader_read` 接入需要 Windows 桌面。
+- 第 1 项未勾选：`pdf/` 资产与 mathjax-fonts 还没逐文件核对许可，AGPLv3 组合义务待用户确认。第 4 项未勾选：frame / worker / CSP 方案已写出，待审查。第 5 项需要 Windows。
+- 报告：`evidence/desktop-reader/product/Z0/20261210-box-patch/REPORT.md`。按计划，Z0 放行前不开始任务 1–7 的移植。
