@@ -1,0 +1,67 @@
+   Compiling cc-switch v4.0.48 (<workspace>\src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 01s
+     Running unittests src\lib.rs (<cargo-target>\debug\deps\cc_switch_lib-d8b349b5c9d026ec.exe)
+
+running 59 tests
+test commands::welfare_checkin::tests::only_the_main_label_is_accepted ... ok
+test welfare_checkin::connector::tests::public_ip_screen_rejects_reserved_ranges ... ok
+test welfare_checkin::bookmarks::tests::rejects_netscape_html_and_wrong_json_root ... ok
+test welfare_checkin::connector::tests::empty_registry_and_validation ... ok
+test welfare_checkin::bookmarks::tests::rejects_local_private_and_reserved_ip_literals_and_local_domains ... ok
+test welfare_checkin::bookmarks::tests::title_and_url_lengths_are_bounded_without_rejecting_other_candidates ... ok
+test welfare_checkin::bookmarks::tests::extracts_chrome_folders_urls_and_deduplicates_origin ... ok
+test welfare_checkin::bookmarks::tests::rejects_unsupported_and_credential_bearing_urls_without_echoing_values ... ok
+test welfare_checkin::connector::tests::registry_matches_by_id_or_origin ... ok
+test welfare_checkin::connector::tests::unlisted_path_never_calls_the_client ... ok
+test welfare_checkin::connector::tests::private_dns_never_calls_the_client ... ok
+test commands::welfare_checkin::tests::capped_reader_rejects_too_large_input_after_metadata_changes ... ok
+test welfare_checkin::connector::tests::request_keeps_declared_origin ... ok
+test welfare_checkin::connector::tests::tls_hostname_is_kept_while_the_resolved_address_is_pinned ... ok
+test welfare_checkin::connector::tests::redirects_are_rejected ... ok
+test commands::welfare_checkin::tests::rejects_directories_and_oversized_files ... ok
+test welfare_checkin::scheduler::tests::missing_credential_marks_needs_user_without_claiming ... ok
+test welfare_checkin::scheduler::tests::future_next_run_is_not_due ... ok
+test welfare_checkin::connector::tests::oversized_body_is_rejected ... ok
+test welfare_checkin::scheduler::tests::disabled_sites_are_skipped ... ok
+test welfare_checkin::connector::tests::timeout_and_retry_after_are_propagated ... ok
+test welfare_checkin::scheduler::tests::does_not_retry_non_idempotent_network_failure ... ok
+test welfare_checkin::scheduler::tests::does_not_retry_idempotent_non_network_failure ... ok
+test welfare_checkin::scheduler::tests::next_run_chooses_earliest_instant_in_a_dst_overlap ... ok
+test welfare_checkin::scheduler::tests::next_run_rolls_forward_through_a_dst_gap ... ok
+test welfare_checkin::scheduler::tests::next_run_uses_the_site_timezone ... ok
+test welfare_checkin::scheduler::tests::rate_limit_respects_a_shorter_retry_at ... ok
+test welfare_checkin::scheduler::tests::rate_limit_retry_at_is_capped_at_24_hours ... ok
+test welfare_checkin::scheduler::tests::retries_idempotent_network_failure_once ... ok
+test welfare_checkin::scheduler::tests::sites_without_a_connector_are_marked_unsupported ... ok
+test welfare_checkin::scheduler::tests::stale_run_is_not_replayed ... ok
+test welfare_checkin::scheduler::tests::unavailable_credential_marks_needs_user_without_claiming ... ok
+test commands::welfare_checkin::tests::picks_only_bookmarks_json_names ... ok
+test welfare_checkin::store::tests::corrupt_store_is_rejected_without_overwriting ... ok
+test welfare_checkin::store::tests::file_contains_version_and_empty_run_list ... ok
+test welfare_checkin::tests::candidate_titles_are_not_treated_as_secrets ... ok
+test welfare_checkin::store::tests::rejects_private_or_credentialed_origins ... ok
+test welfare_checkin::vault::tests::delete_missing_is_not_found ... ok
+test welfare_checkin::vault::tests::locked_vault_returns_locked ... ok
+test welfare_checkin::vault::tests::secret_bytes_enforces_bounds_and_redacts_debug ... ok
+test welfare_checkin::store::tests::remove_missing_site_is_not_found ... ok
+test welfare_checkin::vault::tests::system_vault_round_trip_windows ... ignored, writes to the real Windows Credential Manager; run explicitly
+test welfare_checkin::vault::tests::system_vault_is_unavailable_off_windows ... ok
+test welfare_checkin::vault::tests::test_vault_maps_failures_without_leaking_bytes ... ok
+test welfare_checkin::vault::tests::test_vault_round_trips_and_isolates_site_keys ... ok
+test welfare_checkin::tests::confirms_reject_duplicate_or_out_of_range_selection ... ok
+test welfare_checkin::tests::duplicate_origins_are_skipped_and_unsupported_cannot_be_enabled ... ok
+test welfare_checkin::store::tests::duplicate_origins_are_not_added_twice ... ok
+test welfare_checkin::store::tests::invalid_timezone_is_rejected_without_mutating ... ok
+test welfare_checkin::store::tests::runtime_state_never_leaks_into_the_file_as_a_secret ... ok
+test welfare_checkin::store::tests::starts_empty_and_adds_disabled_unsupported_candidates ... ok
+test welfare_checkin::store::tests::failed_write_preserves_previous_file ... ok
+test welfare_checkin::tests::preview_is_one_time_and_confirm_keeps_sites_disabled ... ok
+test welfare_checkin::store::tests::queue_import_is_bounded ... ok
+test welfare_checkin::tests::removal_without_a_credential_deletes_the_row ... ok
+test welfare_checkin::store::tests::schedule_and_status_round_trip ... ok
+test welfare_checkin::store::tests::disable_for_removal_stops_the_site_before_cleanup ... ok
+test welfare_checkin::store::tests::run_claim_is_idempotent_and_stale_running_is_not_replayed ... ok
+test welfare_checkin::bookmarks::tests::enforces_input_size_node_count_and_depth_limits ... ok
+
+test result: ok. 58 passed; 0 failed; 1 ignored; 0 measured; 5444 filtered out; finished in 0.47s
+
