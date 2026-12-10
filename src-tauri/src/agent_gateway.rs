@@ -8,7 +8,7 @@
 use axum::{
     body::{Body, Bytes},
     extract::{DefaultBodyLimit, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Router,
@@ -41,6 +41,9 @@ const SCHEMA_VERSION: u32 = 1;
 const CONFIG_DIR: &str = "agent-gateway";
 const CONFIG_FILE: &str = "upstream.json";
 const REQUEST_ID_HEADER: &str = "x-clasho-request-id";
+/// Deadline from upstream submission to the first deliverable body event.
+/// Response headers, SSE heartbeat comments, and empty role frames do not count.
+const FIRST_EVENT_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum GatewayError {
@@ -185,6 +188,8 @@ fn validate_grant(grant: &CallerGrant) -> Result<(), GatewayError> {
 pub(crate) struct GatewayConfig {
     upstream_base_url: Option<Url>,
     evidence_root: Option<PathBuf>,
+    /// Private so only in-module tests can shorten the deadline.
+    first_event_timeout: Duration,
 }
 
 impl GatewayConfig {
@@ -198,6 +203,7 @@ impl GatewayConfig {
         Ok(Self {
             upstream_base_url,
             evidence_root,
+            first_event_timeout: FIRST_EVENT_TIMEOUT,
         })
     }
 }
@@ -282,6 +288,7 @@ struct AttemptEvidence<'a> {
     http_status: Option<u16>,
     attempt_count: u32,
     delivery: Option<&'a str>,
+    timeout_phase: Option<&'a str>,
     stream: Option<bool>,
     channel: Option<String>,
     /// Trusted backend request identifier from `X-Oneapi-Request-Id`.
@@ -311,6 +318,7 @@ impl AttemptEvidence<'_> {
             http_status,
             attempt_count,
             delivery: None,
+            timeout_phase: None,
             stream: None,
             channel: None,
             backend_request_id: None,
@@ -601,9 +609,10 @@ async fn chat_completions(
         request = request.header(header::ACCEPT, accept);
     }
 
-    let response = match request.send().await {
-        Ok(response) => response,
-        Err(error) => {
+    let deadline = tokio::time::Instant::now() + state.config.first_event_timeout;
+    let response = match tokio::time::timeout_at(deadline, request.send()).await {
+        Ok(Ok(response)) => response,
+        Ok(Err(error)) => {
             log::warn!("[AgentGateway] upstream request failed: {error}");
             let mut evidence = AttemptEvidence::result(
                 &request_id,
@@ -629,6 +638,9 @@ async fn chat_completions(
                 &request_id,
             );
         }
+        Err(_) => {
+            return first_event_timeout_response(&state, &request_id, &grant, key_id, model, stream)
+        }
     };
 
     let status = response.status();
@@ -639,16 +651,62 @@ async fn chat_completions(
         .map(str::to_owned);
     let content_type = response.headers().get(header::CONTENT_TYPE).cloned();
     let cache_control = response.headers().get(header::CACHE_CONTROL).cloned();
-    let mut evidence = AttemptEvidence::result(
-        &request_id,
-        if status.is_success() {
-            "forwarded"
-        } else {
-            "upstream_error"
-        },
-        Some(status.as_u16()),
-        1,
-    );
+
+    if !status.is_success() {
+        let mut evidence =
+            AttemptEvidence::result(&request_id, "upstream_error", Some(status.as_u16()), 1);
+        evidence.profile_id = Some(&grant.profile_id);
+        evidence.caller_key_id = Some(key_id.to_string());
+        evidence.grant_revision = Some(&grant.route_revision);
+        evidence.requested_model = Some(model);
+        evidence.delivery = Some("started");
+        evidence.stream = stream;
+        evidence.backend_request_id = backend_request_id;
+        state.evidence.record(&evidence);
+        let stream = response
+            .bytes_stream()
+            .map(|chunk| chunk.map_err(io::Error::other));
+        return upstream_response(
+            status,
+            content_type,
+            cache_control,
+            request_id,
+            Body::from_stream(stream),
+        );
+    }
+
+    // Commit the success response only after the upstream produced a
+    // non-empty body chunk; headers and empty frames are not delivery.
+    let mut body_stream = Box::pin(response.bytes_stream());
+    let first_chunk = match wait_for_first_chunk(&mut body_stream, deadline).await {
+        FirstChunk::Ready(chunk) => chunk,
+        FirstChunk::TimedOut => {
+            return first_event_timeout_response(&state, &request_id, &grant, key_id, model, stream)
+        }
+        FirstChunk::Closed | FirstChunk::Failed => {
+            let mut evidence = AttemptEvidence::result(
+                &request_id,
+                "unknown",
+                Some(StatusCode::BAD_GATEWAY.as_u16()),
+                1,
+            );
+            evidence.profile_id = Some(&grant.profile_id);
+            evidence.caller_key_id = Some(key_id.to_string());
+            evidence.grant_revision = Some(&grant.route_revision);
+            evidence.requested_model = Some(model);
+            evidence.delivery = Some("possibly_sent");
+            evidence.stream = stream;
+            state.evidence.record(&evidence);
+            return error_response(
+                StatusCode::BAD_GATEWAY,
+                "upstream_outcome_unknown",
+                "The managed upstream connection ended before a response was available.",
+                &request_id,
+            );
+        }
+    };
+
+    let mut evidence = AttemptEvidence::result(&request_id, "forwarded", Some(status.as_u16()), 1);
     evidence.profile_id = Some(&grant.profile_id);
     evidence.caller_key_id = Some(key_id.to_string());
     evidence.grant_revision = Some(&grant.route_revision);
@@ -658,9 +716,82 @@ async fn chat_completions(
     evidence.backend_request_id = backend_request_id;
     state.evidence.record(&evidence);
 
-    let stream = response
-        .bytes_stream()
-        .map(|chunk| chunk.map_err(io::Error::other));
+    let rest = body_stream.map(|chunk| chunk.map_err(io::Error::other));
+    let body =
+        futures::stream::once(async move { Ok::<Bytes, io::Error>(first_chunk) }).chain(rest);
+    upstream_response(
+        status,
+        content_type,
+        cache_control,
+        request_id,
+        Body::from_stream(body),
+    )
+}
+
+enum FirstChunk {
+    Ready(Bytes),
+    TimedOut,
+    Closed,
+    Failed,
+}
+
+async fn wait_for_first_chunk(
+    body: &mut (impl futures::Stream<Item = Result<Bytes, reqwest::Error>> + Unpin),
+    deadline: tokio::time::Instant,
+) -> FirstChunk {
+    loop {
+        match tokio::time::timeout_at(deadline, body.next()).await {
+            Err(_) => return FirstChunk::TimedOut,
+            Ok(None) => return FirstChunk::Closed,
+            Ok(Some(Err(error))) => {
+                log::warn!("[AgentGateway] upstream body failed before the first chunk: {error}");
+                return FirstChunk::Failed;
+            }
+            Ok(Some(Ok(chunk))) if chunk.is_empty() => continue,
+            Ok(Some(Ok(chunk))) => return FirstChunk::Ready(chunk),
+        }
+    }
+}
+
+fn first_event_timeout_response(
+    state: &GatewayState,
+    request_id: &str,
+    grant: &CallerGrant,
+    key_id: Uuid,
+    model: &str,
+    stream: Option<bool>,
+) -> Response {
+    log::warn!("[AgentGateway] upstream first-event deadline exceeded");
+    let mut evidence = AttemptEvidence::result(
+        request_id,
+        "unknown",
+        Some(StatusCode::GATEWAY_TIMEOUT.as_u16()),
+        1,
+    );
+    evidence.profile_id = Some(&grant.profile_id);
+    evidence.caller_key_id = Some(key_id.to_string());
+    evidence.grant_revision = Some(&grant.route_revision);
+    evidence.requested_model = Some(model);
+    evidence.delivery = Some("possibly_sent");
+    evidence.timeout_phase = Some("first_event");
+    evidence.stream = stream;
+    state.evidence.record(&evidence);
+    error_response_with_type(
+        StatusCode::GATEWAY_TIMEOUT,
+        "api_error",
+        "upstream_outcome_unknown",
+        "The managed upstream did not deliver a response before the first-event deadline.",
+        request_id,
+    )
+}
+
+fn upstream_response(
+    status: StatusCode,
+    content_type: Option<HeaderValue>,
+    cache_control: Option<HeaderValue>,
+    request_id: String,
+    body: Body,
+) -> Response {
     let mut builder = Response::builder().status(status);
     if let Some(value) = content_type {
         builder = builder.header(header::CONTENT_TYPE, value);
@@ -670,7 +801,7 @@ async fn chat_completions(
     }
     builder
         .header(REQUEST_ID_HEADER, request_id)
-        .body(Body::from_stream(stream))
+        .body(body)
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
@@ -737,11 +868,21 @@ fn error_response(
     message: &'static str,
     request_id: &str,
 ) -> Response {
+    error_response_with_type(status, "invalid_request_error", code, message, request_id)
+}
+
+fn error_response_with_type(
+    status: StatusCode,
+    error_type: &'static str,
+    code: &'static str,
+    message: &'static str,
+    request_id: &str,
+) -> Response {
     let mut response = (
         status,
         axum::Json(json!({
             "error": {
-                "type": "invalid_request_error",
+                "type": error_type,
                 "code": code,
                 "message": message,
             },
@@ -822,12 +963,49 @@ mod tests {
         }
     }
 
+    struct SilentUpstream {
+        addr: SocketAddr,
+        count: Arc<AtomicUsize>,
+    }
+
+    /// Accepts and reads the full request, then never sends response headers.
+    async fn spawn_silent_upstream() -> SilentUpstream {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let count_for_route = count.clone();
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            axum_post(move |Json(_body): Json<Value>| {
+                let count = count_for_route.clone();
+                async move {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    std::future::pending::<Response>().await
+                }
+            }),
+        );
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        SilentUpstream { addr, count }
+    }
+
     fn config(upstream: SocketAddr, evidence: &Path) -> GatewayConfig {
         GatewayConfig::new(
             Some(Url::parse(&format!("http://{upstream}/v1")).unwrap()),
             Some(evidence.to_path_buf()),
         )
         .unwrap()
+    }
+
+    fn config_with_first_event_timeout(
+        upstream: SocketAddr,
+        evidence: &Path,
+        timeout: Duration,
+    ) -> GatewayConfig {
+        let mut config = config(upstream, evidence);
+        config.first_event_timeout = timeout;
+        config
     }
 
     fn grant() -> CallerGrant {
@@ -971,6 +1149,52 @@ mod tests {
         assert_eq!(last["delivery"], "not_sent");
         assert_eq!(last["attemptCount"], 1);
         assert!(last["upstreamModelId"].is_null());
+        assert!(last["backendRequestId"].is_null());
+        assert!(last["upstreamRequestId"].is_null());
+    }
+
+    #[tokio::test]
+    async fn first_event_timeout_returns_504_without_retry() {
+        let upstream = spawn_silent_upstream().await;
+        let temp = tempdir().unwrap();
+        let evidence_root = temp.path().join("evidence");
+        let timeout = Duration::from_millis(250);
+        let gateway = AgentGateway::start(
+            config_with_first_event_timeout(upstream.addr, &evidence_root, timeout),
+            "127.0.0.1:0",
+        )
+        .await
+        .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let started = std::time::Instant::now();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"model": "clasho-chat", "messages": [], "stream": true}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "first-event deadline was not enforced promptly: {:?}",
+            started.elapsed()
+        );
+        assert!(response.headers().contains_key(REQUEST_ID_HEADER));
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["type"], "api_error");
+        assert_eq!(body["error"]["code"], "upstream_outcome_unknown");
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+
+        let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let text = fs::read_to_string(path).unwrap();
+        let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
+        assert_eq!(last["phase"], "result");
+        assert_eq!(last["outcome"], "unknown");
+        assert_eq!(last["httpStatus"], 504);
+        assert_eq!(last["timeoutPhase"], "first_event");
+        assert_eq!(last["delivery"], "possibly_sent");
+        assert_eq!(last["attemptCount"], 1);
         assert!(last["backendRequestId"].is_null());
         assert!(last["upstreamRequestId"].is_null());
     }
