@@ -1,0 +1,39 @@
+{
+  "gateId": "WELFARE-FRAMEWORK",
+  "runId": "20261210T114413Z",
+  "sourceCommit": "deafb3e823765ed19819077c29cbb238006858aa",
+  "workingTreeDirty": [
+    "src-tauri/Cargo.lock",
+    "src-tauri/Cargo.toml",
+    "src-tauri/src/agent_gateway.rs",
+    "src-tauri/src/managed_newapi.rs",
+    "src-tauri/src/pi_takeover.rs",
+    "src-tauri/src/agent_gateway/",
+    "src-tauri/src/managed_newapi/",
+    "src-tauri/src/pi_takeover/"
+  ],
+  "lockDigest": "cc63fd5f5709a79203bc6a6b0759290136b7bd2819841177ed17a395bed93fda",
+  "lockDigestAtHead": "c9bfe21f4b67fe7d5ab84c012165f5554d000b7acb9fdcd33fc4b31f07ad00d7",
+  "testBinarySha256": "3de1857a8a916c19f59a880f849aa4fc16930828578d6cad8a58cf7df7256215",
+  "toolchain": { "rustc": "1.95.0", "cargo": "1.95.0", "node": "24.14.0" },
+  "environment": "Windows x64 10.0.26300.9974 (developer workstation, not an isolated VM)",
+  "cases": [
+    { "caseId": "W-01", "expected": "Chrome Bookmarks JSON only; bounded nodes/depth/title/URL; Netscape HTML and wrong root rejected", "observed": "6 bookmarks tests pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-02", "expected": "http(s) only; credentialed, javascript:, file:, loopback/private/reserved and query/fragment rejected without echoing values", "observed": "rejects_unsupported_and_credential_bearing_urls_without_echoing_values; rejects_local_private_and_reserved_ip_literals_and_local_domains pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-03", "expected": "preview is one-time; confirm accepts only preview id and indices; confirmed sites stay disabled", "observed": "preview_is_one_time_and_confirm_keeps_sites_disabled; confirms_reject_duplicate_or_out_of_range_selection pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-04", "expected": "normalized-origin dedupe; corrupt store not overwritten; failed write preserves previous file; runtime state never persisted as secret", "observed": "4 store tests pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-05", "expected": "daily idempotency key claims once per local date; stale running not replayed after restart", "observed": "run_claim_is_idempotent_and_stale_running_is_not_replayed; stale_run_is_not_replayed pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-06", "expected": "production connector registry empty; registration validates id/version/exact origin/paths", "observed": "empty_registry_and_validation; registry_matches_by_id_or_origin pass; service constructs an empty registry", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-07", "expected": "unlisted path, private DNS, cross-origin redirect and oversized body rejected before any request", "observed": "unlisted_path_never_calls_the_client; private_dns_never_calls_the_client; redirects_are_rejected; oversized_body_is_rejected pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-08", "expected": "TLS verified against original hostname while connecting to the pinned resolved address", "observed": "tls_hostname_is_kept_while_the_resolved_address_is_pinned; request_keeps_declared_origin pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-09", "expected": "scheduler: disabled skipped; no connector => unsupported without request; missing/unavailable credential => needs_user without claim; DST gap/overlap; site timezone; Retry-After capped 24h; retry only for declared idempotent failures", "observed": "13 scheduler tests pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-10", "expected": "real Windows Credential Manager write/read/delete round trip; deleted secret reads NotFound", "observed": "system_vault_round_trip_windows run with --ignored: 1 passed", "result": "pass", "evidenceRef": "cargo-test-vault-real.log" },
+    { "caseId": "W-11", "expected": "5 commands accept only the main label; picker limited to Bookmarks/*.json; directories and oversized files rejected; renderer cannot submit URL/origin", "observed": "4 commands::welfare_checkin tests pass", "result": "pass", "evidenceRef": "cargo-test-welfare.log" },
+    { "caseId": "W-12", "expected": "settings panel with 10 groups; preview->select->confirm; no-connector sites cannot be enabled and say why; secrets never rendered", "observed": "vitest 3 files / 21 tests pass", "result": "pass", "evidenceRef": "REPORT.md#前端运行记录" },
+    { "caseId": "W-13", "expected": "8 locales have identical welfare key sets", "observed": "workbench.welfare = 81 keys, locales=8, no missing/extra", "result": "pass", "evidenceRef": "REPORT.md#复核命令" },
+    { "caseId": "W-14", "expected": "an audited site connector completes authorization, idempotent check-in, rate-limit and needs_user branches on a fixed candidate", "observed": null, "result": "unverified", "evidenceRef": null, "notes": "No audited connector exists; production registry is empty by design" },
+    { "caseId": "W-15", "expected": "live network evidence for DNS pinning, no cross-origin redirect and no direct fallback", "observed": null, "result": "unverified", "evidenceRef": null, "notes": "Zero live requests this run; only fake-transport assertions" },
+    { "caseId": "W-16", "expected": "installed candidate panel/tray interaction at 125%/150% and keyboard reachable", "observed": null, "result": "unverified", "evidenceRef": null, "notes": "No installed candidate built or launched this run" },
+    { "caseId": "W-17", "expected": "runtime egress count is zero during bookmark import and preview", "observed": null, "result": "unverified", "evidenceRef": null, "notes": "No egress counter instrumented; only static (no HTTP client on the parse path) and test evidence" }
+  ]
+}

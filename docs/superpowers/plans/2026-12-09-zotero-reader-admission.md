@@ -67,3 +67,19 @@ Convia 根目录 `LICENSE` 是 MIT（Copyright 2025 Jason Young）。当前集�
 2. 项目所有者书面决定 Convia 的发行许可证，并完成 AGPLv3 合规方案（源码、NOTICE、§13、安装信息）。
 3. 商标使用方案经法律审查，产品与文档不造成 Zotero 隶属混淆。
 4. 重新固定提交、子模块、锁文件、构建工具和产物摘要，重跑 P/R 门槛。
+
+## 6. 2026-12-10 复核
+
+准入结论不变（**BLOCKED**）。本轮把报告中的事实逐项复核，`gateId` `ZOTERO-ADMISSION`，跑次 `20261210T114804Z`，报告与机器可读记录在 [`evidence/desktop-reader/ZOTERO-ADMISSION/20261210T114804Z/`](../../../evidence/desktop-reader/ZOTERO-ADMISSION/20261210T114804Z/REPORT.md)。
+
+| 项 | 复核结果 |
+|---|---|
+| 三个子模块固定 SHA | 与本文 §1 一致（上游 gitlink 列表核对） |
+| `pdf-reader` 许可证 | `COPYING` 200（35,180 字节，AGPL 文本）；`package.json` `license` = `AGPL-3.0` |
+| `pdfjs/pdf.js` | `LICENSE` = Apache-2.0 |
+| `epubjs/epub.js` | **更正**：该提交只有 `package.json` 的 `BSD-2-Clause` 声明，`LICENSE`／`LICENSE.txt`／`LICENSE.md`／`COPYING` 均为 404——不声称已附许可证文本 |
+| `structured-document-text` | `LICENSE`／`LICENSE.md`／`COPYING`／`NOTICE` 404，`package.json` 无 `license` 字段（`private: true`），GitHub license API 404 |
+| 源码包摘要 | 上游 3,065,687 字节 `9f77039e…`、SDT 1,783,963 字节 `ea021e5f…`，与本文 §1 一致 |
+| `package-lock.json` | `366b1092…`，与本文 §1 一致 |
+
+仍未执行：构建、隔离适配、商标审查（对应 `Z-12`、`Z-13`，`unverified`）。

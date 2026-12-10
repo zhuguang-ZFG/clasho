@@ -1,0 +1,42 @@
+{
+  "gateId": "ZOTERO-ADMISSION",
+  "runId": "20261210T114804Z",
+  "verifiedAt": "2026-12-10T11:52Z",
+  "verifier": "curl 8.22.0 (Schannel); sources raw.githubusercontent.com, codeload.github.com, api.github.com",
+  "upstream": {
+    "repo": "zotero/reader",
+    "commit": "8772b0acd415ae225d5baaf2b87732526ea8a546",
+    "package": "pdf-reader@2.0.0",
+    "packageLicenseField": "AGPL-3.0",
+    "copying": { "httpStatus": 200, "bytes": 35180, "containsAgplText": true },
+    "licenseFile": 404,
+    "noticeFile": 404,
+    "submodules": {
+      "epubjs/epub.js": { "commit": "e68c8b9c868be6ccb5b9684213117e95e52ef880", "licenseFile": 404, "licenseField": "BSD-2-Clause", "note": "license declaration only; no license text file at this commit" },
+      "pdfjs/pdf.js": { "commit": "5f95f712bc629ac11159cb4859ed8091fdffa87b", "licenseFile": 200, "license": "Apache-2.0" },
+      "structured-document-text": { "commit": "7963c11faac4595be3bbe86b7574704a22c67bed", "licenseFile": 404, "licenseMd": 404, "copying": 404, "notice": 404, "packageJsonLicenseField": null, "packageJsonPrivate": true, "githubLicenseApi": 404 }
+    }
+  },
+  "archives": {
+    "zotero_reader": { "url": "codeload.github.com/zotero/reader/tar.gz/8772b0acd415ae225d5baaf2b87732526ea8a546", "bytes": 3065687, "sha256": "9f77039ec072f14cfdfecf6395134c26bcd8538cae18e29184382f30be3a629b", "matchesRecordedValue": true },
+    "structured_document_text": { "url": "codeload.github.com/zotero/structured-document-text/tar.gz/7963c11faac4595be3bbe86b7574704a22c67bed", "bytes": 1783963, "sha256": "ea021e5fc686a4558f31f2f2be74d9ed484294e55e112d2b079dbdb6772477d5", "matchesRecordedValue": true }
+  },
+  "lockfile": { "path": "package-lock.json", "sha256": "366b1092728c0968d69541d6f11006ec76a94e0053cbd5598925907f5cca12c0", "matchesRecordedValue": true },
+  "convia": { "license": "MIT", "licenseHolder": "Jason Young", "licenseYear": 2025 },
+  "cases": [
+    { "caseId": "Z-01", "expected": "main project ships an AGPL license file at the pinned commit", "observed": "COPYING 200 / 35180 bytes with AGPL text; LICENSE and NOTICE 404", "result": "pass" },
+    { "caseId": "Z-02", "expected": "package metadata agrees with COPYING", "observed": "package.json license = AGPL-3.0, name pdf-reader, version 2.0.0", "result": "pass" },
+    { "caseId": "Z-03", "expected": "pdfjs submodule pinned to an Apache-2.0 tree with license text", "observed": "LICENSE 200, 'Apache License Version 2.0'; gitlink sha matches record", "result": "pass" },
+    { "caseId": "Z-04", "expected": "epub.js submodule license is compatible", "observed": "license files all 404; package.json license = BSD-2-Clause (declaration only)", "result": "pass" },
+    { "caseId": "Z-05", "expected": "structured-document-text pin carries no license", "observed": "LICENSE/LICENSE.md/COPYING/NOTICE 404; no license field (private: true); GitHub license API 404", "result": "pass" },
+    { "caseId": "Z-06", "expected": "gitlinks match the admission report", "observed": "3 submodule shas identical to the report", "result": "pass" },
+    { "caseId": "Z-07", "expected": "reader source archive digest reproducible", "observed": "3065687 bytes, sha256 9f77039e…", "result": "pass" },
+    { "caseId": "Z-08", "expected": "SDT source archive digest reproducible", "observed": "1783963 bytes, sha256 ea021e5f…", "result": "pass" },
+    { "caseId": "Z-09", "expected": "package-lock.json digest reproducible", "observed": "sha256 366b1092…", "result": "pass" },
+    { "caseId": "Z-10", "expected": "AGPL-3.0 upstream can be combined into the MIT application's distribution", "observed": "no written CDS confirmation, no relicense decision, no source/NOTICE/section-13 plan", "result": "fail" },
+    { "caseId": "Z-11", "expected": "unlicensed SDT is distributable", "observed": "no written permission; SDT is statically imported by shipped reader code", "result": "fail" },
+    { "caseId": "Z-12", "expected": "trademark use without confusion", "observed": null, "result": "unverified", "notes": "No owner decision or legal review" },
+    { "caseId": "Z-13", "expected": "fixed candidate build, artifact digest and isolation adaptation", "observed": null, "result": "unverified", "notes": "License gate precedes build; nothing built or copied" }
+  ],
+  "gateVerdict": "blocked"
+}

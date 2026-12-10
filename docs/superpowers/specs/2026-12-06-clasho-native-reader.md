@@ -153,7 +153,7 @@ reader_close({ sessionId }) -> { revoked: true, released: bool }
 - 先用合成文件证明固定私有源、原生分块输入、密码、保存回调、定位、销毁、CSP 和内存预算可适配。上游若依赖 iframe、脚本沙箱、整文件输入或额外权限，必须提交具体最小变更和负对照供审查，不能直接放宽 §2.3、绕过 §4.5 或开放通用 IPC。
 - 上游资源与本地补丁单独可追溯，产品样式和本地存储适配不散落改写上游核心；更新固定候选时重跑受影响 P/R 门槛。未使用的格式、联网、PDF 写回、脚本、附件执行和打印入口不启用。
 
-2026-12-09 准入结论见[Zotero Reader 移植准入报告](../plans/2026-12-09-zotero-reader-admission.md)：上游 `zotero/reader@8772b0acd415ae225d5baaf2b87732526ea8a546`（`pdf-reader@2.0.0`）为 AGPL-3.0，与 Convia 根 `LICENSE` 的 MIT 组合发行冲突；子模块 `structured-document-text` 无 `LICENSE`／`COPYING`／`NOTICE` 且 GitHub 许可证接口为 404，属独立阻断。该候选当前 **BLOCKED**：不复制、不集成、不分发上游代码与产物，R1–R5 不能在该候选上开始，§5.2–§5.3 只能作为目标接口。恢复前提是取得 SDT 著作权人书面许可、所有者书面决定发行许可证并完成 AGPLv3 合规方案、商标使用经审查，再重新固定提交与子模块并重跑门槛。
+2026-12-09 准入结论见[Zotero Reader 移植准入报告](../plans/2026-12-09-zotero-reader-admission.md)：上游 `zotero/reader@8772b0acd415ae225d5baaf2b87732526ea8a546`（`pdf-reader@2.0.0`）为 AGPL-3.0，与 Convia 根 `LICENSE` 的 MIT 组合发行冲突；子模块 `structured-document-text` 无 `LICENSE`／`COPYING`／`NOTICE` 且 GitHub 许可证接口为 404，属独立阻断。该候选当前 **BLOCKED**：不复制、不集成、不分发上游代码与产物，R1–R5 不能在该候选上开始，§5.2–§5.3 只能作为目标接口。恢复前提是取得 SDT 著作权人书面许可、所有者书面决定发行许可证并完成 AGPLv3 合规方案、商标使用经审查，再重新固定提交与子模块并重跑门槛。2026-12-10 的复核把上述事实逐项取证（固定提交、许可证文件状态、源码包与锁文件摘要一致），结果见[`evidence/desktop-reader/ZOTERO-ADMISSION/20261210T114804Z/`](../../../evidence/desktop-reader/ZOTERO-ADMISSION/20261210T114804Z/REPORT.md)；该跑次同时更正一处细节：`epubjs/epub.js` 在固定提交上只有 `package.json` 的 `BSD-2-Clause` 声明，没有许可证文本文件。
 
 ### 5.2 精读接口与数据模型
 

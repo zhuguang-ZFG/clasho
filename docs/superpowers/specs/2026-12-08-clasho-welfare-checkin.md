@@ -61,3 +61,9 @@
 - 无人值守处理验证码/MFA，或绕过站点条款和速率限制。
 - 在用户退出应用后后台常驻/计划任务运行。
 - 未完成审计的真实公益站适配器。
+
+## 证据与运行记录
+
+框架层的可复验结果见[`evidence/welfare-checkin/WELFARE-FRAMEWORK/20261210T114413Z/`](../../../evidence/welfare-checkin/WELFARE-FRAMEWORK/20261210T114413Z/REPORT.md)（`gateId` `WELFARE-FRAMEWORK`）：`cargo test --lib welfare_checkin` 58 passed / 1 ignored（该 ignored 项为真实 Windows Credential Manager 往返，已用 `--ignored` 单独运行并通过），前端 3 文件 21 用例通过，8 个 locale 的 81 个文案 key 一致。
+
+仍未验证且不得替代：`W-14` 已审核站点授权与幂等签到、`W-15` 活体网络与 DNS pin 观测、`W-16` 安装候选上的面板／托盘交互、`W-17` 书签导入期间的外连计数。没有已审核 connector 时，上述四项只能保持 `unverified`；本规格不据此宣称任何站点可用，也不宣称「额度」能力。
