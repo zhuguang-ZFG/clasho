@@ -6,7 +6,7 @@
 
 - **权威规格/计划树**：`docs/superpowers/`（本目录所属树）。项目根说明见 [`../../../README.md`](../../../README.md)。
 - **桌面工作树镜像**：`.worktrees/clasho-public/docs/superpowers/` 必须与权威树同内容。改规格先改权威树，再同步镜像；发现 DIFF 以权威树为准。
-- 根目录 `<workspace-root>` 本身没有 `.git`；桌面源码在 worktree 中。不要把 worktree 里上游 CC Switch 的 `README*.md` 当作 Convia 产品说明。
+- 根目录 `<workspace-root>` 本身没有 `.git`；桌面源码在 worktree 中。worktree 根 `README*.md` 已按交付契约 §3 换成 Convia 说明，保留 CC Switch 的 MIT 署名；上游 README、徽章、赞助页与发行链接不再随仓库发布。
 
 | 规格 | 定义与验收归属 |
 |---|---|
