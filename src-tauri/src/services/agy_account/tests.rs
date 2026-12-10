@@ -1985,17 +1985,18 @@ exit 2
         }
 
         async fn wait_pid(pid_file: &Path) -> i32 {
+            // The mock writes the pid through a shell redirection, which
+            // creates the file before the content lands; poll for a parseable
+            // value instead of trusting existence.
             for _ in 0..40 {
-                if pid_file.exists() {
-                    break;
+                if let Ok(text) = std::fs::read_to_string(pid_file) {
+                    if let Ok(pid) = text.trim().parse() {
+                        return pid;
+                    }
                 }
                 tokio::time::sleep(Duration::from_millis(25)).await;
             }
-            std::fs::read_to_string(pid_file)
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap()
+            panic!("mock never published a pid to {}", pid_file.display());
         }
 
         async fn assert_process_exited(pid: i32, context: &str) {
