@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "component": "newapi",
+  "version": "v1.0.0-rc.52",
+  "sourceCommit": "04dfcbb7128982d78b63a2ecb15f6d20c7305f44",
+  "license": "AGPL-3.0",
+  "executablePath": "new-api.exe",
+  "executableSha256": "9b160c0776c55add7814498bec487aa37bf1d91b81a8896aba571831aa66ecb7",
+  "executableByteLength": 144611328,
+  "executableFormat": "PE32+",
+  "architecture": "x64",
+  "sourceArchivePath": "source/newapi-source.tar.gz",
+  "sourceArchiveSha256": "c775732b13015b70f942efe47acd2dda7ec6ae83156a5b4a9c63c1043cceb812",
+  "sourceArchiveByteLength": 295819728,
+  "patchPath": "source/newapi-managed.patch",
+  "patchSha256": "73aede9c21605fc3b487c3447d7d435f643b6d42c776fde0cbc2bc00c44a4c14",
+  "patchByteLength": 26977,
+  "acceptance": {
+    "state": "staged_only",
+    "runtimeEnabled": false,
+    "packageAccepted": false,
+    "note": "Staging hashes inputs; it does not prove runtime, license, or package acceptance."
+  }
+}
