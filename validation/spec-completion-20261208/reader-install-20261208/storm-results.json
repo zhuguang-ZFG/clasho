@@ -1,0 +1,344 @@
+[
+  {
+    "run": 0,
+    "notices": [
+      {
+        "at": 3931,
+        "payload": {
+          "sequence": 2,
+          "geometryEpoch": 2,
+          "state": {
+            "state": "mounting",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9"
+          }
+        }
+      },
+      {
+        "at": 4081,
+        "payload": {
+          "sequence": 3,
+          "geometryEpoch": 2,
+          "state": {
+            "state": "mounted",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5270,
+        "payload": {
+          "sequence": 4,
+          "geometryEpoch": 3,
+          "state": {
+            "state": "mounted",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5336,
+        "payload": {
+          "sequence": 5,
+          "geometryEpoch": 4,
+          "state": {
+            "state": "mounted",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5448,
+        "payload": {
+          "sequence": 6,
+          "geometryEpoch": 5,
+          "state": {
+            "state": "mounted",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5609,
+        "payload": {
+          "sequence": 7,
+          "geometryEpoch": 6,
+          "state": {
+            "state": "mounted",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5671,
+        "payload": {
+          "sequence": 8,
+          "geometryEpoch": 7,
+          "state": {
+            "state": "mounted",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5783,
+        "payload": {
+          "sequence": 9,
+          "geometryEpoch": 8,
+          "state": {
+            "state": "mounted",
+            "mountId": "182d42fe-bd19-4c9e-b2a2-470a665b7ae9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      }
+    ],
+    "targets": [
+      "https://clasho-reader.localhost/index.html",
+      "http://tauri.localhost/"
+    ],
+    "regionText": "",
+    "openVisible": true,
+    "failed": false
+  },
+  {
+    "run": 1,
+    "notices": [
+      {
+        "at": 3925,
+        "payload": {
+          "sequence": 2,
+          "geometryEpoch": 2,
+          "state": {
+            "state": "mounting",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a"
+          }
+        }
+      },
+      {
+        "at": 4083,
+        "payload": {
+          "sequence": 3,
+          "geometryEpoch": 2,
+          "state": {
+            "state": "mounted",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5252,
+        "payload": {
+          "sequence": 4,
+          "geometryEpoch": 3,
+          "state": {
+            "state": "mounted",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5316,
+        "payload": {
+          "sequence": 5,
+          "geometryEpoch": 4,
+          "state": {
+            "state": "mounted",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5435,
+        "payload": {
+          "sequence": 6,
+          "geometryEpoch": 5,
+          "state": {
+            "state": "mounted",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5601,
+        "payload": {
+          "sequence": 7,
+          "geometryEpoch": 6,
+          "state": {
+            "state": "mounted",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5661,
+        "payload": {
+          "sequence": 8,
+          "geometryEpoch": 7,
+          "state": {
+            "state": "mounted",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5775,
+        "payload": {
+          "sequence": 9,
+          "geometryEpoch": 8,
+          "state": {
+            "state": "mounted",
+            "mountId": "f5cd613c-b783-4009-9270-ec6098ac224a",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      }
+    ],
+    "targets": [
+      "https://clasho-reader.localhost/index.html",
+      "http://tauri.localhost/"
+    ],
+    "regionText": "",
+    "openVisible": true,
+    "failed": false
+  },
+  {
+    "run": 2,
+    "notices": [
+      {
+        "at": 3838,
+        "payload": {
+          "sequence": 2,
+          "geometryEpoch": 2,
+          "state": {
+            "state": "mounting",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9"
+          }
+        }
+      },
+      {
+        "at": 3988,
+        "payload": {
+          "sequence": 3,
+          "geometryEpoch": 2,
+          "state": {
+            "state": "mounted",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5150,
+        "payload": {
+          "sequence": 4,
+          "geometryEpoch": 3,
+          "state": {
+            "state": "mounted",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5225,
+        "payload": {
+          "sequence": 5,
+          "geometryEpoch": 4,
+          "state": {
+            "state": "mounted",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5340,
+        "payload": {
+          "sequence": 6,
+          "geometryEpoch": 5,
+          "state": {
+            "state": "mounted",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5508,
+        "payload": {
+          "sequence": 7,
+          "geometryEpoch": 6,
+          "state": {
+            "state": "mounted",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5575,
+        "payload": {
+          "sequence": 8,
+          "geometryEpoch": 7,
+          "state": {
+            "state": "mounted",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      },
+      {
+        "at": 5694,
+        "payload": {
+          "sequence": 9,
+          "geometryEpoch": 8,
+          "state": {
+            "state": "mounted",
+            "mountId": "840201e7-d7c1-4b0c-8a39-1c637f34cff9",
+            "generation": 1,
+            "origin": "https://clasho-reader.localhost"
+          }
+        }
+      }
+    ],
+    "targets": [
+      "https://clasho-reader.localhost/index.html",
+      "http://tauri.localhost/"
+    ],
+    "regionText": "",
+    "openVisible": true,
+    "failed": false
+  }
+]

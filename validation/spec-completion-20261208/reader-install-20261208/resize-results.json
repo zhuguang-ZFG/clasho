@@ -1,0 +1,40 @@
+{
+  "before": {
+    "area": "agent",
+    "navs": [
+      [
+        "agent",
+        "page"
+      ],
+      [
+        "channels",
+        null
+      ],
+      [
+        "network",
+        null
+      ],
+      [
+        "requests",
+        null
+      ],
+      [
+        "documents",
+        null
+      ],
+      [
+        "settings",
+        null
+      ]
+    ],
+    "body": "Convia\nAgent\nAgent 网关\n不可用\n此版本尚未启用托管 Agent 网关。\n网络代理\n不可用\n此版本未启用 Mihomo 集成。不会推断系统代理或 TUN 状态。\n跳到主要内容\n\n工作台\n\nAgent\n\n在同一窗口运行本机 Agent 会话，不改写工具配置。\n\n本机会话\n\n0 个运行中 · 共 0 / 16 个会话\n\n新建会话\n还没有会话\n\n新建会话时，选择项目目录和已安装的命令行"
+  },
+  "after": {
+    "area": "documents",
+    "body": "Convia\n文档\nAgent 网关\n不可用\n此版本尚未启用托管 Agent 网关。\n网络代理\n不可用\n此版本未启用 Mihomo 集成。不会推断系统代理或 TUN 状态。\n跳到主要内容\n文档"
+  },
+  "readerTargets": [
+    "https://clasho-reader.localhost/index.html",
+    "http://tauri.localhost/"
+  ]
+}

@@ -1,0 +1,4 @@
+APP HWND 132255770 (260, 132, 1678, 1017)
+START (600, 373)
+END (1422, 579) {'x': 64, 'y': 54, 'width': 834.4000244140625, 'height': 818}
+RESULT {"start": [600, 373], "end": [1422, 579], "exit": null, "targets": ["http://tauri.localhost/"], "drop": "fail", "error": "Locator.all_inner_texts: Target page, context or browser has been closed"}

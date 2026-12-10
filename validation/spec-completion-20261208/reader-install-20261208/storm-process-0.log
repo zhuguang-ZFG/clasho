@@ -1,0 +1,70 @@
+[2026-12-09][01:31:28][INFO][cc_switch_lib] === Clasho v4.0.48 started ===
+[2026-12-09][01:31:28][INFO][cc_switch_lib::usage_events] [usage-event] AppHandle 已注入，事件推送启用
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 检测到 user_version=0，迁移到 1（补齐缺失列并设置版本）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v1 到 v2（添加使用统计表和完整字段，重构 skills 表）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已为表 providers 添加缺失列 cost_multiplier
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已为表 providers 添加缺失列 limit_daily_usd
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已为表 providers 添加缺失列 limit_monthly_usd
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已为表 providers 添加缺失列 provider_type
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已插入 245 条默认模型定价数据
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] skills 表已经是 v3 结构，跳过 v1 -> v2 迁移
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] proxy_config 已经是三行结构，跳过迁移
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v2 到 v3（Skills 统一管理架构）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] skills 表已经是 v3 结构，跳过迁移
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v3 到 v4（OpenCode 支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v3 -> v4 迁移完成：已添加 OpenCode 支持
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v4 到 v5（计费模式支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v4 -> v5 迁移完成：已添加计费模式与请求模型字段
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v5 到 v6（使用量聚合表 + Copilot 模板类型统一）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v5 -> v6 迁移完成：已添加使用量日聚合表，统一 copilot 模板类型
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v6 到 v7（Skills 更新检测支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v6 -> v7 迁移完成：已添加 content_hash 和 updated_at 列
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v7 到 v8（会话日志使用追踪 + 修正模型定价）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v7 -> v8 迁移完成：data_source 列、session_log_sync 表、修正 13 个模型定价
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v8 到 v9（全面补充模型定价）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已插入 245 条默认模型定价数据
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v8 -> v9 迁移完成：已刷新全部模型定价数据
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v9 到 v10（添加 Hermes Agent 支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v9 -> v10 迁移完成：已添加 Hermes Agent 支持
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v10 到 v11（usage_daily_rollups 保留 request_model 维度）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] v10 -> v11 迁移完成：usage_daily_rollups 已保留 request_model/pricing_model 维度
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v11 到 v12（添加项目 Profiles 表）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v12 到 v13（记录输入 token 缓存语义）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已为表 usage_daily_rollups 添加缺失列 input_token_semantics
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v13 到 v14（添加 Grok Build 代理配置）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v14 到 v15（Skills/MCP 添加 Grok Build 支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v15 到 v16（重建 Codex 会话用量）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v16 到 v17（添加会话用量持久去重账本）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v17 到 v18（会话日志字节游标列）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v19 到 v20（MCP 添加 Pi 支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v27 到 v28（MCP/Skills 添加 CodeBuddy 支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v28 到 v29（MCP/Skills 添加 ZCode 支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v29 到 v30（添加 Antigravity 代理配置）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 迁移数据库从 v30 到 v31（MCP/Skills 添加 Qoder CLI 支持）
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::schema] 已插入 245 条默认模型定价数据
+[2026-12-09][01:31:28][INFO][cc_switch_lib] 已加载日志配置: enabled=true, level=info
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::skills] 初始化默认 Skill 仓库: anthropics/skills
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::skills] 初始化默认 Skill 仓库: ComposioHQ/awesome-claude-skills
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::skills] 初始化默认 Skill 仓库: cexll/myclaude
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::skills] 初始化默认 Skill 仓库: JimLiu/baoyu-skills
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ Initialized 4 default skill repositories
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::providers] ✓ Seeded official provider: Claude Official (claude)
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::providers] ✓ Seeded official provider: Claude Desktop Official (claude-desktop)
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::providers] ✓ Seeded official provider: OpenAI Official (codex)
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::providers] ✓ Seeded official provider: Google Official (gemini)
+[2026-12-09][01:31:28][INFO][cc_switch_lib::database::dao::providers] ✓ Seeded official provider: Grok Official (grokbuild)
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ Seeded 5 official provider(s)
+[2026-12-09][01:31:28][INFO][cc_switch_lib] MCP table empty, importing from live configurations...
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ Codex legacy official history bucket migration completed: jsonl_files=0, state_rows=0
+[2026-12-09][01:31:28][INFO][cc_switch_lib] Prompts table empty, importing from live configurations...
+[2026-12-09][01:31:28][INFO][cc_switch_lib::app_store] app_config_dir 迁移功能已移除，请在设置中重新配置
+[2026-12-09][01:31:28][INFO][cc_switch_lib] === Registering deep-link URL handler ===
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ Deep link schemes registered (Windows debug)
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ Deep-link URL handler registered
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ WelfareCheckinService initialized
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ CopilotAuthManager initialized
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ CodexOAuthManager initialized
+[2026-12-09][01:31:28][INFO][cc_switch_lib] ✓ XaiOAuthManager initialized
+[2026-12-09][01:31:28][INFO][cc_switch_lib::proxy::http_client] [GlobalProxy] Applied: direct connection
+[2026-12-09][01:31:28][INFO][cc_switch_lib] 正常启动模式：等待主页面加载完成后显示主窗口
+[2026-12-09][01:31:28][INFO][cc_switch_lib] 主页面加载完成，主窗口已显示

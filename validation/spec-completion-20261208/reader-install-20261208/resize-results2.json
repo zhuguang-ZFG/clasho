@@ -1,0 +1,16 @@
+{
+  "readerOpen": true,
+  "rect0": [
+    208,
+    106,
+    1342,
+    814
+  ],
+  "targets": [
+    "https://clasho-reader.localhost/index.html",
+    "http://tauri.localhost/"
+  ],
+  "hostText": "Convia\n文档\nAgent 网关\n不可用\n此版本尚未启用托管 Agent 网关。\n网络代理\n不可用\n此版本未启用 Mihomo 集成。不会推断系统代理或 TUN 状态。\n跳到主要内容\n文档",
+  "regionText": "",
+  "openVisible": true
+}
