@@ -639,7 +639,15 @@ async fn chat_completions(
             );
         }
         Err(_) => {
-            return first_event_timeout_response(&state, &request_id, &grant, key_id, model, stream)
+            return first_event_timeout_response(
+                &state,
+                &request_id,
+                &grant,
+                key_id,
+                model,
+                stream,
+                None,
+            )
         }
     };
 
@@ -675,36 +683,46 @@ async fn chat_completions(
         );
     }
 
-    // Commit the success response only after the upstream produced a
-    // non-empty body chunk; headers and empty frames are not delivery.
+    // Commit a 2xx only after the first deliverable event: a qualifying SSE
+    // event for streaming requests, or a complete valid JSON body otherwise.
     let mut body_stream = Box::pin(response.bytes_stream());
-    let first_chunk = match wait_for_first_chunk(&mut body_stream, deadline).await {
-        FirstChunk::Ready(chunk) => chunk,
-        FirstChunk::TimedOut => {
-            return first_event_timeout_response(&state, &request_id, &grant, key_id, model, stream)
-        }
-        FirstChunk::Closed | FirstChunk::Failed => {
-            let mut evidence = AttemptEvidence::result(
-                &request_id,
-                "unknown",
-                Some(StatusCode::BAD_GATEWAY.as_u16()),
-                1,
-            );
-            evidence.profile_id = Some(&grant.profile_id);
-            evidence.caller_key_id = Some(key_id.to_string());
-            evidence.grant_revision = Some(&grant.route_revision);
-            evidence.requested_model = Some(model);
-            evidence.delivery = Some("possibly_sent");
-            evidence.stream = stream;
-            state.evidence.record(&evidence);
-            return error_response(
-                StatusCode::BAD_GATEWAY,
-                "upstream_outcome_unknown",
-                "The managed upstream connection ended before a response was available.",
-                &request_id,
-            );
-        }
-    };
+    let first_event =
+        match wait_for_first_event(&mut body_stream, deadline, stream == Some(true)).await {
+            FirstEvent::Ready(buffer) => buffer,
+            FirstEvent::TimedOut => {
+                return first_event_timeout_response(
+                    &state,
+                    &request_id,
+                    &grant,
+                    key_id,
+                    model,
+                    stream,
+                    backend_request_id,
+                )
+            }
+            FirstEvent::Closed | FirstEvent::Failed => {
+                let mut evidence = AttemptEvidence::result(
+                    &request_id,
+                    "unknown",
+                    Some(StatusCode::BAD_GATEWAY.as_u16()),
+                    1,
+                );
+                evidence.profile_id = Some(&grant.profile_id);
+                evidence.caller_key_id = Some(key_id.to_string());
+                evidence.grant_revision = Some(&grant.route_revision);
+                evidence.requested_model = Some(model);
+                evidence.delivery = Some("possibly_sent");
+                evidence.stream = stream;
+                evidence.backend_request_id = backend_request_id;
+                state.evidence.record(&evidence);
+                return error_response(
+                    StatusCode::BAD_GATEWAY,
+                    "upstream_outcome_unknown",
+                    "The managed upstream connection ended before a response was available.",
+                    &request_id,
+                );
+            }
+        };
 
     let mut evidence = AttemptEvidence::result(&request_id, "forwarded", Some(status.as_u16()), 1);
     evidence.profile_id = Some(&grant.profile_id);
@@ -718,7 +736,7 @@ async fn chat_completions(
 
     let rest = body_stream.map(|chunk| chunk.map_err(io::Error::other));
     let body =
-        futures::stream::once(async move { Ok::<Bytes, io::Error>(first_chunk) }).chain(rest);
+        futures::stream::once(async move { Ok::<Bytes, io::Error>(first_event) }).chain(rest);
     upstream_response(
         status,
         content_type,
@@ -728,29 +746,158 @@ async fn chat_completions(
     )
 }
 
-enum FirstChunk {
+enum FirstEvent {
     Ready(Bytes),
     TimedOut,
     Closed,
     Failed,
 }
 
-async fn wait_for_first_chunk(
+async fn wait_for_first_event(
     body: &mut (impl futures::Stream<Item = Result<Bytes, reqwest::Error>> + Unpin),
     deadline: tokio::time::Instant,
-) -> FirstChunk {
+    streaming: bool,
+) -> FirstEvent {
+    let mut buffer = bytes::BytesMut::new();
     loop {
         match tokio::time::timeout_at(deadline, body.next()).await {
-            Err(_) => return FirstChunk::TimedOut,
-            Ok(None) => return FirstChunk::Closed,
-            Ok(Some(Err(error))) => {
-                log::warn!("[AgentGateway] upstream body failed before the first chunk: {error}");
-                return FirstChunk::Failed;
+            Err(_) => return FirstEvent::TimedOut,
+            Ok(None) => {
+                if !streaming && is_complete_chat_completion(&buffer) {
+                    return FirstEvent::Ready(buffer.freeze());
+                }
+                return FirstEvent::Closed;
             }
-            Ok(Some(Ok(chunk))) if chunk.is_empty() => continue,
-            Ok(Some(Ok(chunk))) => return FirstChunk::Ready(chunk),
+            Ok(Some(Err(error))) => {
+                log::warn!("[AgentGateway] upstream body failed before delivery: {error}");
+                return FirstEvent::Failed;
+            }
+            Ok(Some(Ok(chunk))) => {
+                if chunk.is_empty() {
+                    continue;
+                }
+                buffer.extend_from_slice(&chunk);
+                if streaming && first_deliverable_sse_event_end(&buffer).is_some() {
+                    return FirstEvent::Ready(buffer.freeze());
+                }
+            }
         }
     }
+}
+
+fn is_complete_chat_completion(buffer: &[u8]) -> bool {
+    matches!(
+        serde_json::from_slice::<Value>(buffer),
+        Ok(Value::Object(_))
+    )
+}
+
+/// Returns the end offset of the first complete SSE event that carries
+/// deliverable content. Heartbeats, comments, and empty role-only frames do not
+/// qualify, so a stall after them still hits the first-event deadline.
+fn first_deliverable_sse_event_end(buffer: &[u8]) -> Option<usize> {
+    let mut start = 0;
+    while let Some((end, event)) = next_sse_event(buffer, start) {
+        if sse_event_is_deliverable(event) {
+            return Some(end);
+        }
+        start = end;
+    }
+    None
+}
+
+fn next_sse_event(buffer: &[u8], start: usize) -> Option<(usize, &[u8])> {
+    let mut cursor = start;
+    let mut line_start = start;
+    while cursor < buffer.len() {
+        let (line_end, next) = match buffer[cursor] {
+            b'\n' => (cursor, cursor + 1),
+            b'\r' => {
+                if cursor + 1 >= buffer.len() {
+                    return None;
+                }
+                if buffer[cursor + 1] == b'\n' {
+                    (cursor, cursor + 2)
+                } else {
+                    (cursor, cursor + 1)
+                }
+            }
+            _ => {
+                cursor += 1;
+                continue;
+            }
+        };
+        if line_end == line_start {
+            return Some((next, &buffer[start..next]));
+        }
+        cursor = next;
+        line_start = next;
+    }
+    None
+}
+
+fn sse_event_is_deliverable(event: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(event) else {
+        return false;
+    };
+    let mut data = String::new();
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let Some(value) = line.strip_prefix("data:") else {
+            continue;
+        };
+        let value = value.strip_prefix(' ').unwrap_or(value);
+        if !data.is_empty() {
+            data.push('\n');
+        }
+        data.push_str(value);
+    }
+    if data.trim() == "[DONE]" {
+        return true;
+    }
+    let Ok(value) = serde_json::from_str::<Value>(&data) else {
+        return false;
+    };
+    json_event_is_deliverable(&value)
+}
+
+fn json_event_is_deliverable(value: &Value) -> bool {
+    if value.get("error").is_some_and(|error| !error.is_null()) {
+        return true;
+    }
+    let Some(choices) = value.get("choices").and_then(Value::as_array) else {
+        return false;
+    };
+    choices.iter().any(|choice| {
+        if choice
+            .get("finish_reason")
+            .is_some_and(|reason| !reason.is_null())
+        {
+            return true;
+        }
+        choice
+            .get("delta")
+            .or_else(|| choice.get("message"))
+            .is_some_and(delta_has_deliverable_content)
+    })
+}
+
+fn delta_has_deliverable_content(delta: &Value) -> bool {
+    ["content", "reasoning_content", "reasoning"]
+        .iter()
+        .any(|field| {
+            delta
+                .get(field)
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        })
+        || delta
+            .get("tool_calls")
+            .and_then(Value::as_array)
+            .is_some_and(|calls| !calls.is_empty())
+        || delta
+            .get("function_call")
+            .is_some_and(|call| !call.is_null())
 }
 
 fn first_event_timeout_response(
@@ -760,6 +907,7 @@ fn first_event_timeout_response(
     key_id: Uuid,
     model: &str,
     stream: Option<bool>,
+    backend_request_id: Option<String>,
 ) -> Response {
     log::warn!("[AgentGateway] upstream first-event deadline exceeded");
     let mut evidence = AttemptEvidence::result(
@@ -775,6 +923,7 @@ fn first_event_timeout_response(
     evidence.delivery = Some("possibly_sent");
     evidence.timeout_phase = Some("first_event");
     evidence.stream = stream;
+    evidence.backend_request_id = backend_request_id;
     state.evidence.record(&evidence);
     error_response_with_type(
         StatusCode::GATEWAY_TIMEOUT,
@@ -966,6 +1115,60 @@ mod tests {
     struct SilentUpstream {
         addr: SocketAddr,
         count: Arc<AtomicUsize>,
+    }
+
+    struct ChunkedUpstream {
+        addr: SocketAddr,
+        count: Arc<AtomicUsize>,
+    }
+
+    /// Sends each frame as a separate body chunk, optionally leaving the
+    /// response open forever after the last frame.
+    async fn spawn_chunked_upstream(
+        content_type: &'static str,
+        frames: &'static [&'static str],
+        stall: bool,
+    ) -> ChunkedUpstream {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let count_for_route = count.clone();
+        let app = Router::new()
+            .route(
+                "/v1/chat/completions",
+                axum_post(move |Json(_body): Json<Value>| {
+                    let count = count_for_route.clone();
+                    async move {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        let chunks = frames
+                            .iter()
+                            .map(|frame| {
+                                Ok::<Bytes, io::Error>(Bytes::from_static(frame.as_bytes()))
+                            })
+                            .collect::<Vec<_>>();
+                        let mut stream: std::pin::Pin<
+                            Box<dyn futures::Stream<Item = Result<Bytes, io::Error>> + Send>,
+                        > = Box::pin(futures::stream::iter(chunks));
+                        if stall {
+                            stream = Box::pin(stream.chain(futures::stream::pending()));
+                        }
+                        let mut response = Response::new(Body::from_stream(stream));
+                        response
+                            .headers_mut()
+                            .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+                        response.headers_mut().insert(
+                            "x-oneapi-request-id",
+                            HeaderValue::from_static("backend-chunked"),
+                        );
+                        response
+                    }
+                }),
+            )
+            .with_state(());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        ChunkedUpstream { addr, count }
     }
 
     /// Accepts and reads the full request, then never sends response headers.
@@ -1197,6 +1400,113 @@ mod tests {
         assert_eq!(last["attemptCount"], 1);
         assert!(last["backendRequestId"].is_null());
         assert!(last["upstreamRequestId"].is_null());
+    }
+
+    #[tokio::test]
+    async fn first_event_timeout_ignores_heartbeat_and_role_only_frames() {
+        let frames = &[
+            ": keep-alive\n\n",
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}]}\n\n",
+        ];
+        let upstream = spawn_chunked_upstream("text/event-stream", frames, true).await;
+        let temp = tempdir().unwrap();
+        let evidence_root = temp.path().join("evidence");
+        let timeout = Duration::from_millis(250);
+        let gateway = AgentGateway::start(
+            config_with_first_event_timeout(upstream.addr, &evidence_root, timeout),
+            "127.0.0.1:0",
+        )
+        .await
+        .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let started = std::time::Instant::now();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"model": "clasho-chat", "messages": [], "stream": true}))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "heartbeat/role frames must not satisfy the first-event deadline: {:?}",
+            started.elapsed()
+        );
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["code"], "upstream_outcome_unknown");
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+
+        let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let text = fs::read_to_string(path).unwrap();
+        let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
+        assert_eq!(last["outcome"], "unknown");
+        assert_eq!(last["httpStatus"], 504);
+        assert_eq!(last["timeoutPhase"], "first_event");
+        assert_eq!(last["delivery"], "possibly_sent");
+        assert_eq!(last["backendRequestId"], "backend-chunked");
+        assert_eq!(last["attemptCount"], 1);
+    }
+
+    #[tokio::test]
+    async fn first_text_delta_commits_with_buffered_non_deliverable_frames() {
+        let frames = &[
+            ": keep-alive\n\n",
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}]}\n\n",
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n",
+            "data: [DONE]\n\n",
+        ];
+        let upstream = spawn_chunked_upstream("text/event-stream", frames, false).await;
+        let temp = tempdir().unwrap();
+        let gateway = AgentGateway::start(config(upstream.addr, temp.path()), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"model": "clasho-chat", "messages": [], "stream": true}))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.text().await.unwrap(), frames.concat());
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn non_stream_truncated_json_returns_502_without_retry() {
+        let frames = &["{\"id\":\"upstream-response\",\"choices\":["];
+        let upstream = spawn_chunked_upstream("application/json", frames, false).await;
+        let temp = tempdir().unwrap();
+        let evidence_root = temp.path().join("evidence");
+        let gateway = AgentGateway::start(config(upstream.addr, &evidence_root), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"model": "clasho-chat", "messages": []}))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["code"], "upstream_outcome_unknown");
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+
+        let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let text = fs::read_to_string(path).unwrap();
+        let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
+        assert_eq!(last["outcome"], "unknown");
+        assert_eq!(last["httpStatus"], 502);
+        assert_eq!(last["delivery"], "possibly_sent");
+        assert_eq!(last["backendRequestId"], "backend-chunked");
+        assert_eq!(last["attemptCount"], 1);
     }
 
     #[tokio::test]
