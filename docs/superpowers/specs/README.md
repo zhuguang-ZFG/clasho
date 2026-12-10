@@ -17,7 +17,7 @@
 | [公益站签到与书签导入](./2026-12-08-clasho-welfare-checkin.md) | 站点适配器框架、Chrome 书签候选导入、逐站授权与凭据、每日幂等调度、状态机与首版排除项。 |
 | [交付与验收契约](./2026-12-06-clasho-delivery.md) | 合入顺序、证据口径、源码公开、Windows 包、独立模块与发行门槛。 |
 
-实施计划：[阶段 0](../plans/2026-12-06-clasho-phase0.md) · [首条 Pi 桌面预览](../plans/2026-12-07-clasho-pi-desktop-preview.md) · [桌面阅读器](../plans/2026-12-06-clasho-desktop-reader.md) · [Markdown 阅读](../plans/2026-12-07-clasho-markdown-reader.md) · [公益站签到](../plans/2026-12-08-clasho-welfare-checkin.md) · [Zotero Reader 移植准入](../plans/2026-12-09-zotero-reader-admission.md) · [芯舟配置客户端（停车场）](../plans/2026-12-06-clasho-chipdeck-config-client.md)。
+实施计划：[阶段 0](../plans/2026-12-06-clasho-phase0.md) · [首条 Pi 桌面预览](../plans/2026-12-07-clasho-pi-desktop-preview.md) · [桌面阅读器](../plans/2026-12-06-clasho-desktop-reader.md) · [Markdown 阅读](../plans/2026-12-07-clasho-markdown-reader.md) · [公益站签到](../plans/2026-12-08-clasho-welfare-checkin.md) · [Zotero Reader 移植准入（已终止，存档）](../plans/2026-12-09-zotero-reader-admission.md) · [芯舟配置客户端（停车场）](../plans/2026-12-06-clasho-chipdeck-config-client.md)。
 
 2026-12-10 阅读器方向修订：所有者终止 Zotero Reader 移植路线，PDF 保持基础只读阅读与隔离底座；精读（高亮／批注／笔记／摘录）挂起、无候选、不排期，R1–R5 全部 `unverified`。终止依据：[移植准入报告](../plans/2026-12-09-zotero-reader-admission.md)判定上游 `zotero/reader@8772b0ac`（`pdf-reader@2.0.0`）为 AGPL-3.0，与 Convia 的 MIT 组合发行冲突，子模块 `structured-document-text` 没有任何许可证；逐项取证见 [`ZOTERO-ADMISSION`](../../../evidence/desktop-reader/ZOTERO-ADMISSION/20261210T114804Z/REPORT.md)。不复制、不集成、不分发该候选。
 
