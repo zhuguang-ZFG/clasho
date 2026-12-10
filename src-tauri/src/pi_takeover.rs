@@ -9,11 +9,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
+#[cfg(not(windows))]
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard};
+#[cfg(windows)]
+mod source_guard;
 
 const SCHEMA_VERSION: u32 = 1;
+const PREVIEW_SCHEMA_VERSION: u32 = 2;
 const MAX_SOURCE_FILE_BYTES: u64 = 1024 * 1024;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) const DEFAULT_PROFILE_ID: &str = "default";
@@ -217,8 +221,8 @@ fn preview_at(
 
     let _guard = takeover_lock();
     let active_generation = read_active(&root)?.map(|record| record.generation);
-    let source_root_digest = source_root_digest(&source_dir)?;
-    let snapshot = SourceSnapshot::read(&source_dir)?;
+    let snapshot = SourceSnapshot::read(&source_dir, false)?;
+    let source_root_digest = snapshot.identity_digest.clone();
     let source_digest = snapshot.digest();
     let source_models = snapshot.document(snapshot.models.as_deref())?;
     let source_settings = snapshot.document(snapshot.settings.as_deref())?;
@@ -251,7 +255,7 @@ fn preview_at(
     let models_bytes = json_bytes(&candidate_models)?;
     let settings_bytes = json_bytes(&candidate_settings)?;
     let manifest = PreviewManifest {
-        schema_version: SCHEMA_VERSION,
+        schema_version: PREVIEW_SCHEMA_VERSION,
         preview_id: preview_id.clone(),
         profile_id: request.profile_id.clone(),
         source_dir: source_dir.to_string_lossy().to_string(),
@@ -316,7 +320,7 @@ fn apply_at_with_generation(
         fs::read(preview_dir.join("preview.json")).map_err(|_| TakeoverError::PreviewMissing)?;
     let manifest: PreviewManifest =
         serde_json::from_slice(&manifest_bytes).map_err(|_| TakeoverError::PreviewMissing)?;
-    if manifest.schema_version != SCHEMA_VERSION
+    if manifest.schema_version != PREVIEW_SCHEMA_VERSION
         || manifest.preview_id != preview_id
         || manifest.profile_id != profile_id
         || compute_preview_id(
@@ -341,11 +345,10 @@ fn apply_at_with_generation(
         fs::read(preview_dir.join("settings.json")).map_err(|_| TakeoverError::PreviewMissing)?;
 
     let source_dir = PathBuf::from(&manifest.source_dir);
-    if source_root_digest(&source_dir)? != manifest.source_root_digest {
-        return Err(TakeoverError::SourceChanged);
-    }
-    let snapshot = SourceSnapshot::read(&source_dir)?;
-    if snapshot.digest() != manifest.source_digest {
+    let snapshot = SourceSnapshot::read(&source_dir, true)?;
+    if snapshot.identity_digest != manifest.source_root_digest
+        || snapshot.digest() != manifest.source_digest
+    {
         return Err(TakeoverError::SourceChanged);
     }
     let source_models = snapshot.document(snapshot.models.as_deref())?;
@@ -411,6 +414,7 @@ fn apply_at_with_generation(
         let _ = fs::remove_dir_all(&generation_dir);
         return Err(error);
     }
+    drop(snapshot);
 
     status_for_root(&root, profile_id)
 }
@@ -702,17 +706,35 @@ fn takeover_lock() -> MutexGuard<'static, ()> {
 struct SourceSnapshot {
     models: Option<Vec<u8>>,
     settings: Option<Vec<u8>>,
+    identity_digest: String,
+    _handles: Vec<File>,
 }
 
 impl SourceSnapshot {
-    fn read(source_dir: &Path) -> TakeoverResult<Self> {
+    fn read(source_dir: &Path, require_stable_inputs: bool) -> TakeoverResult<Self> {
         if !source_dir.is_absolute() || !source_dir.is_dir() {
             return Err(TakeoverError::InvalidSource);
         }
-        Ok(Self {
-            models: read_source_file(&source_dir.join("models.json"))?,
-            settings: read_source_file(&source_dir.join("settings.json"))?,
-        })
+        #[cfg(windows)]
+        {
+            let guarded = source_guard::read(source_dir, require_stable_inputs)?;
+            Ok(Self {
+                models: guarded.models,
+                settings: guarded.settings,
+                identity_digest: guarded.identity_digest,
+                _handles: guarded.handles,
+            })
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = require_stable_inputs;
+            Ok(Self {
+                models: read_source_file(&source_dir.join("models.json"))?,
+                settings: read_source_file(&source_dir.join("settings.json"))?,
+                identity_digest: source_root_digest(source_dir)?,
+                _handles: Vec::new(),
+            })
+        }
     }
 
     fn digest(&self) -> String {
@@ -741,6 +763,7 @@ impl SourceSnapshot {
     }
 }
 
+#[cfg(not(windows))]
 fn read_source_file(path: &Path) -> TakeoverResult<Option<Vec<u8>>> {
     let metadata = match fs::metadata(path) {
         Ok(metadata) => metadata,
@@ -855,6 +878,7 @@ fn settings_with_defaults(mut settings: Value, model_id: &str) -> TakeoverResult
     Ok(settings)
 }
 
+#[cfg(not(windows))]
 fn source_root_digest(path: &Path) -> TakeoverResult<String> {
     let canonical = path
         .canonicalize()
@@ -878,7 +902,7 @@ fn compute_preview_id(
     model_id: &str,
 ) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(b"clasho-pi-takeover-preview-v2");
+    hasher.update(b"clasho-pi-takeover-preview-v3");
     for value in [source_digest, source_root_digest, base_url, model_id] {
         hasher.update((value.len() as u64).to_le_bytes());
         hasher.update(value.as_bytes());
@@ -1144,6 +1168,76 @@ mod tests {
 
         let error = apply_at(config.path(), "profile-1", &preview.preview_id)
             .expect_err("source change must reject apply");
+
+        assert_eq!(error, TakeoverError::SourceChanged);
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn apply_rejects_identical_bytes_from_a_replaced_source_file() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let models = source.path().join("models.json");
+        let original = fs::read(&models).expect("read models");
+        let retired = config.path().join("retired-models.json");
+        fs::rename(&models, &retired).expect("retire source file");
+        fs::write(&models, &original).expect("replace with identical content");
+        let current = SourceSnapshot::read(source.path(), false).expect("read replacement");
+        assert_eq!(current.digest(), preview.source_digest);
+
+        let error = apply_at(config.path(), "profile-1", &preview.preview_id)
+            .expect_err("a replacement file object must invalidate the preview");
+
+        assert_eq!(error, TakeoverError::SourceChanged);
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn source_snapshot_keeps_input_handles_locked_until_dropped() {
+        let (config, source) = setup();
+        let models = source.path().join("models.json");
+        let snapshot = SourceSnapshot::read(source.path(), true).expect("stable source");
+        assert!(fs::write(&models, b"replacement").is_err());
+        assert!(fs::rename(&models, config.path().join("renamed-models.json")).is_err());
+
+        drop(snapshot);
+
+        fs::rename(&models, config.path().join("renamed-models.json"))
+            .expect("source handle released after publication");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn apply_rejects_a_replaced_source_directory_with_identical_contents() {
+        let (config, source) = setup();
+        let (models, settings) = source_bytes(source.path());
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let original = source.path().to_path_buf();
+        let retired = config.path().join("retired-pi-source");
+        fs::rename(&original, &retired).expect("retire source directory");
+        fs::create_dir(&original).expect("replace source directory");
+        fs::write(original.join("models.json"), models).expect("restore models bytes");
+        fs::write(original.join("settings.json"), settings).expect("restore settings bytes");
+
+        let error = apply_at(config.path(), "profile-1", &preview.preview_id)
+            .expect_err("a replacement directory object must invalidate the preview");
+
+        assert_eq!(error, TakeoverError::SourceChanged);
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn apply_fails_closed_when_a_source_file_was_absent_at_preview() {
+        let config = tempdir().expect("app config");
+        let source = tempdir().expect("Pi source");
+        fs::write(source.path().join("settings.json"), SETTINGS_JSON5).expect("write settings");
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+
+        let error = apply_at(config.path(), "profile-1", &preview.preview_id)
+            .expect_err("an absent input cannot be held stable through publication");
 
         assert_eq!(error, TakeoverError::SourceChanged);
         assert!(!profile_root_for(config.path()).join("active.json").exists());

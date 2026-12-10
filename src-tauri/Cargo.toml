@@ -102,6 +102,7 @@ ring = "0.17"
 json5 = "0.4"
 json-five = "0.3.1"
 sys-locale = "0.3"
+rcgen = "0.13"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2"
@@ -125,11 +126,16 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
     "Win32_Security_Credentials",
     "Win32_Storage_FileSystem",
     "Win32_Graphics_Gdi",
     "Win32_System_Console",
     "Win32_System_Environment",
+    "Win32_System_SystemServices",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
     "Win32_System_JobObjects",
     "Win32_System_Pipes",
     "Win32_System_Threading",

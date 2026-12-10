@@ -14,6 +14,27 @@ use std::{
 };
 use uuid::Uuid;
 
+#[cfg(windows)]
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod identity;
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod instance_lock;
+#[cfg(windows)]
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod job;
+#[cfg(windows)]
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod launch;
+#[cfg(windows)]
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod port_owner;
+mod private_dir;
+#[cfg(windows)]
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod secret_store;
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod tls;
+
 const BUNDLE_SUBDIR: &str = "newapi";
 const EXECUTABLE_NAME: &str = "new-api.exe";
 const MANIFEST_NAME: &str = "manifest.json";
@@ -293,6 +314,8 @@ pub(crate) enum Lifecycle {
     Ready,
     Stopping,
     Failed,
+    Conflict,
+    PendingRestore,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,6 +327,10 @@ pub(crate) enum LifecycleEvent {
     ChildReaped,
     ChildLost,
     RetryAfterFailure,
+    ConflictDetected,
+    ConflictCleared,
+    CleanupUnconfirmed,
+    RecoveryVerified,
 }
 
 impl Lifecycle {
@@ -315,11 +342,20 @@ impl Lifecycle {
             (Stopped, StartRequested) => Ok(Starting),
             (Starting, StartupVerified) => Ok(Ready),
             (Starting, StartupRejected) => Ok(Failed),
+            (Starting, StopRequested) => Ok(Stopping),
+            (Starting, ChildLost) => Ok(Failed),
             (Ready, StopRequested) => Ok(Stopping),
             (Ready, ChildLost) => Ok(Failed),
             (Stopping, ChildReaped) => Ok(Stopped),
             (Stopping, ChildLost) => Ok(Failed),
             (Failed, RetryAfterFailure) => Ok(Stopped),
+            (Stopped | Starting | Ready | Stopping | Failed, ConflictDetected) => Ok(Conflict),
+            (Conflict, ConflictCleared) => Ok(Stopped),
+            (Stopped | Starting | Ready | Stopping | Failed, CleanupUnconfirmed) => {
+                Ok(PendingRestore)
+            }
+            (PendingRestore, CleanupUnconfirmed) => Ok(PendingRestore),
+            (PendingRestore, RecoveryVerified) => Ok(Stopped),
             _ => Err(LifecycleError::InvalidTransition),
         }
     }
@@ -335,6 +371,7 @@ pub(crate) enum LifecycleError {
 pub(crate) enum StartUnavailable {
     BundleUnverified,
     RuntimeAuthorizationIncomplete,
+    PrivateDataUnavailable,
     NotStopped,
 }
 
@@ -365,18 +402,36 @@ pub(crate) trait RuntimePreflight {
 
 /// Opaque proof produced only after the platform preflight has completed.
 /// Holding this value also retains the instance lock, child job and TLS proof.
-pub(crate) struct StartAuthorization {
-    _instance_lock: Box<dyn Send>,
-    _child_job: Box<dyn Send>,
-    _tls_material: Box<dyn Send>,
-    _certificate_pin: Box<dyn Send>,
+pub(crate) struct StartAuthorization<P: RuntimePreflight> {
+    pub(crate) instance_lock: P::InstanceLock,
+    pub(crate) child_job: P::ChildJob,
+    pub(crate) tls_material: P::TlsMaterial,
+    pub(crate) certificate_pin: P::CertificatePin,
+}
+
+impl<P: RuntimePreflight> StartAuthorization<P> {
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        P::InstanceLock,
+        P::ChildJob,
+        P::TlsMaterial,
+        P::CertificatePin,
+    ) {
+        (
+            self.instance_lock,
+            self.child_job,
+            self.tls_material,
+            self.certificate_pin,
+        )
+    }
 }
 
 pub(crate) fn authorize_start<P: RuntimePreflight>(
     bundle: &VerifiedBundle,
     instance_id: Uuid,
     preflight: &mut P,
-) -> Result<StartAuthorization, StartUnavailable> {
+) -> Result<StartAuthorization<P>, StartUnavailable> {
     let instance_dir = bundle.data_root.join(instance_id.to_string());
     preflight.verify_private_data_acl(&instance_dir)?;
     let instance_lock = preflight.acquire_instance_lock(instance_id)?;
@@ -384,10 +439,10 @@ pub(crate) fn authorize_start<P: RuntimePreflight>(
     let tls_material = preflight.prepare_loopback_tls(instance_id)?;
     let certificate_pin = preflight.verify_certificate_pin(instance_id)?;
     Ok(StartAuthorization {
-        _instance_lock: Box::new(instance_lock),
-        _child_job: Box::new(child_job),
-        _tls_material: Box::new(tls_material),
-        _certificate_pin: Box::new(certificate_pin),
+        instance_lock,
+        child_job,
+        tls_material,
+        certificate_pin,
     })
 }
 
@@ -417,30 +472,33 @@ impl Drop for BootstrapCredential {
     }
 }
 
-pub(crate) struct StartPlan {
+pub(crate) struct StartPlan<P: RuntimePreflight> {
     pub(crate) executable: PathBuf,
     pub(crate) data_dir: PathBuf,
     pub(crate) instance_id: Uuid,
     pub(crate) credential: BootstrapCredential,
-    pub(crate) authorization: StartAuthorization,
+    pub(crate) authorization: StartAuthorization<P>,
 }
 
-pub(crate) fn prepare_start(
+pub(crate) fn prepare_start<P: RuntimePreflight>(
     bundle: &VerifiedBundle,
     lifecycle: Lifecycle,
     instance_id: Uuid,
-    authorization: StartAuthorization,
-) -> Result<StartPlan, StartUnavailable> {
+    authorization: StartAuthorization<P>,
+) -> Result<StartPlan<P>, StartUnavailable> {
     if lifecycle != Lifecycle::Stopped {
         return Err(StartUnavailable::NotStopped);
     }
     if bundle.executable.as_os_str().is_empty() || bundle.executable_sha256.len() != 64 {
         return Err(StartUnavailable::BundleUnverified);
     }
+    let data_dir = bundle.data_root.join(instance_id.to_string());
+    private_dir::ensure_private_dir(&data_dir)
+        .map_err(|_| StartUnavailable::PrivateDataUnavailable)?;
     let credential = BootstrapCredential::generate()?;
     Ok(StartPlan {
         executable: bundle.executable.clone(),
-        data_dir: bundle.data_root.join(instance_id.to_string()),
+        data_dir,
         instance_id,
         credential,
         authorization,
@@ -636,11 +694,32 @@ mod tests {
         assert_eq!(plan.executable, bundle.executable().to_path_buf());
         assert!(plan.data_dir.starts_with(bundle.data_root()));
         assert_eq!(plan.instance_id, instance_id);
-        let _authorization_guard = &plan.authorization;
+        let (instance_lock, child_job, tls_material, certificate_pin) =
+            plan.authorization.into_parts();
+        assert_eq!(instance_lock, vec![1]);
+        assert_eq!(child_job, vec![2]);
+        assert_eq!(tls_material, vec![3]);
+        assert_eq!(certificate_pin, vec![4]);
         let mut private_stdin = Vec::new();
         plan.credential.write_once_to(&mut private_stdin).unwrap();
         assert_eq!(private_stdin.len(), 32);
         assert_ne!(private_stdin, [0_u8; 32]);
+    }
+
+    #[test]
+    fn start_plan_prepares_a_private_instance_directory() {
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("config");
+        write_bundle(&resources, &config, b"candidate", true);
+        let bundle = resolve_bundle(&resources, &config).unwrap();
+        let mut preflight = TestPreflight { acl_ok: true };
+        let instance_id = Uuid::new_v4();
+        let authorization = authorize_start(&bundle, instance_id, &mut preflight).unwrap();
+        let plan = prepare_start(&bundle, Lifecycle::Stopped, instance_id, authorization).unwrap();
+
+        private_dir::verify_private_dir(&plan.data_dir).unwrap();
+        assert!(plan.data_dir.ends_with(instance_id.to_string()));
     }
 
     #[test]
@@ -689,5 +768,81 @@ mod tests {
             Lifecycle::Failed.transition(LifecycleEvent::RetryAfterFailure),
             Ok(Lifecycle::Stopped)
         );
+    }
+
+    #[test]
+    fn conflict_requires_explicit_clearance_before_another_start() {
+        for state in [Lifecycle::Stopped, Lifecycle::Starting] {
+            assert_eq!(
+                state.transition(LifecycleEvent::ConflictDetected),
+                Ok(Lifecycle::Conflict)
+            );
+        }
+        for event in [
+            LifecycleEvent::StartRequested,
+            LifecycleEvent::StartupVerified,
+            LifecycleEvent::RetryAfterFailure,
+            LifecycleEvent::RecoveryVerified,
+        ] {
+            assert_eq!(
+                Lifecycle::Conflict.transition(event),
+                Err(LifecycleError::InvalidTransition)
+            );
+        }
+        assert_eq!(
+            Lifecycle::Conflict.transition(LifecycleEvent::ConflictCleared),
+            Ok(Lifecycle::Stopped)
+        );
+    }
+
+    #[test]
+    fn unconfirmed_cleanup_stays_pending_until_recovery_is_verified() {
+        for state in [
+            Lifecycle::Starting,
+            Lifecycle::Ready,
+            Lifecycle::Stopping,
+            Lifecycle::Failed,
+        ] {
+            assert_eq!(
+                state.transition(LifecycleEvent::CleanupUnconfirmed),
+                Ok(Lifecycle::PendingRestore)
+            );
+        }
+        for event in [
+            LifecycleEvent::StartRequested,
+            LifecycleEvent::StartupVerified,
+            LifecycleEvent::ChildReaped,
+            LifecycleEvent::RetryAfterFailure,
+            LifecycleEvent::ConflictCleared,
+        ] {
+            assert_eq!(
+                Lifecycle::PendingRestore.transition(event),
+                Err(LifecycleError::InvalidTransition)
+            );
+        }
+        assert_eq!(
+            Lifecycle::PendingRestore.transition(LifecycleEvent::RecoveryVerified),
+            Ok(Lifecycle::Stopped)
+        );
+    }
+
+    #[test]
+    fn interrupted_start_can_be_stopped_or_report_child_loss() {
+        assert_eq!(
+            Lifecycle::Starting.transition(LifecycleEvent::StopRequested),
+            Ok(Lifecycle::Stopping)
+        );
+        assert_eq!(
+            Lifecycle::Starting.transition(LifecycleEvent::ChildLost),
+            Ok(Lifecycle::Failed)
+        );
+        for state in [
+            Lifecycle::Unavailable,
+            Lifecycle::Stopped,
+            Lifecycle::Ready,
+            Lifecycle::Failed,
+        ] {
+            assert!(state.transition(LifecycleEvent::RecoveryVerified).is_err());
+        }
     }
 }
