@@ -44,3 +44,5 @@ validation/spec-completion-20261208/reader-install-20261208/*-home/
 validation/spec-completion-20261208/reader-install-20261208/*-webview*/
 validation/spec-completion-20261208/reader-install-20261208/webview-profile/
 !validation/spec-completion-20261208/reader-install-20261208/*.log
+validation/spec-completion-20261208/reader-install-20261208/install.log
+validation/spec-completion-20261208/reader-install-20261208/uninstall.log
