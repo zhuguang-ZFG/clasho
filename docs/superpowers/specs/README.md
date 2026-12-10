@@ -19,7 +19,7 @@
 
 实施计划：[阶段 0](../plans/2026-12-06-clasho-phase0.md) · [首条 Pi 桌面预览](../plans/2026-12-07-clasho-pi-desktop-preview.md) · [桌面阅读器](../plans/2026-12-06-clasho-desktop-reader.md) · [Markdown 阅读](../plans/2026-12-07-clasho-markdown-reader.md) · [公益站签到](../plans/2026-12-08-clasho-welfare-checkin.md) · [Zotero Reader 移植准入](../plans/2026-12-09-zotero-reader-admission.md) · [芯舟配置客户端（停车场）](../plans/2026-12-06-clasho-chipdeck-config-client.md)。
 
-2026-12-09 阅读器方向已确认：以 Zotero Reader 为移植候选，原 PDF 只读，批注／笔记／摘录独立本地存储；不含文献库或云同步。实施先过许可与隔离适配准入（阅读器计划 Z0）；新增 R1–R5 全部待实现／验证，旧基础阅读记录不能替代。同日的[移植准入报告](../plans/2026-12-09-zotero-reader-admission.md)结论为 **BLOCKED**：上游 `zotero/reader@8772b0ac`（`pdf-reader@2.0.0`）为 AGPL-3.0，与 Convia 的 MIT 组合发行冲突；子模块 `structured-document-text` 没有任何许可证，属独立阻断。当前不复制、不集成、不分发该候选，R1–R5 只能保持 `unverified`；恢复需书面许可或所有者决定发行许可证后重新固定候选。
+2026-12-10 阅读器方向修订：所有者终止 Zotero Reader 移植路线，PDF 保持基础只读阅读与隔离底座；精读（高亮／批注／笔记／摘录）挂起、无候选、不排期，R1–R5 全部 `unverified`。终止依据：[移植准入报告](../plans/2026-12-09-zotero-reader-admission.md)判定上游 `zotero/reader@8772b0ac`（`pdf-reader@2.0.0`）为 AGPL-3.0，与 Convia 的 MIT 组合发行冲突，子模块 `structured-document-text` 没有任何许可证；逐项取证见 [`ZOTERO-ADMISSION`](../../../evidence/desktop-reader/ZOTERO-ADMISSION/20261210T114804Z/REPORT.md)。不复制、不集成、不分发该候选。
 
 证据落盘：[`../../../evidence/`](../../../evidence/)；验证夹具约定：[`../../../validation/`](../../../validation/)。
 

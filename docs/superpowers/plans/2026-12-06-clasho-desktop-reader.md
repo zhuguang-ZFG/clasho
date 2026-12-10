@@ -1,12 +1,14 @@
 # Convia Windows 本地精读阅读器实施计划
 
-> 2026-12-09 修订：用户确认采用 Zotero 式 PDF 精读，原 PDF 只读、批注／笔记独立本地保存，不引入完整文献库或云同步。本轮仅修订规格；新增任务与 R1–R5 均未实现、未验证。12 月 8 日勾选项只记录旧候选，不能继承为移植完成。
+> **2026-12-10 终止：** 所有者决定不再移植 Zotero Reader（准入 BLOCKED：AGPL-3.0 与 MIT 组合发行冲突、子模块 `structured-document-text` 无许可证）。本计划的 Z0 与任务 5–6 的 Zotero 接入路径作废，仅作历史存档；PDF 保持基础只读阅读，精读挂起。当前状态以[原生阅读器契约 §5.1](../specs/2026-12-06-clasho-native-reader.md#51-精读范围与当前状态挂起)为准。
+>
+> 2026-12-09 修订（已被上条取代）：用户确认采用 Zotero 式 PDF 精读，原 PDF 只读、批注／笔记独立本地保存，不引入完整文献库或云同步。本轮仅修订规格；新增任务与 R1–R5 均未实现、未验证。12 月 8 日勾选项只记录旧候选，不能继承为移植完成。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在同一主窗口完成「授权 PDF → 高亮／评论 → 插入笔记 → 摘录整理与搜索 → 回原文 → 本地导出」，原 PDF 零写入，已保存内容重启不丢，源文件变化不串批注；保留既有 PDF 基础阅读与 Markdown 回归。
 
-**Architecture:** 以 Zotero Reader 的阅读／批注组件替代现有简化 PDF UI，保留低权限子 WebView、固定私有源和原生只读文件层。Convia 原生层是精读数据的唯一写者，阅读器内管理笔记摘录与保存状态，主工作台只处理挂载。不运行独立 Zotero 客户端、本地 HTTP 服务或同步服务。
+**Architecture（已作废，见顶部终止说明）:** 以 Zotero Reader 的阅读／批注组件替代现有简化 PDF UI，保留低权限子 WebView、固定私有源和原生只读文件层。Convia 原生层是精读数据的唯一写者，阅读器内管理笔记摘录与保存状态，主工作台只处理挂载。不运行独立 Zotero 客户端、本地 HTTP 服务或同步服务。
 
 **Tech Stack:** 现有 Windows x64 / WebView2、Tauri/Rust 桌面与 Markdown 栈保持为起点，实际依赖取当前锁文件与候选清单，不把历史版本当新锁。Zotero Reader 及其 PDF.js 分支按下方 Z0 固定提交与子模块；不得直接用现有 `pdfjs-dist 5.7.284` 替换其分支，也不在依赖关系未查清前删除原 PDF 引擎。完成接入后只保留实际需要的 PDF 运行路径，构建、许可和重复资源随候选核对。
 
@@ -68,7 +70,9 @@
 
 桌面适配器用 `version` 与 `index` 组成 `FileSource.identity()` 的本地历史键。`FileSource.close()` 只有在原生回执确认释放后才成功完成；`released: false` 维持清理待确认，沿原会话查询，不重新授权或打开文件。
 
-## Z0：Zotero Reader 许可与适配准入（实施第一步）
+## Z0：Zotero Reader 许可与适配准入（已终止，仅存档）
+
+> **2026-12-10：该路线终止。** 以下准入条目与任务 5–6 的 Zotero 接入路径作废，不执行、不排期。
 
 以下只读调研身份截至 2026-12-09，不是已经采用或验收的依赖：
 

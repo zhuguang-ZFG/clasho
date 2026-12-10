@@ -2,7 +2,8 @@
 
 > `gateId` `ZOTERO-ADMISSION` · 跑次 `20261210T114804Z`
 > 结论：**BLOCKED** —— 上游 `pdf-reader` 以 AGPL-3.0 分发，与 Convia 根 `LICENSE`（MIT）的组合发行冲突；子模块 `structured-document-text` 在固定提交上没有任何许可证。两项独立成立，任一未解决都不能合入或分发。
-> 规格锚点：[原生阅读器契约 §5.1](../../../../docs/superpowers/specs/2026-12-06-clasho-native-reader.md#51-精读范围与移植准入)、[交付契约 §4 审核与对应源码](../../../../docs/superpowers/specs/2026-12-06-clasho-delivery.md#4-windows-候选包与升级门槛)、[移植准入报告](../../../../docs/superpowers/plans/2026-12-09-zotero-reader-admission.md)。
+> 决定（2026-12-10）：所有者据此终止 Zotero Reader 路线，不申请许可、不适配、不分发；本报告转为存档，不再是待解除的交付门槛。
+> 规格锚点：[原生阅读器契约 §5.1](../../../../docs/superpowers/specs/2026-12-06-clasho-native-reader.md#51-精读范围与当前状态挂起)、[交付契约 §4 审核与对应源码](../../../../docs/superpowers/specs/2026-12-06-clasho-delivery.md#4-windows-候选包与升级门槛)、[移植准入报告](../../../../docs/superpowers/plans/2026-12-09-zotero-reader-admission.md)。
 > 本报告是许可与依赖边界的事实核验，不是法律意见；发行前须由项目所有者与律师确认。
 
 ## 候选身份
