@@ -181,3 +181,10 @@
 
 - [固定 CC Switch Cargo 锁文件](https://github.com/farion1231/cc-switch/blob/73ce411e2c987dca21628678e731b947eb91b4b3/src-tauri/Cargo.lock)、[原默认 capability](https://github.com/farion1231/cc-switch/blob/73ce411e2c987dca21628678e731b947eb91b4b3/src-tauri/capabilities/default.json)。
 - [Tauri 固定子 WebView 源码](https://github.com/tauri-apps/tauri/blob/tauri-v2.10.3/crates/tauri/src/window/mod.rs)、[自定义资源协议](https://github.com/tauri-apps/tauri/blob/tauri-v2.10.3/crates/tauri/src/app.rs)、[应用命令权限](https://github.com/tauri-apps/tauri-docs/blob/v2/src/content/docs/security/capabilities.mdx)。源码与文档仅支撑候选路线，不能代替计划中的 Windows 实测。
+
+## 2026-12-10 box（Linux）执行记录：Z0 受阻
+
+- Z0 许可核对：structured-document-text@`7963c11` 没有任何许可（子模块和上游 GitHub 都是 `license: null`），并且被 `src/common/reader.js`、`src/pdf/pdf-view.js` 等 20 个文件导入，现状无法排除。按本计划规则移植准入受阻，Z0 勾选不改，后续 Zotero 移植任务不开始。
+- 固定候选 `npm ci && npm run build` 在 Linux 上通过，只证明能构建。createReader 运行时探针、分块 FileSource、frame/CSP 核对都没有做。
+- 锁与发现：`validation/desktop-reader/z0/zotero-reader.lock.json`（clasho-public）。报告：`evidence/desktop-reader/product/Z0/20261210-box/REPORT.md`。
+- 现有阅读器模块在 Linux 上回归：`modules/document-reader` 的 `npm test` 9 / 9 通过，`npm run build` 校验 217 项资产与 7 项依赖许可。

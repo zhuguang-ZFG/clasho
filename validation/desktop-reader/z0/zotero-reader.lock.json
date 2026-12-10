@@ -1,0 +1,57 @@
+{
+  "schema": "clasho.z0.zotero-reader-lock/v1",
+  "status": "admission_blocked",
+  "recordedAt": "2026-12-10 (Asia/Shanghai), Linux box review; not a Windows run",
+  "upstream": {
+    "repo": "https://github.com/zotero/reader",
+    "commit": "8772b0acd415ae225d5baaf2b87732526ea8a546",
+    "license_declared": "AGPL-3.0 (package.json, COPYING)",
+    "COPYING_sha256": "117c3aebacb902b88a38d9337c31e6ce384be4c6d0089454678bbf0974645c4f",
+    "package_lock_sha256": "366b1092728c0968d69541d6f11006ec76a94e0053cbd5598925907f5cca12c0"
+  },
+  "submodules": [
+    {
+      "path": "epubjs/epub.js",
+      "url": "https://github.com/zotero/epub.js.git",
+      "commit": "e68c8b9c868be6ccb5b9684213117e95e52ef880",
+      "license_found": "BSD-2-Clause (FuturePress)",
+      "license_file_sha256": "8663e726f4194e1a34913b223c2e4745ed06f3ec645a66a41ab70b735070b692"
+    },
+    {
+      "path": "pdfjs/pdf.js",
+      "url": "https://github.com/zotero/pdf.js.git",
+      "commit": "5f95f712bc629ac11159cb4859ed8091fdffa87b",
+      "license_found": "Apache-2.0",
+      "license_file_sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "path": "structured-document-text",
+      "url": "https://github.com/zotero/structured-document-text.git",
+      "commit": "7963c11faac4595be3bbe86b7574704a22c67bed",
+      "license_found": null,
+      "license_file_sha256": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "SDT-NO-LICENSE",
+      "severity": "blocking",
+      "observed": "structured-document-text@7963c11 has no LICENSE/COPYING file, package.json has no license field (private:true), and no license/SPDX header was found under src/. GitHub API (gh api repos/zotero/structured-document-text, 2026-12-10): license null, root of main has no license file (last push 2026-12-06 21:03 UTC+8).",
+      "plan_rule": "Z0 table: 先确认有效授权，或证明从构建／运行依赖中完整排除；未解决则移植准入受阻。"
+    },
+    {
+      "id": "SDT-NOT-EXCLUDABLE-AS-IS",
+      "severity": "blocking",
+      "observed": "20 files under src/ import structured-document-text, including src/common/reader.js, src/common/view.js and src/pdf/pdf-view.js (the PDF path), so it cannot be dropped from the PDF build without a local patch."
+    },
+    {
+      "id": "EPUB-IN-BUILD",
+      "severity": "review",
+      "observed": "epub.js is a submodule and src/dom/epub is imported by the common reader; whether it ships in a PDF-only build is not yet proven."
+    }
+  ],
+  "next": [
+    "Get written license confirmation for structured-document-text from Zotero (Corporation for Digital Scholarship), or",
+    "Review a local patch that removes SDT imports from the PDF path and prove by bundle manifest that no SDT module ships."
+  ]
+}

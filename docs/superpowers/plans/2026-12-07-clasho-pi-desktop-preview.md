@@ -92,3 +92,8 @@
 - [ ] 任务 0–5 中产品断言均为 `pass`，且阶段 0 锁未漂移；失败项已保留证据并阻断放行。
 - [ ] 交付声明「Pi 桌面预览」仅在本 `gateId` 报告齐全时主张；不宣称网络联合、OMP、旧工具退役、试请求或阅读器。
 - [ ] 放行后才能启动设计稿下一阶段「网络联合预览」的专项计划；未放行前不切换、停止或卸载用户旧工具。
+
+## 2026-12-10 box（Linux）执行记录（未开始）
+
+- 前置不满足：阶段 0 四项都是 `unverified`，按 Global Constraints 整轨 `unverified`，没有运行产品断言，勾选不改。
+- 只做了源码健康检查：clasho-public `cargo test --locked` 中 lib 5497 通过 / 0 失败，integration 242 通过 / 0 失败；vitest 5004 / 5004；`pnpm typecheck` exit 0（Linux）。报告见 `evidence/pi-desktop-preview/PI-PREVIEW/20261210-box/REPORT.md`。

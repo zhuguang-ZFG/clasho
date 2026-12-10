@@ -117,3 +117,9 @@
 - [x] 四个 verifier 均 PASS（P0-4 46/46），可启动下一阶段：[首条 Pi 桌面预览计划](2026-12-07-clasho-pi-desktop-preview.md)——在独立 Pi 配置档实现「建渠道 → 选模型 → Agent 反代 → 请求归因 → 恢复」。启动实施不等于产品放行，也不等于 Phase 0 全项完成。
 - [ ] P0-4 的“仅系统代理接管 + 代理命中”和基于代理命中的连通验证仍未验证：现有 runner 同时配置代理/DNS/路由，检查只有 `direct_tcp`、`route_removed`、`dns_resolution`。需补跑独立 proxy-only 且观测到代理命中，或由操作员明确接受该风险；在此之前 PI-PREVIEW 报告须保留该缺口。
 - [ ] 许可证/构建风险处置仍开放：NewAPI AGPL-3.0、Mihomo GPL-3.0、Wintun provenance 的产品分发、源码提供义务与可复现构建审查须在发行前完成；该开放项不阻塞 Pi 预览实施，但阻塞产品发行。
+
+## 2026-12-10 box（Linux）执行记录（不放行）
+
+- 本轮没有授权 Windows VM，P0-1～P0-4 都没有运行，仍是 `unverified`，上方勾选一项都不改。
+- Linux 上实际结果（仅源码层）：`lab.py` 预检 exit 2 / unverified；`validation/phase0/tests` 共 73 项，64 通过、9 跳过（需要 Windows PowerShell）；固定 NewAPI 提交加受管补丁的 9 项聚焦测试全部通过；完整 `go test ./controller ./model`（go1.26.10）exit 0。2026-12-08 那次 543 秒失败的原因仍未知，Linux 通过不能代表 Windows。
+- 报告见 `evidence/phase0/LINUX-SOURCE-CHECK/20261210-box/REPORT.md`。
