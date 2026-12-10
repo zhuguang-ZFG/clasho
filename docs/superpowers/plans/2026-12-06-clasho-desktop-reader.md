@@ -154,7 +154,7 @@
 
 ## 2026-12-08 执行记录：阅读体验与实际桌面回归（历史基线）
 
-权威历史证据：[报告](../../../evidence/desktop-reader/product/READING-UX/20261208/REPORT.md)与[身份清单](../../../evidence/desktop-reader/product/READING-UX/20261208/IDENTITY.json)。当前候选基于 `aa7c6c1e` 加未提交改动，不把 HEAD 单独当作候选身份。
+权威历史证据：`READING-UX` 跑次 `20261208` 的报告与身份清单（本地证据树 `evidence/desktop-reader/product/READING-UX/20261208/`）；该跑次不随公开源码树发布，因此不在此处提供链接。当前候选基于 `aa7c6c1e` 加未提交改动，不把 HEAD 单独当作候选身份。
 
 - [x] 连续阅读默认启用，保留单页模式；缩放按钮、适合宽度／页面、窗口重排、旋转和阅读区快捷键已实现。
 - [x] 折叠目录、当前页缩略图分组、窄窗抽屉、搜索清除／Escape、损坏文件重新选择入口已实现。
