@@ -1,0 +1,18 @@
+[2026-12-09][01:31:37][INFO][cc_switch_lib] === Clasho v4.0.48 started ===
+[2026-12-09][01:31:37][INFO][cc_switch_lib::usage_events] [usage-event] AppHandle 已注入，事件推送启用
+[2026-12-09][01:31:37][INFO][cc_switch_lib::database::schema] 已插入 245 条默认模型定价数据
+[2026-12-09][01:31:37][INFO][cc_switch_lib] 已加载日志配置: enabled=true, level=info
+[2026-12-09][01:31:37][INFO][cc_switch_lib] MCP table empty, importing from live configurations...
+[2026-12-09][01:31:37][INFO][cc_switch_lib] Prompts table empty, importing from live configurations...
+[2026-12-09][01:31:37][INFO][cc_switch_lib] ✓ Codex legacy official history bucket migration completed: jsonl_files=0, state_rows=0
+[2026-12-09][01:31:37][INFO][cc_switch_lib::app_store] app_config_dir 迁移功能已移除，请在设置中重新配置
+[2026-12-09][01:31:37][INFO][cc_switch_lib] === Registering deep-link URL handler ===
+[2026-12-09][01:31:37][INFO][cc_switch_lib] ✓ Deep link schemes registered (Windows debug)
+[2026-12-09][01:31:37][INFO][cc_switch_lib] ✓ Deep-link URL handler registered
+[2026-12-09][01:31:37][INFO][cc_switch_lib] ✓ WelfareCheckinService initialized
+[2026-12-09][01:31:37][INFO][cc_switch_lib] ✓ CopilotAuthManager initialized
+[2026-12-09][01:31:37][INFO][cc_switch_lib] ✓ CodexOAuthManager initialized
+[2026-12-09][01:31:37][INFO][cc_switch_lib] ✓ XaiOAuthManager initialized
+[2026-12-09][01:31:37][INFO][cc_switch_lib::proxy::http_client] [GlobalProxy] Applied: direct connection
+[2026-12-09][01:31:37][INFO][cc_switch_lib] 正常启动模式：等待主页面加载完成后显示主窗口
+[2026-12-09][01:31:37][INFO][cc_switch_lib] 主页面加载完成，主窗口已显示

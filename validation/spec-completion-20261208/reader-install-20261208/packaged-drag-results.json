@@ -1,0 +1,28 @@
+{
+  "start": [
+    600,
+    373
+  ],
+  "end": [
+    1422,
+    579
+  ],
+  "exit": null,
+  "targets": [
+    "https://clasho-reader.localhost/index.html",
+    "http://tauri.localhost/",
+    "https://clasho-reader.localhost/assets/pdf.worker.min-iDqQPrd3.mjs"
+  ],
+  "tabs": [
+    "reading.pdf"
+  ],
+  "body": "文档\nConvia\n仅本地 · 不上传\n清空阅读位置\n打开文档\nreading.pdf\n×\n目录与缩略图\n‹\n页码\n跳转\n/ 18\n›\n−\n缩放\n适合宽度\n适合页面\n50%\n75%\n100%\n125%\n150%\n200%\n300%\n+\n阅读方式\n连续阅读\n单页阅读\n搜索本文\n↑\n↓\n×\nCONVIA READER - PAGE 01\n\n\nLocal reading, clear navigation, preserved position.\n\n\nThis is synthetic test page 1 of 18.\n\n\nReading line 01. Content remains inside this local document.\n\n\nReading line 02. Content remains inside this local document.\n\n\nReading line 03. Content remains inside this local document.\n\n\nReading line 04. Content remains inside this lo",
+  "drop": "pass",
+  "readerTargets": [
+    "https://clasho-reader.localhost/index.html",
+    "http://tauri.localhost/",
+    "https://clasho-reader.localhost/assets/pdf.worker.min-iDqQPrd3.mjs"
+  ],
+  "hostRegion": "",
+  "readerBody": "文档\nConvia\n仅本地 · 不上传\n清空阅读位置\n打开文档\nreading.pdf\n×\n目录与缩略图\n‹\n页码\n跳转\n/ 18\n›\n−\n缩放\n适合宽度\n适合页面\n50%\n75%\n100%\n125%\n150%\n200%\n300%\n+\n阅读方式\n连续阅读\n单页阅读\n搜索本文\n↑\n↓\n×\nCONVIA READER - PAGE 01\n\n\nLocal reading, clear navigation, preserved position.\n\n\nThis is synthetic test page 1 of 18.\n\n\nReading line 01. Content remains inside this local document.\n\n\nReading line 02. Content remains inside this local document.\n\n\nReading line 03. Content remains inside this local document.\n\n\nReading line 04. Content remains inside this lo"
+}
