@@ -18,7 +18,7 @@ type Busy = "preview" | "apply" | "restore" | null;
 type ActionError = "previewError" | "applyError" | "restoreError";
 type Notice = "previewReady" | "applied" | "restored";
 
-const stateLabels: Record<PiTakeoverState, string> = {
+const stateLabels: Partial<Record<PiTakeoverState, string>> = {
   none: "workbench.piTakeover.stateNone",
   active: "workbench.piTakeover.stateActive",
   conflict: "workbench.piTakeover.stateConflict",
@@ -153,10 +153,10 @@ export function PiTakeoverCard({
     }
   };
 
-  const stateLabel = statusLoading
+  const currentStateLabel = statusLoading
     ? t("common.loading")
     : status
-      ? t(stateLabels[status.state])
+      ? t(stateLabels[status.state] ?? "workbench.unknown")
       : t("workbench.unknown");
   const canPreview =
     desktop &&
@@ -198,14 +198,24 @@ export function PiTakeoverCard({
       <dl className="wb-facts">
         <div>
           <dt>{t("workbench.piTakeover.state")}</dt>
-          <dd>{stateLabel}</dd>
+          <dd>{currentStateLabel}</dd>
         </div>
-        {status?.sourceDir && (
-          <div>
-            <dt>{t("workbench.piTakeover.sourceDir")}</dt>
-            <dd>{status.sourceDir}</dd>
-          </div>
-        )}
+        <div>
+          <dt>{t("workbench.piTakeover.accessMethod")}</dt>
+          <dd>
+            {t("workbench.piTakeover.fixedGateway")} · {baseUrl}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("workbench.piTakeover.activeGeneration")}</dt>
+          <dd>
+            {displayValue(status?.activeGeneration, t("workbench.unknown"))}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("workbench.piTakeover.profileSource")}</dt>
+          <dd>{displayValue(status?.sourceDir, t("workbench.unknown"))}</dd>
+        </div>
         {status?.sourceDigest && (
           <div>
             <dt>{t("workbench.piTakeover.sourceDigest")}</dt>
