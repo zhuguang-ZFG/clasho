@@ -3,9 +3,9 @@
 //! The managed NewAPI instance may only receive its administrator credential
 //! and start after the directory has been created with a restrictive access
 //! control list and the list has been read back. Verification is strict:
-//! unknown allow entries, inherited entries, a missing or unprotected DACL, a
-//! foreign owner, or a missing full-control entry for the current user all
-//! fail closed.
+//! unknown allow entries, inherited entries, a missing or unprotected DACL, an
+//! owner other than the token's default owner, or a missing full-control entry
+//! for the current user all fail closed.
 //!
 //! On Windows the directory is protected with exactly two inheritable
 //! full-control entries: the current user and SYSTEM. On Unix the directory is
@@ -64,11 +64,11 @@ mod imp {
         Security::{
             AclSizeInformation, AddAccessAllowedAceEx, CreateWellKnownSid, EqualSid, GetAce,
             GetAclInformation, GetLengthSid, GetSecurityDescriptorControl, GetTokenInformation,
-            InitializeAcl, TokenUser, WinLocalSystemSid, ACCESS_ALLOWED_ACE, ACL, ACL_REVISION,
-            ACL_SIZE_INFORMATION, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, INHERITED_ACE,
-            OBJECT_INHERIT_ACE, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
-            PSECURITY_DESCRIPTOR, PSID, SE_DACL_PRESENT, SE_DACL_PROTECTED, TOKEN_QUERY,
-            TOKEN_USER,
+            InitializeAcl, TokenOwner, TokenUser, WinLocalSystemSid, ACCESS_ALLOWED_ACE, ACL,
+            ACL_REVISION, ACL_SIZE_INFORMATION, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
+            INHERITED_ACE, OBJECT_INHERIT_ACE, OWNER_SECURITY_INFORMATION,
+            PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_PRESENT,
+            SE_DACL_PROTECTED, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
         },
         Storage::FileSystem::FILE_ALL_ACCESS,
         System::SystemServices::ACCESS_ALLOWED_ACE_TYPE,
@@ -95,14 +95,16 @@ mod imp {
         }
     }
 
-    fn current_user_sid() -> Result<OwnedSid, PrivateDirError> {
+    fn token_sid(class: TOKEN_INFORMATION_CLASS) -> Result<Option<OwnedSid>, PrivateDirError> {
+        // Both `TOKEN_USER` and `TOKEN_OWNER` start with a single `PSID`, so
+        // the first pointer of the returned buffer is the SID for either class.
         unsafe {
             let mut token: HANDLE = std::ptr::null_mut();
             if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
                 return Err(PrivateDirError::SecurityUnavailable);
             }
             let mut length = 0_u32;
-            let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut length);
+            let _ = GetTokenInformation(token, class, std::ptr::null_mut(), 0, &mut length);
             if length == 0 {
                 CloseHandle(token);
                 return Err(PrivateDirError::SecurityUnavailable);
@@ -110,7 +112,7 @@ mod imp {
             let mut words = vec![0_u64; (length as usize).div_ceil(8)];
             let ok = GetTokenInformation(
                 token,
-                TokenUser,
+                class,
                 words.as_mut_ptr().cast(),
                 length,
                 &mut length,
@@ -119,8 +121,10 @@ mod imp {
             if ok == 0 {
                 return Err(PrivateDirError::SecurityUnavailable);
             }
-            let user = &*words.as_ptr().cast::<TOKEN_USER>();
-            let sid = user.User.Sid;
+            let sid: PSID = *words.as_ptr().cast::<PSID>();
+            if sid.is_null() {
+                return Ok(None);
+            }
             let sid_len = GetLengthSid(sid) as usize;
             if sid_len == 0 {
                 return Err(PrivateDirError::SecurityUnavailable);
@@ -132,8 +136,19 @@ mod imp {
             if offset + sid_len > words.len() * 8 {
                 return Err(PrivateDirError::SecurityUnavailable);
             }
-            Ok(OwnedSid { words, offset })
+            Ok(Some(OwnedSid { words, offset }))
         }
+    }
+
+    fn current_user_sid() -> Result<OwnedSid, PrivateDirError> {
+        token_sid(TokenUser)?.ok_or(PrivateDirError::SecurityUnavailable)
+    }
+
+    /// The SID the OS uses as owner for objects created by this token. An
+    /// elevated token defaults to `BUILTIN\Administrators`, so ownership must
+    /// be checked against this value rather than the user SID.
+    fn default_owner_sid() -> Result<Option<OwnedSid>, PrivateDirError> {
+        token_sid(TokenOwner)
     }
 
     fn system_sid() -> Result<OwnedSid, PrivateDirError> {
@@ -246,6 +261,7 @@ mod imp {
         owner: PSID,
         dacl: *mut ACL,
         user: &OwnedSid,
+        default_owner: Option<&OwnedSid>,
         system: &OwnedSid,
     ) -> Result<(), PrivateDirError> {
         if descriptor.is_null() {
@@ -262,7 +278,15 @@ mod imp {
         if control & SE_DACL_PROTECTED == 0 {
             return Err(PrivateDirError::DaclUnprotected);
         }
-        if owner.is_null() || unsafe { EqualSid(owner, user.psid()) } == 0 {
+        if owner.is_null() {
+            return Err(PrivateDirError::ForeignOwner);
+        }
+        // An elevated token creates objects owned by its default owner
+        // (`BUILTIN\Administrators`), so only the user SID or that SID are ours.
+        let owned_by_user = unsafe { EqualSid(owner, user.psid()) } != 0;
+        let owned_by_default =
+            default_owner.is_some_and(|sid| unsafe { EqualSid(owner, sid.psid()) } != 0);
+        if !owned_by_user && !owned_by_default {
             return Err(PrivateDirError::ForeignOwner);
         }
         let mut info = ACL_SIZE_INFORMATION::default();
@@ -317,6 +341,7 @@ mod imp {
     pub(super) fn verify(path: &Path) -> Result<(), PrivateDirError> {
         check_existing(path)?;
         let user = current_user_sid()?;
+        let default_owner = default_owner_sid()?;
         let system = system_sid()?;
         let name = wide(path)?;
         let mut owner: PSID = std::ptr::null_mut();
@@ -337,7 +362,7 @@ mod imp {
         if status != ERROR_SUCCESS {
             return Err(PrivateDirError::SecurityUnavailable);
         }
-        let result = inspect(descriptor, owner, dacl, &user, &system);
+        let result = inspect(descriptor, owner, dacl, &user, default_owner.as_ref(), &system);
         unsafe {
             LocalFree(descriptor);
         }
