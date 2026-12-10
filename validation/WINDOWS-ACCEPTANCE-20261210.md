@@ -27,3 +27,4 @@
 
 ## clasho-desktop-reader（box/dev）：Gemini OAuth 凭据
 11. Gemini OAuth 凭据不再硬编码在 `src-tauri/src/services/subscription.rs` 里。要启用 Gemini 过期 token 的自动刷新，需要在运行环境设置 `CLASHO_GEMINI_OAUTH_CLIENT_ID` 和 `CLASHO_GEMINI_OAUTH_CLIENT_SECRET`。两个都设置了才会刷新；缺任何一个就跳过刷新、不发网络请求。如果此时也没有可用的旧 token，额度查询会返回「Gemini OAuth client not configured…」错误。请在 Windows 上用真实 Gemini 账号验证：配置后能刷新，未配置时不崩溃、错误信息清楚。
+12. 远端 `box/dev-desktop-reader`（`911b61c`）不含 `.github/workflows/` 目录，因为 box 的 GitHub 登录没有 workflow 权限。完整内容在 box 本地 `box/dev`（`6ff170c`）。需要从有 workflow 权限的环境（比如用户本机）补推 workflows，或者接受远端没有 CI 工作流。
