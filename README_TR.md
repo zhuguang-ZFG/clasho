@@ -8,12 +8,12 @@ AI ağ geçitlerini, ağ vekilliğini ve yerel okumayı tek pencerede toplayan b
 
 - **Doğrulandı:** bağımsız bir Windows x64 hata ayıklama tabanı açılır, tepsi girdisini gösterir ve geçici bir hesapta kurulup kaldırılır; belge okuyucunun tarayıcı modülü tek başına yapılan denetimlerde çalışır.
 - **Teslim edilmedi:** Windows aday paketi, yönetilen NewAPI çalışma zamanı entegrasyonu, aynı pencerede okuyucu ve denetlenmiş herhangi bir kamu yararı sitesi check-in bağlayıcısı.
-- **Askıda (2026-12-10):** ağ vekilliği ve kamu yararı sitesi check-in kapsam dışında; arayüz girişleri kalır ama kullanılamaz olarak işaretlenir.
+- **Askıda (2026-12-10):** ağ vekilliği ve kamu yararı sitesi check-in kapsam dışında; gezinme, durum ve ayar girişleri kaldırıldı.
 - Prototipler, ekran görüntüleri ve denetim çalıştırmaları birer gösterimdir; ürün kabulü sayılmaz. Kapı raporu olmayan bir çalıştırma `unverified` sayılır.
 
 ## Ürün
 
-Convia dört yüzeyi tek bir Tauri penceresinde tutar:
+Convia şu yüzeyleri tek bir Tauri penceresinde tutar:
 
 - AI sağlayıcıları, jetonlar ve kullanım için çalışma tezgâhı;
 - vekil durumu, yönlendirme ve istek ilişkilendirmesi (askıda);

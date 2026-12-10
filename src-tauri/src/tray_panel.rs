@@ -299,7 +299,7 @@ pub struct PanelPlacement {
     pub glass: &'static str,
     pub texts: PanelTexts,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub workbench_status: Option<[String; 2]>,
+    pub workbench_status: Option<[String; 1]>,
 }
 
 #[derive(Debug, Clone)]

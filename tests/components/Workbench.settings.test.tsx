@@ -67,7 +67,6 @@ beforeEach(() => {
   native.desktop = true;
   native.invoke.mockReset();
   native.invoke.mockImplementation(async (command: string) => {
-    if (command === "welfare_checkin_list_sites") return [];
     if (command === "managed_newapi_status") {
       return {
         state: "unavailable",
@@ -98,11 +97,6 @@ describe("workbench settings directory", () => {
             reason: "not_in_build",
             explanation: "workbench.gatewayReason",
           },
-          network: {
-            state: "unavailable",
-            reason: "not_in_build",
-            explanation: "workbench.networkReason",
-          },
           navigation: { activeSection: "agent", sections: [] },
         }}
       />,
@@ -112,14 +106,14 @@ describe("workbench settings directory", () => {
     });
     expect(
       within(diagnostics).getAllByText("workbench.unavailable"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(
       within(diagnostics).queryByText("workbench.unknown"),
     ).not.toBeInTheDocument();
     expect(native.invoke).not.toHaveBeenCalled();
   });
 
-  it("exposes the ten groups while limiting backend reads to resource inventory and Pi status", () => {
+  it("exposes the eight groups while limiting backend reads to resource inventory and Pi status", () => {
     openSettings();
     expect(
       screen
@@ -129,8 +123,6 @@ describe("workbench settings directory", () => {
       "workbench.settingsGroups.general.title",
       "workbench.tools",
       "workbench.settingsGroups.backends.title",
-      "workbench.settingsGroups.welfare.title",
-      "workbench.settingsGroups.network.title",
       "workbench.settingsGroups.external.title",
       "workbench.settingsGroups.migration.title",
       "workbench.settingsGroups.updates.title",
@@ -141,14 +133,8 @@ describe("workbench settings directory", () => {
       screen
         .getByRole("navigation")
         .querySelectorAll("[data-workbench-section]"),
-    ).toHaveLength(6);
-    for (const group of [
-      "backends",
-      "network",
-      "external",
-      "migration",
-      "updates",
-    ]) {
+    ).toHaveLength(4);
+    for (const group of ["backends", "external", "migration", "updates"]) {
       const region = screen.getByRole("region", {
         name: `workbench.settingsGroups.${group}.title`,
       });
@@ -164,9 +150,8 @@ describe("workbench settings directory", () => {
       }
       expect(within(region).queryByRole("link")).not.toBeInTheDocument();
     }
-    expect(native.invoke).toHaveBeenCalledTimes(3);
+    expect(native.invoke).toHaveBeenCalledTimes(2);
     expect(native.invoke).toHaveBeenCalledWith("managed_newapi_status");
-    expect(native.invoke).toHaveBeenCalledWith("welfare_checkin_list_sites");
     expect(native.invoke).toHaveBeenCalledWith("pi_takeover_status", {
       profileId: "default",
     });
@@ -237,7 +222,7 @@ describe("workbench settings directory", () => {
       name: "workbench.settingsGroups.diagnostics.title",
     });
     expect(within(diagnostics).getAllByText("workbench.unknown")).toHaveLength(
-      2,
+      1,
     );
   });
 });

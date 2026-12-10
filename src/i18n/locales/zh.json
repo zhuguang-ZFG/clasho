@@ -5811,12 +5811,9 @@
     "area": "工作台",
     "agent": "Agent",
     "channels": "渠道",
-    "network": "网络",
-    "requests": "请求与用量",
     "documents": "文档",
     "settings": "设置",
     "gateway": "Agent 网关",
-    "networkProxy": "网络代理",
     "unavailable": "不可用",
     "unknown": "未确认",
     "snapshotReadError": "无法读取工作台状态，请重试。",
@@ -5986,8 +5983,6 @@
       "warnings": "警告"
     },
     "gatewayReason": "此版本尚未启用托管 Agent 网关。",
-    "networkReason": "此版本未启用 Mihomo 集成。不会推断系统代理或 TUN 状态。",
-    "requestsReason": "没有可用的托管请求或计费来源。现有工具用量位于“设置 → 工具与扩展”。",
     "documentsReason": "此版本不包含隔离的原生阅读器。工作台不会在此打开本地文件。",
     "readerFailed": "无法打开或关闭文档阅读器。",
     "readerClosed": "文档阅读器已关闭。",
@@ -6005,10 +6000,6 @@
       "backends": {
         "title": "后端与渠道",
         "reason": "当前构建尚未提供托管或外部 NewAPI 管理。"
-      },
-      "network": {
-        "title": "网络与系统接管",
-        "reason": "当前构建尚未提供 Mihomo、订阅、系统代理、TUN 和网络恢复。"
       },
       "external": {
         "title": "外部配置",
@@ -6030,103 +6021,12 @@
         "title": "关于",
         "intro": "Convia 桌面工作台。此设置页尚未提供发行版本与签名构建身份。",
         "sources": "桌面底座：CC Switch（MIT）。本地文档阅读器使用 PDF.js、Marked、DOMPurify 等随包组件，各自许可证声明随资源提供。"
-      },
-      "welfare": {
-        "title": "公益签到"
       }
     },
     "backToWorkbench": "返回工作台",
     "keyboardHint": "Ctrl+1–6 切换区域",
     "welfare": {
-      "title": "公益签到",
-      "intro": "跟踪你已在使用的 AI 公益站点，并在此设备上每天签到一次。数据不会发送到其他位置。",
-      "import": "导入书签…",
-      "importHint": "选择从浏览器导出的书签文件。候选站点仅供核对，确认前不会保存。",
-      "previewTitle": "书签候选",
-      "confirm": "添加所选",
-      "cancel": "取消",
-      "candidate": "候选",
-      "folder": "文件夹",
-      "unsupported": "不受支持",
-      "rejected": "已拒绝",
-      "duplicateCount": "已跳过 {{count}} 个重复站点",
-      "rejections": {
-        "unsupported_scheme": "不支持的链接类型",
-        "embedded_credentials": "链接包含密码",
-        "local_or_private_address": "本地或私有地址",
-        "query_or_fragment": "链接包含查询参数或片段",
-        "invalid_url": "无效链接",
-        "too_long": "链接过长"
-      },
-      "sites": "已跟踪站点",
-      "empty": "尚无站点。导入书签以核对候选。",
-      "schedule": "计划",
-      "time": "本地时间",
-      "timezone": "时区",
-      "enable": "启用",
-      "disable": "禁用",
-      "remove": "移除",
-      "pendingCleanup": "等待清理",
-      "noConnector": "此构建没有该站点的连接器，因此无法启用。",
-      "secretHint": "登录凭据由系统凭据保管库保存，绝不会在此显示。",
-      "loading": "正在加载…",
-      "refresh": "刷新",
-      "errors": {
-        "access_denied": "此操作仅可在工作台主窗口中使用。",
-        "invalid_input": "提供的值无效。",
-        "store_io": "无法读取或写入本地站点列表。",
-        "store_invalid_data": "本地站点列表已损坏。",
-        "store_already_exists": "该站点已在列表中。",
-        "store_not_found": "该站点已不存在。",
-        "store_permission_denied": "私有存储不可用。",
-        "vault_locked": "凭据保管库已锁定。",
-        "vault_unavailable": "凭据保管库不可用。",
-        "vault_not_found": "未找到已保存的凭据。",
-        "vault_read_failed": "无法读取已保存的凭据。",
-        "vault_write_failed": "无法保存凭据。",
-        "vault_delete_failed": "无法删除凭据。",
-        "vault_invalid_reference": "凭据引用无效。",
-        "vault_invalid_secret": "凭据大小无效。",
-        "picker_failed": "无法打开文件选择器。",
-        "unsafe_file": "所选文件不是安全的普通文件。",
-        "read_failed": "无法读取文件。",
-        "invalid_preview": "导入预览无效。",
-        "preview_expired": "导入预览已过期。请重新导入文件。",
-        "invalid_selection": "所选内容包含无效项。",
-        "invalid_json": "文件不是有效的书签 JSON。",
-        "unsupported_format": "不支持该书签格式。",
-        "too_large": "文件过大。",
-        "too_many_nodes": "书签文件条目过多。",
-        "too_deep": "书签文件夹嵌套过深。",
-        "scheduler_unavailable": "签到计划器不可用。"
-      },
-      "states": {
-        "disabled": "已禁用",
-        "unsupported": "不受支持",
-        "needs_auth": "需要登录",
-        "needs_user": "需要操作",
-        "scheduled": "已计划",
-        "running": "签到中",
-        "succeeded": "已签到",
-        "already_checked_in": "已签到",
-        "rate_limited": "受速率限制",
-        "failed": "失败",
-        "pending_cleanup": "等待清理"
-      },
-      "reasons": {
-        "network": "网络错误",
-        "tls": "TLS 错误",
-        "invalid_response": "响应无效",
-        "rejected": "被拒绝",
-        "rate_limited": "速率限制",
-        "authentication_expired": "登录已过期",
-        "captcha": "需要 CAPTCHA",
-        "mfa": "需要多因素认证",
-        "terms_changed": "条款已变更",
-        "account_action_required": "需要账号操作",
-        "credential_unavailable": "凭据不可用",
-        "internal": "内部错误"
-      }
+      "noConnector": "此构建没有该站点的连接器，因此无法启用。"
     }
   }
 }

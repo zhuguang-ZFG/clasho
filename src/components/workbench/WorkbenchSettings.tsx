@@ -2,14 +2,11 @@ import { ArrowRight, CircleMinus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { WorkbenchSnapshot } from "@/lib/api/workbench";
 import { ManagedBackendSettings } from "./ManagedBackendSettings";
-import { WelfareCheckinPane } from "./WelfareCheckinPane";
 
 const settingsSectionIds = [
   "general",
   "tools",
   "backends",
-  "welfare",
-  "network",
   "external",
   "migration",
   "updates",
@@ -32,9 +29,6 @@ export function WorkbenchSettings({
   return (
     <div className="wb-settings">
       {settingsSectionIds.map((id) => {
-        if (id === "welfare") {
-          return <WelfareCheckinPane key={id} desktop={desktop} />;
-        }
         if (id === "backends") {
           return (
             <ManagedBackendSettings
@@ -47,7 +41,6 @@ export function WorkbenchSettings({
           id === "general" ? "preferences" : id === "tools" ? "tools" : null;
         const unavailable = [
           "backends",
-          "network",
           "external",
           "migration",
           "updates",
@@ -96,23 +89,20 @@ export function WorkbenchSettings({
               <>
                 <p>{t("workbench.settingsGroups.diagnostics.intro")}</p>
                 <dl className="wb-facts">
-                  {(
-                    [
-                      ["gateway", snapshot?.gateway],
-                      ["networkProxy", snapshot?.network],
-                    ] as const
-                  ).map(([label, service]) => (
-                    <div key={label}>
-                      <dt>{t(`workbench.${label}`)}</dt>
-                      <dd>
-                        {t(
-                          service
-                            ? `workbench.${service.state}`
-                            : "workbench.unknown",
-                        )}
-                      </dd>
-                    </div>
-                  ))}
+                  {([["gateway", snapshot?.gateway]] as const).map(
+                    ([label, service]) => (
+                      <div key={label}>
+                        <dt>{t(`workbench.${label}`)}</dt>
+                        <dd>
+                          {t(
+                            service
+                              ? `workbench.${service.state}`
+                              : "workbench.unknown",
+                          )}
+                        </dd>
+                      </div>
+                    ),
+                  )}
                 </dl>
               </>
             ) : (

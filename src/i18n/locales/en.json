@@ -5811,12 +5811,9 @@
     "area": "Workbench",
     "agent": "Agent",
     "channels": "Channels",
-    "network": "Network",
-    "requests": "Requests & usage",
     "documents": "Documents",
     "settings": "Settings",
     "gateway": "Agent gateway",
-    "networkProxy": "Network proxy",
     "unavailable": "Unavailable",
     "unknown": "Unconfirmed",
     "snapshotReadError": "The workbench status could not be read. Retry to check it again.",
@@ -5986,8 +5983,6 @@
       "warnings": "Warnings"
     },
     "gatewayReason": "The managed Agent gateway has not been enabled in this build.",
-    "networkReason": "The Mihomo integration is not enabled in this build. No system proxy or TUN state is inferred.",
-    "requestsReason": "No managed request or billing source is available. Existing tool usage is under Settings → Tools & extensions.",
     "documentsReason": "The isolated native reader is not included in this build. The workbench does not open local files here.",
     "readerFailed": "Could not open or close the document reader.",
     "readerClosed": "The document reader is closed.",
@@ -6005,10 +6000,6 @@
       "backends": {
         "title": "Backends & channels",
         "reason": "Managed and external NewAPI administration is not available in this build."
-      },
-      "network": {
-        "title": "Network & system control",
-        "reason": "Mihomo, subscriptions, system proxy, TUN and network recovery are not available in this build."
       },
       "external": {
         "title": "External configuration",
@@ -6030,103 +6021,12 @@
         "title": "About",
         "intro": "Convia desktop workbench. A release version and signed build identity are not supplied by this settings view.",
         "sources": "Desktop base: CC Switch (MIT). The local document reader uses PDF.js, Marked, DOMPurify and other bundled components with their own license notices."
-      },
-      "welfare": {
-        "title": "Welfare check-in"
       }
     },
     "backToWorkbench": "Back to workbench",
     "keyboardHint": "Ctrl+1–6 to switch areas",
     "welfare": {
-      "title": "Welfare check-in",
-      "intro": "Track the AI welfare sites you already use and check in once a day on this device. No data is sent anywhere else.",
-      "import": "Import bookmarks…",
-      "importHint": "Choose a bookmarks file exported from your browser. Candidates are shown for review and nothing is saved until you confirm.",
-      "previewTitle": "Bookmark candidates",
-      "confirm": "Add selected",
-      "cancel": "Cancel",
-      "candidate": "Candidate",
-      "folder": "Folder",
-      "unsupported": "Unsupported",
-      "rejected": "Rejected",
-      "duplicateCount": "{{count}} duplicate sites skipped",
-      "rejections": {
-        "unsupported_scheme": "Unsupported link type",
-        "embedded_credentials": "Link contains a password",
-        "local_or_private_address": "Local or private address",
-        "query_or_fragment": "Link contains a query or fragment",
-        "invalid_url": "Invalid link",
-        "too_long": "Link is too long"
-      },
-      "sites": "Tracked sites",
-      "empty": "No sites yet. Import bookmarks to review candidates.",
-      "schedule": "Schedule",
-      "time": "Local time",
-      "timezone": "Time zone",
-      "enable": "Enable",
-      "disable": "Disable",
-      "remove": "Remove",
-      "pendingCleanup": "Cleanup pending",
-      "noConnector": "This site has no built-in connector in this build, so it cannot be enabled.",
-      "secretHint": "Sign-in credentials are stored by the system credential vault and are never shown here.",
-      "loading": "Loading…",
-      "refresh": "Refresh",
-      "errors": {
-        "access_denied": "This action is only available in the main workbench window.",
-        "invalid_input": "The provided value is invalid.",
-        "store_io": "The local site list could not be read or written.",
-        "store_invalid_data": "The local site list is damaged.",
-        "store_already_exists": "This site is already in the list.",
-        "store_not_found": "This site no longer exists.",
-        "store_permission_denied": "Private storage is not available.",
-        "vault_locked": "The credential vault is locked.",
-        "vault_unavailable": "The credential vault is not available.",
-        "vault_not_found": "The stored credential was not found.",
-        "vault_read_failed": "The stored credential could not be read.",
-        "vault_write_failed": "The credential could not be saved.",
-        "vault_delete_failed": "The credential could not be deleted.",
-        "vault_invalid_reference": "The credential reference is invalid.",
-        "vault_invalid_secret": "The credential size is invalid.",
-        "picker_failed": "The file picker could not be opened.",
-        "unsafe_file": "The selected file is not a safe regular file.",
-        "read_failed": "The file could not be read.",
-        "invalid_preview": "The import preview is invalid.",
-        "preview_expired": "The import preview expired. Import the file again.",
-        "invalid_selection": "The selection contains invalid entries.",
-        "invalid_json": "The file is not valid bookmark JSON.",
-        "unsupported_format": "This bookmark format is not supported.",
-        "too_large": "The file is too large.",
-        "too_many_nodes": "The bookmark file has too many entries.",
-        "too_deep": "The bookmark folders are nested too deeply.",
-        "scheduler_unavailable": "The check-in scheduler is not available."
-      },
-      "states": {
-        "disabled": "Disabled",
-        "unsupported": "Unsupported",
-        "needs_auth": "Sign-in required",
-        "needs_user": "Action required",
-        "scheduled": "Scheduled",
-        "running": "Checking in",
-        "succeeded": "Checked in",
-        "already_checked_in": "Already checked in",
-        "rate_limited": "Rate limited",
-        "failed": "Failed",
-        "pending_cleanup": "Cleanup pending"
-      },
-      "reasons": {
-        "network": "Network error",
-        "tls": "TLS error",
-        "invalid_response": "Invalid response",
-        "rejected": "Rejected",
-        "rate_limited": "Rate limited",
-        "authentication_expired": "Sign-in expired",
-        "captcha": "CAPTCHA required",
-        "mfa": "Multi-factor authentication required",
-        "terms_changed": "Terms changed",
-        "account_action_required": "Account action required",
-        "credential_unavailable": "Credential unavailable",
-        "internal": "Internal error"
-      }
+      "noConnector": "This site has no built-in connector in this build, so it cannot be enabled."
     }
   }
 }

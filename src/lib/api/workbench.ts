@@ -3,17 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 export const workbenchSections = [
   "agent",
   "channels",
-  "network",
-  "requests",
   "documents",
   "settings",
 ] as const;
 export type WorkbenchSection = (typeof workbenchSections)[number];
-type GatewayReason = "workbench.gatewayReason" | "workbench.networkReason";
+type GatewayReason = "workbench.gatewayReason";
 export type AreaReason =
   | "workbench.channelsReason"
-  | "workbench.networkReason"
-  | "workbench.requestsReason"
   | "workbench.documentsReason";
 
 export interface WorkbenchSnapshot {
@@ -23,11 +19,6 @@ export interface WorkbenchSnapshot {
   geometryEpoch?: number | null;
   commands?: Record<string, { state: "available" | "unavailable" }>;
   gateway: {
-    state: "unavailable";
-    reason: "not_in_build";
-    explanation: GatewayReason;
-  };
-  network: {
     state: "unavailable";
     reason: "not_in_build";
     explanation: GatewayReason;
@@ -45,8 +36,6 @@ export interface WorkbenchSnapshot {
 
 const areaReasons: Readonly<Partial<Record<WorkbenchSection, AreaReason>>> = {
   channels: "workbench.channelsReason",
-  network: "workbench.networkReason",
-  requests: "workbench.requestsReason",
   documents: "workbench.documentsReason",
 };
 
@@ -86,9 +75,6 @@ export async function readWorkbenchSnapshot(): Promise<WorkbenchSnapshot> {
       snapshot.gateway?.state !== "unavailable" ||
       snapshot.gateway.reason !== "not_in_build" ||
       snapshot.gateway.explanation !== "workbench.gatewayReason" ||
-      snapshot.network?.state !== "unavailable" ||
-      snapshot.network.reason !== "not_in_build" ||
-      snapshot.network.explanation !== "workbench.networkReason" ||
       snapshot.navigation?.activeSection !== "agent" ||
       !Array.isArray(snapshot.navigation.sections) ||
       snapshot.navigation.sections.length !== workbenchSections.length ||

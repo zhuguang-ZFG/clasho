@@ -5811,12 +5811,9 @@
     "area": "Çalışma Alanı",
     "agent": "Ajan",
     "channels": "Kanallar",
-    "network": "Ağ",
-    "requests": "İstekler ve kullanım",
     "documents": "Belgeler",
     "settings": "Ayarlar",
     "gateway": "Ajan ağ geçidi",
-    "networkProxy": "Ağ vekili",
     "unavailable": "Kullanılamıyor",
     "unknown": "Doğrulanmadı",
     "agentIntro": "Her Ajanın yerel yapılandırmasını inceleyin. Kayıtlı bir sağlayıcı, doğrulanmış bir yol değildir.",
@@ -5985,8 +5982,6 @@
       "warnings": "Uyarılar"
     },
     "gatewayReason": "Yönetilen Ajan ağ geçidi bu derlemede etkinleştirilmedi.",
-    "networkReason": "Mihomo entegrasyonu bu derlemede etkin değil. Sistem vekili veya TUN durumu hakkında çıkarım yapılmaz.",
-    "requestsReason": "Kullanılabilir yönetilen istek veya faturalama kaynağı yok. Mevcut araç kullanımı Ayarlar → Araçlar ve uzantılar bölümündedir.",
     "documentsReason": "Yalıtılmış yerel okuyucu bu derlemeye dahil değil. Çalışma alanı burada yerel dosya açmaz.",
     "readerFailed": "Belge okuyucu açılamadı veya kapatılamadı.",
     "readerClosed": "Belge okuyucu kapalı.",
@@ -6005,10 +6000,6 @@
       "backends": {
         "title": "Arka uçlar ve kanallar",
         "reason": "Bu derlemede yönetilen veya harici NewAPI yönetimi kullanılamıyor."
-      },
-      "network": {
-        "title": "Ağ ve sistem yönetimi",
-        "reason": "Bu derlemede Mihomo, abonelikler, sistem proxy’si, TUN ve ağ kurtarma kullanılamıyor."
       },
       "external": {
         "title": "Harici yapılandırma",
@@ -6030,103 +6021,12 @@
         "title": "Hakkında",
         "intro": "Convia masaüstü çalışma alanı. Bu ayarlar görünümü henüz sürüm ve imzalı derleme kimliği sağlamıyor.",
         "sources": "Masaüstü temeli: CC Switch (MIT). Yerel belge okuyucu PDF.js, Marked, DOMPurify ve kendi lisans bildirimleriyle gelen diğer bileşenleri kullanır."
-      },
-      "welfare": {
-        "title": "Yardım sitesi girişi"
       }
     },
     "backToWorkbench": "Çalışma alanına dön",
     "keyboardHint": "Alanlar arasında geçiş: Ctrl+1–6",
     "welfare": {
-      "title": "Yardım sitesi girişi",
-      "intro": "Zaten kullandığınız yapay zekâ yardım sitelerini izleyin ve bu cihazda günde bir kez giriş yapın. Veriler başka bir yere gönderilmez.",
-      "import": "Yer imlerini içe aktar…",
-      "importHint": "Tarayıcınızdan dışa aktardığınız yer imi dosyasını seçin. Adaylar yalnızca inceleme için gösterilir; onaylamadan hiçbir şey kaydedilmez.",
-      "previewTitle": "Yer imi adayları",
-      "confirm": "Seçilenleri ekle",
-      "cancel": "İptal",
-      "candidate": "Aday",
-      "folder": "Klasör",
-      "unsupported": "Desteklenmiyor",
-      "rejected": "Reddedildi",
-      "duplicateCount": "{{count}} yinelenen site atlandı",
-      "rejections": {
-        "unsupported_scheme": "Desteklenmeyen bağlantı türü",
-        "embedded_credentials": "Bağlantı parola içeriyor",
-        "local_or_private_address": "Yerel veya özel adres",
-        "query_or_fragment": "Bağlantı sorgu veya parça içeriyor",
-        "invalid_url": "Geçersiz bağlantı",
-        "too_long": "Bağlantı çok uzun"
-      },
-      "sites": "İzlenen siteler",
-      "empty": "Henüz site yok. Adayları incelemek için yer imlerini içe aktarın.",
-      "schedule": "Zamanlama",
-      "time": "Yerel saat",
-      "timezone": "Saat dilimi",
-      "enable": "Etkinleştir",
-      "disable": "Devre dışı bırak",
-      "remove": "Kaldır",
-      "pendingCleanup": "Temizlik bekliyor",
-      "noConnector": "Bu derlemede bu site için bağlayıcı yok, bu nedenle etkinleştirilemez.",
-      "secretHint": "Giriş kimlik bilgileri sistem kimlik bilgisi kasasında saklanır ve burada hiçbir zaman gösterilmez.",
-      "loading": "Yükleniyor…",
-      "refresh": "Yenile",
-      "errors": {
-        "access_denied": "Bu işlem yalnızca çalışma alanının ana penceresinde kullanılabilir.",
-        "invalid_input": "Belirtilen değer geçersiz.",
-        "store_io": "Yerel site listesi okunamadı veya yazılamadı.",
-        "store_invalid_data": "Yerel site listesi bozuk.",
-        "store_already_exists": "Bu site zaten listede.",
-        "store_not_found": "Bu site artık mevcut değil.",
-        "store_permission_denied": "Özel depolama kullanılamıyor.",
-        "vault_locked": "Kimlik bilgisi kasası kilitli.",
-        "vault_unavailable": "Kimlik bilgisi kasası kullanılamıyor.",
-        "vault_not_found": "Kayıtlı kimlik bilgisi bulunamadı.",
-        "vault_read_failed": "Kayıtlı kimlik bilgisi okunamadı.",
-        "vault_write_failed": "Kimlik bilgisi kaydedilemedi.",
-        "vault_delete_failed": "Kimlik bilgisi silinemedi.",
-        "vault_invalid_reference": "Kimlik bilgisi başvurusu geçersiz.",
-        "vault_invalid_secret": "Kimlik bilgisi boyutu geçersiz.",
-        "picker_failed": "Dosya seçici açılamadı.",
-        "unsafe_file": "Seçilen dosya güvenli bir normal dosya değil.",
-        "read_failed": "Dosya okunamadı.",
-        "invalid_preview": "İçe aktarma önizlemesi geçersiz.",
-        "preview_expired": "İçe aktarma önizlemesinin süresi doldu. Dosyayı yeniden içe aktarın.",
-        "invalid_selection": "Seçim geçersiz öğeler içeriyor.",
-        "invalid_json": "Dosya geçerli bir yer imi JSON'u değil.",
-        "unsupported_format": "Bu yer imi biçimi desteklenmiyor.",
-        "too_large": "Dosya çok büyük.",
-        "too_many_nodes": "Yer imi dosyasında çok fazla öğe var.",
-        "too_deep": "Yer imi klasörleri çok derin iç içe.",
-        "scheduler_unavailable": "Giriş zamanlayıcısı kullanılamıyor."
-      },
-      "states": {
-        "disabled": "Devre dışı",
-        "unsupported": "Desteklenmiyor",
-        "needs_auth": "Giriş gerekli",
-        "needs_user": "İşlem gerekli",
-        "scheduled": "Zamanlandı",
-        "running": "Giriş yapılıyor",
-        "succeeded": "Giriş yapıldı",
-        "already_checked_in": "Zaten giriş yapılmış",
-        "rate_limited": "Hız sınırlandı",
-        "failed": "Başarısız",
-        "pending_cleanup": "Temizlik bekliyor"
-      },
-      "reasons": {
-        "network": "Ağ hatası",
-        "tls": "TLS hatası",
-        "invalid_response": "Geçersiz yanıt",
-        "rejected": "Reddedildi",
-        "rate_limited": "Hız sınırı",
-        "authentication_expired": "Kimlik doğrulama süresi doldu",
-        "captcha": "CAPTCHA gerekli",
-        "mfa": "Çok faktörlü kimlik doğrulama gerekli",
-        "terms_changed": "Koşullar değişti",
-        "account_action_required": "Hesap işlemi gerekli",
-        "credential_unavailable": "Kimlik bilgisi kullanılamıyor",
-        "internal": "İç hata"
-      }
+      "noConnector": "Bu derlemede bu site için bağlayıcı yok, bu nedenle etkinleştirilemez."
     }
   }
 }

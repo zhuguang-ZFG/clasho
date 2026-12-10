@@ -3220,7 +3220,7 @@ pub fn create_tray_menu(
 
     let mut handles = HashMap::new();
     let mut builder = MenuBuilder::new(app);
-    for (id, text) in ["workbench:gateway", "workbench:network"]
+    for (id, text) in ["workbench:gateway"]
         .into_iter()
         .zip(crate::workbench::tray_status_lines(&tray_language()))
     {
@@ -3369,8 +3369,8 @@ fn tray_tooltip(texts: &TrayTexts, problems: &[TrayProblem]) -> String {
 }
 
 fn workbench_tooltip(language: &str, texts: &TrayTexts, problems: &[TrayProblem]) -> String {
-    let [gateway, network] = crate::workbench::tray_status_lines(language);
-    let mut tooltip = format!("{gateway}\n{network}");
+    let [gateway] = crate::workbench::tray_status_lines(language);
+    let mut tooltip = gateway;
     if !problems.is_empty() {
         let legacy = tray_tooltip(texts, problems);
         if let Some(problem) = legacy.strip_prefix("Convia · ") {

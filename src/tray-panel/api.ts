@@ -116,7 +116,7 @@ export interface PanelPlacement {
   glass: "native" | "wayland-blur" | "frosted";
   texts: PanelTexts;
   /** Projection of the native workbench snapshot, delivered with each placement. */
-  workbenchStatus?: [string, string];
+  workbenchStatus?: string[];
 }
 
 export interface CardRect {

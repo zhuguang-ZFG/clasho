@@ -9,13 +9,10 @@ import {
 import { isTauri } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
-  ArrowRight,
-  ChartNoAxesColumn,
   ChevronRight,
   CircleMinus,
   Database,
   FileText,
-  Network,
   Route,
   Settings2,
   Terminal,
@@ -51,8 +48,6 @@ const AgentWorkbenchPane = lazy(() => import("./AgentWorkbenchPane"));
 const areaIcons = {
   agent: Terminal,
   channels: Database,
-  network: Network,
-  requests: ChartNoAxesColumn,
   documents: FileText,
   settings: Settings2,
 } satisfies Record<Area, typeof Terminal>;
@@ -292,33 +287,30 @@ export function Workbench({
           {title}
         </span>
         <div className="wb-statuses" {...DRAG_REGION_ATTR} aria-live="polite">
-          {(
-            [
-              ["workbench.gateway", Route, snapshot?.gateway],
-              ["workbench.networkProxy", Network, snapshot?.network],
-            ] as const
-          ).map(([label, Icon, service]) => {
-            const explanation = service
-              ? t(service.explanation)
-              : missingSnapshotReason;
-            return (
-              <div
-                className="wb-status"
-                key={label}
-                data-state={
-                  service?.state ?? (readingSnapshot ? "loading" : "unknown")
-                }
-                title={explanation}
-              >
-                <Icon aria-hidden="true" />
-                <span>{t(label)}</span>
-                <strong>
-                  {service ? t(`workbench.${service.state}`) : stateLabel}
-                </strong>
-                <span className="sr-only">{explanation}</span>
-              </div>
-            );
-          })}
+          {([["workbench.gateway", Route, snapshot?.gateway]] as const).map(
+            ([label, Icon, service]) => {
+              const explanation = service
+                ? t(service.explanation)
+                : missingSnapshotReason;
+              return (
+                <div
+                  className="wb-status"
+                  key={label}
+                  data-state={
+                    service?.state ?? (readingSnapshot ? "loading" : "unknown")
+                  }
+                  title={explanation}
+                >
+                  <Icon aria-hidden="true" />
+                  <span>{t(label)}</span>
+                  <strong>
+                    {service ? t(`workbench.${service.state}`) : stateLabel}
+                  </strong>
+                  <span className="sr-only">{explanation}</span>
+                </div>
+              );
+            },
+          )}
           {desktop && !snapshot && (
             <button
               type="button"
@@ -560,15 +552,6 @@ export function Workbench({
                     ? t(activeSection.reason)
                     : missingSnapshotReason}
                 </p>
-                {area === "requests" && desktop && (
-                  <button
-                    type="button"
-                    className="wb-action"
-                    onClick={() => navigate("settings", { kind: "usage" })}
-                  >
-                    {t("nav.usage")} <ArrowRight aria-hidden="true" />
-                  </button>
-                )}
               </section>
             )}
           </div>

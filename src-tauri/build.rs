@@ -13,7 +13,7 @@ fn write_workbench_status_text() {
             serde_json::from_slice(&fs::read(&file).expect("workbench locale file"))
                 .expect("valid workbench locale JSON");
         let workbench = &json["workbench"];
-        let labels = ["gateway", "networkProxy", "unavailable"].map(|key| {
+        let labels = ["gateway", "unavailable"].map(|key| {
             workbench[key]
                 .as_str()
                 .expect("localized workbench status label")

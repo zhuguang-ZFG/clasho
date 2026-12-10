@@ -69,7 +69,7 @@ struct NavigationEntry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Navigation {
-    sections: [NavigationEntry; 6],
+    sections: [NavigationEntry; 4],
     active_section: &'static str,
     settings_section: Option<&'static str>,
 }
@@ -91,7 +91,6 @@ pub(crate) struct WorkbenchSnapshot {
     data_generation: String,
     app: Build,
     gateway: ServiceStatus,
-    network: ServiceStatus,
     navigation: Navigation,
     summary: serde_json::Value,
     commands: BTreeMap<&'static str, CommandAvailability>,
@@ -126,16 +125,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
             Some("workbench.channelsReason"),
         ),
         (
-            "network",
-            "workbench.network",
-            Some("workbench.networkReason"),
-        ),
-        (
-            "requests",
-            "workbench.requests",
-            Some("workbench.requestsReason"),
-        ),
-        (
             "documents",
             "workbench.documents",
             (!READER_BUNDLED).then_some("workbench.documentsReason"),
@@ -167,15 +156,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
         (
             &["channel.save", "channel.trial", "channel.revoke"][..],
             "workbench.channelsReason",
-        ),
-        (
-            &[
-                "network.import",
-                "network.apply",
-                "network.mode.set",
-                "network.node.select",
-            ][..],
-            "workbench.networkReason",
         ),
         (&["reader.mount"][..], "workbench.documentsReason"),
         (&["welfare.checkin"][..], "workbench.welfare.noConnector"),
@@ -229,7 +209,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
             channel: "dev",
         },
         gateway: unavailable("workbench.gatewayReason"),
-        network: unavailable("workbench.networkReason"),
         navigation: Navigation {
             sections,
             active_section: "agent",
@@ -239,7 +218,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
             "agent": { "profiles": unknown, "unverified": unknown, "needsReload": unknown,
                        "pendingRestore": unknown, "conflicts": unknown },
             "channels": { "total": unknown, "degraded": unknown },
-            "requests": { "inFlight": unknown, "unattributed": unknown },
             "documents": { "openSessions": unknown },
         }),
         commands,
@@ -263,23 +241,19 @@ pub(crate) fn get_workbench_snapshot(
     })
 }
 
-const STATUS_TEXT: &[(&str, [&str; 3])] =
+const STATUS_TEXT: &[(&str, [&str; 2])] =
     include!(concat!(env!("OUT_DIR"), "/workbench_status_text.rs"));
 
 /// Localized presentation of the same facts for the native menu, tooltip and panel.
-pub(crate) fn tray_status_lines(language: &str) -> [String; 2] {
+pub(crate) fn tray_status_lines(language: &str) -> [String; 1] {
     let labels = STATUS_TEXT
         .iter()
         .find(|(code, _)| *code == language)
         .unwrap_or(&STATUS_TEXT[0])
         .1;
-    [
-        (&SNAPSHOT.gateway, labels[0]),
-        (&SNAPSHOT.network, labels[1]),
-    ]
-    .map(|(service, name)| {
+    [(&SNAPSHOT.gateway, labels[0])].map(|(service, name)| {
         let state = match service.availability.state {
-            ServiceState::Unavailable => labels[2],
+            ServiceState::Unavailable => labels[1],
         };
         format!("{name}: {state}")
     })
