@@ -8,6 +8,7 @@ Windows desktop workbench for AI gateways, network proxying and local reading â€
 
 - **Verified:** an independent Windows x64 debug base starts, shows its tray entry, and installs/uninstalls under a temporary account; the document-reader browser module runs on standalone probes.
 - **Not delivered:** a Windows candidate package, managed NewAPI runtime integration, the single-window reader, and any audited welfare check-in connector.
+- **Suspended (2026-12-10):** network proxying and welfare check-in are out of the current scope; their UI entries remain but are marked unavailable.
 - Prototypes, screenshots and probe runs are demonstrations, never product acceptance. A missing gate report means `unverified`.
 
 ## Product
@@ -15,7 +16,7 @@ Windows desktop workbench for AI gateways, network proxying and local reading â€
 Convia keeps four surfaces in one Tauri window:
 
 - a workbench for AI providers, tokens and usage;
-- proxy state, routing and request attribution;
+- proxy state, routing and request attribution (suspended);
 - managed NewAPI lifecycle and diagnostics;
 - a document page for local PDF and Markdown reading.
 

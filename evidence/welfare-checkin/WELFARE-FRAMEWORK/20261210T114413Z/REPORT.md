@@ -2,7 +2,7 @@
 
 > `gateId` `WELFARE-FRAMEWORK` · 跑次 `20261210T114413Z`
 > 结论：**框架层面（书签解析、私有存储、凭据库、连接器边界、调度状态机、命令 ACL、工作台面板）通过既有测试；没有任何真实站点 connector，因此不存在可用的签到或额度能力，真实端点与真机证据保持 `unverified`。**
-> 规格锚点：[公益站签到规格 §模块与测试](../../../../docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md#模块与测试)、[工作台 §4.8](../../../../docs/superpowers/specs/2026-12-06-clasho-workbench.md#48-公益签到)、[交付契约 §2](../../../../docs/superpowers/specs/2026-12-06-clasho-delivery.md#2-证据格式与可复验性)。
+> 规格锚点：[公益站签到规格 §模块与测试](../../../../docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md#模块与测试)、[工作台 §4.8](../../../../docs/superpowers/specs/2026-12-06-clasho-workbench.md#48-公益签到暂停)、[交付契约 §2](../../../../docs/superpowers/specs/2026-12-06-clasho-delivery.md#2-证据格式与可复验性)。
 
 ## 候选身份
 

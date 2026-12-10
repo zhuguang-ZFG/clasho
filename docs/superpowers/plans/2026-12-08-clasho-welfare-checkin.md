@@ -1,5 +1,7 @@
 # Convia 公益站签到适配器框架实施计划
 
+> **2026-12-10 暂停：** 公益站签到移出当前交付范围；本计划保留，未勾选项不执行，恢复时重排期。
+
 > **For agentic workers:** 使用 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 逐任务执行。每项用 checkbox 跟踪。签到站点未经过独立审查和实测前，不得加入可运行 adapter。
 
 **Goal:** 在 Convia 内实现 Chrome 书签候选导入、逐站授权元数据、本地每日调度和安全 connector 接口；没有经过审查的站点 connector 时，所有候选维持 `unsupported`，不会向站点发请求。
