@@ -484,7 +484,10 @@ describe("CodebuddyProviderForm", () => {
       await waitFor(() =>
         expect(alice).toHaveAttribute("aria-checked", "true"),
       );
-      expect(screen.getByLabelText("provider.name")).toHaveValue("alice");
+      // 名字落在 ImeSafeInput 的本地草稿里，选中后的下一次渲染才同步到输入框
+      await waitFor(() =>
+        expect(screen.getByLabelText("provider.name")).toHaveValue("alice"),
+      );
       expect(screen.getByText("CodeBuddy 在用")).toBeInTheDocument();
 
       // 换成 bob，名字跟着换

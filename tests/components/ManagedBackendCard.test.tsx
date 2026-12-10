@@ -24,7 +24,7 @@ describe("managed NewAPI resource status", () => {
       expect(invoke).toHaveBeenCalledWith("managed_newapi_status"),
     );
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("v1.0.0-rc.52")).toBeInTheDocument();
+    await screen.findByText("v1.0.0-rc.52");
     expect(screen.getByText("SHA-256: aaaaaaaaaaaa")).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalledWith("managed_newapi_start");
   });
