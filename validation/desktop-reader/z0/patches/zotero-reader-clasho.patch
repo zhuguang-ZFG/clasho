@@ -1,0 +1,434 @@
+diff --git a/clasho-patches/file-source-transport.js b/clasho-patches/file-source-transport.js
+new file mode 100644
+index 00000000..9a810b91
+--- /dev/null
++++ b/clasho-patches/file-source-transport.js
+@@ -0,0 +1,87 @@
++// Clasho local patch (original code): feed pdf.js from a Clasho FileSource in
++// bounded chunks instead of copying the whole file into `data.buf`.
++//
++// FileSource contract (Clasho desktop-reader plan): { name, size,
++// read(offset, length, signal) -> Uint8Array, identity(signal), close() },
++// each read 1..1 MiB with offset + length <= size.
++//
++// Budgets: every read is at most MAX_READ bytes and at most MAX_IN_FLIGHT bytes
++// are outstanding across all ranges at once. abort() cancels outstanding reads
++// and nothing is delivered after it.
++
++export const MAX_READ = 1024 * 1024;
++export const MAX_IN_FLIGHT = 8 * 1024 * 1024;
++
++export function createFileSourceTransport(RangeTransport, source, { onError } = {}) {
++	const transport = new RangeTransport(source.size, null);
++	const controller = new AbortController();
++	let inFlight = 0;
++	const waiting = [];
++
++	const release = (bytes) => {
++		inFlight -= bytes;
++		while (waiting.length && inFlight + waiting[0].bytes <= MAX_IN_FLIGHT) {
++			const next = waiting.shift();
++			inFlight += next.bytes;
++			next.resolve();
++		}
++	};
++	const reserve = (bytes) => {
++		if (controller.signal.aborted) return Promise.reject(controller.signal.reason);
++		if (inFlight + bytes <= MAX_IN_FLIGHT && waiting.length === 0) {
++			inFlight += bytes;
++			return Promise.resolve();
++		}
++		return new Promise((resolve, reject) => {
++			waiting.push({ bytes, resolve, reject });
++		});
++	};
++
++	const readChunk = async (offset, length) => {
++		await reserve(length);
++		try {
++			const chunk = await source.read(offset, length, controller.signal);
++			controller.signal.throwIfAborted();
++			if (!chunk || chunk.byteLength !== length) {
++				throw Object.assign(new Error('File changed while reading'), { code: 'file_unreadable' });
++			}
++			return chunk;
++		}
++		finally {
++			release(length);
++		}
++	};
++
++	transport.requestDataRange = (begin, end) => {
++		if (controller.signal.aborted) return;
++		const start = Math.max(0, begin);
++		const stop = Math.min(end, source.size);
++		if (stop <= start) return;
++		const parts = [];
++		for (let offset = start; offset < stop; offset += MAX_READ) {
++			parts.push(readChunk(offset, Math.min(MAX_READ, stop - offset)));
++		}
++		Promise.all(parts).then((chunks) => {
++			if (controller.signal.aborted) return;
++			const out = chunks.length === 1 ? chunks[0] : new Uint8Array(stop - start);
++			if (chunks.length > 1) {
++				let at = 0;
++				for (const c of chunks) { out.set(c, at); at += c.byteLength; }
++			}
++			transport.onDataRange(start, out);
++		}, (error) => {
++			if (controller.signal.aborted) return;
++			onError?.(error);
++		});
++	};
++
++	const baseAbort = typeof transport.abort === 'function' ? transport.abort.bind(transport) : () => {};
++	transport.abort = () => {
++		if (!controller.signal.aborted) {
++			controller.abort(Object.assign(new Error('Reader closed'), { code: 'session_closed' }));
++			for (const w of waiting.splice(0)) w.reject(controller.signal.reason);
++		}
++		baseAbort();
++	};
++	return transport;
++}
+diff --git a/clasho-patches/file-source-transport.test.mjs b/clasho-patches/file-source-transport.test.mjs
+new file mode 100644
+index 00000000..aa525e15
+--- /dev/null
++++ b/clasho-patches/file-source-transport.test.mjs
+@@ -0,0 +1,96 @@
++// node --test clasho-patches/file-source-transport.test.mjs
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { createFileSourceTransport, MAX_READ, MAX_IN_FLIGHT } from './file-source-transport.js';
++
++class FakeTransport {
++	constructor(length, initialData) { this.length = length; this.initialData = initialData; this.ranges = []; }
++	onDataRange(begin, chunk) { this.ranges.push([begin, chunk.byteLength]); }
++}
++
++function fakeSource(size, { delay = 0, shortAt = -1 } = {}) {
++	const calls = [];
++	let inFlight = 0;
++	let maxInFlight = 0;
++	const signals = [];
++	return {
++		name: 'x.pdf', size, calls, signals,
++		get maxInFlight() { return maxInFlight; },
++		async read(offset, length, signal) {
++			calls.push([offset, length]);
++			signals.push(signal);
++			inFlight += length; maxInFlight = Math.max(maxInFlight, inFlight);
++			try {
++				if (delay) await new Promise((r, j) => { const t = setTimeout(r, delay); signal.addEventListener('abort', () => { clearTimeout(t); j(signal.reason); }); });
++				signal.throwIfAborted();
++				const n = offset === shortAt ? length - 1 : length;
++				return new Uint8Array(n).fill(offset % 251);
++			} finally { inFlight -= length; }
++		},
++		async identity() { return 'id'; },
++		async close() {},
++	};
++}
++
++const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
++
++test('budgets are the contract values', () => {
++	assert.equal(MAX_READ, 1024 * 1024);
++	assert.equal(MAX_IN_FLIGHT, 8 * 1024 * 1024);
++});
++
++test('a large range is split into reads of at most 1 MiB and delivered in order', async () => {
++	const src = fakeSource(5 * MAX_READ + 10);
++	const t = createFileSourceTransport(FakeTransport, src);
++	assert.equal(t.length, src.size);
++	assert.equal(t.initialData, null);
++	t.requestDataRange(0, 3 * MAX_READ + 5);
++	await tick(10);
++	assert.ok(src.calls.every(([, l]) => l > 0 && l <= MAX_READ));
++	assert.deepEqual(src.calls.map(([o]) => o), [0, MAX_READ, 2 * MAX_READ, 3 * MAX_READ]);
++	assert.deepEqual(t.ranges, [[0, 3 * MAX_READ + 5]]);
++});
++
++test('ranges past the end are clamped and empty ranges never read', async () => {
++	const src = fakeSource(100);
++	const t = createFileSourceTransport(FakeTransport, src);
++	t.requestDataRange(50, 500);
++	t.requestDataRange(100, 200);
++	await tick(10);
++	assert.deepEqual(src.calls, [[50, 50]]);
++	assert.deepEqual(t.ranges, [[50, 50]]);
++});
++
++test('concurrent requests never exceed 8 MiB in flight', async () => {
++	const src = fakeSource(40 * MAX_READ, { delay: 5 });
++	const t = createFileSourceTransport(FakeTransport, src);
++	for (let i = 0; i < 10; i++) t.requestDataRange(i * 4 * MAX_READ, (i + 1) * 4 * MAX_READ);
++	await tick(200);
++	assert.ok(src.maxInFlight <= MAX_IN_FLIGHT, `max in flight ${src.maxInFlight}`);
++	assert.equal(t.ranges.length, 10);
++});
++
++test('abort cancels pending reads and delivers nothing afterwards', async () => {
++	const src = fakeSource(20 * MAX_READ, { delay: 30 });
++	const t = createFileSourceTransport(FakeTransport, src);
++	t.requestDataRange(0, 12 * MAX_READ);
++	await tick(5);
++	t.abort();
++	await tick(80);
++	assert.ok(src.signals.length > 0 && src.signals.every((s) => s.aborted));
++	assert.deepEqual(t.ranges, []);
++	t.requestDataRange(0, 10);
++	await tick(10);
++	assert.deepEqual(t.ranges, []);
++	assert.equal(src.calls.filter(([o, l]) => o === 0 && l === 10).length, 0);
++});
++
++test('a short read fails the range instead of delivering partial data', async () => {
++	const src = fakeSource(3 * MAX_READ, { shortAt: MAX_READ });
++	const errors = [];
++	const t = createFileSourceTransport(FakeTransport, src, { onError: (e) => errors.push(e.code) });
++	t.requestDataRange(0, 2 * MAX_READ);
++	await tick(10);
++	assert.deepEqual(t.ranges, []);
++	assert.deepEqual(errors, ['file_unreadable']);
++});
+diff --git a/clasho-patches/sdt-disabled.js b/clasho-patches/sdt-disabled.js
+new file mode 100644
+index 00000000..c1e4a758
+--- /dev/null
++++ b/clasho-patches/sdt-disabled.js
+@@ -0,0 +1,44 @@
++// Clasho local patch (original code, not derived from structured-document-text).
++//
++// The Clasho desktop build ships the Zotero Reader PDF path without the
++// structured-document-text (SDT) submodule, whose license could not be
++// confirmed. webpack redirects every import that points into
++// structured-document-text/ to this module (see webpack.config.js).
++//
++// SDT only runs when the host passes options.getSDTPack, and the patched
++// reader ignores that option, so none of these functions should ever be
++// reached. If one is reached anyway, it throws instead of guessing a result.
++
++export const SDT_DISABLED = true;
++export const SDT_PACK_VERSION = 0;
++export const SDT_SCHEMA_VERSION = '0.0.0';
++
++function disabled(name) {
++	return function () {
++		throw new Error(`Clasho build: structured-document-text is not included (${name})`);
++	};
++}
++
++export const openStructuredDocumentTextPack = disabled('openStructuredDocumentTextPack');
++export const getPageBlockSpan = disabled('getPageBlockSpan');
++export const findChunkIndex = disabled('findChunkIndex');
++export const walkContentRangeLeafBlocks = disabled('walkContentRangeLeafBlocks');
++export const getContentRangeBlockSpan = disabled('getContentRangeBlockSpan');
++export const isLeafBlock = disabled('isLeafBlock');
++export const compareRefs = disabled('compareRefs');
++export const refKey = disabled('refKey');
++export const nfcToOriginalLocal = disabled('nfcToOriginalLocal');
++export const isWhitespaceChar = disabled('isWhitespaceChar');
++export const buildRunData = disabled('buildRunData');
++export const parseTextMap = disabled('parseTextMap');
++export const getPartChain = disabled('getPartChain');
++export const getPartBoundarySeparator = disabled('getPartBoundarySeparator');
++export const shouldDropHardHyphenAtPartBoundary = disabled('shouldDropHardHyphenAtPartBoundary');
++export const expandSelectorMap = disabled('expandSelectorMap');
++export const parseSelectorMapEntries = disabled('parseSelectorMapEntries');
++export const resolveSelectorMap = disabled('resolveSelectorMap');
++export const resolveSelectorMapRange = disabled('resolveSelectorMapRange');
++export const buildDomMapIndex = disabled('buildDomMapIndex');
++export const findDomMapContaining = disabled('findDomMapContaining');
++export const generateDomMapSelector = disabled('generateDomMapSelector');
++export const matchDomMapSelector = disabled('matchDomMapSelector');
+diff --git a/clasho-patches/verify-no-sdt.mjs b/clasho-patches/verify-no-sdt.mjs
+new file mode 100644
+index 00000000..af612ab2
+--- /dev/null
++++ b/clasho-patches/verify-no-sdt.mjs
+@@ -0,0 +1,73 @@
++// Clasho Z0 check: prove structured-document-text (SDT) is not in a reader bundle.
++// Usage: node clasho-patches/verify-no-sdt.mjs <stats.json> <buildDir> [sdtSourceDir]
++// 1) no webpack module (incl. concatenated sub-modules) resolves inside structured-document-text/
++// 2) no long string literal that only occurs in SDT sources appears in the emitted files
++import fs from 'node:fs';
++import path from 'node:path';
++
++const [statsPath, buildDir, sdtDir] = process.argv.slice(2);
++if (!statsPath || !buildDir) {
++	console.error('usage: verify-no-sdt.mjs <stats.json> <buildDir> [sdtSourceDir]');
++	process.exit(2);
++}
++const stats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
++const roots = stats.children?.length ? stats.children : [stats];
++const hits = new Set();
++let moduleCount = 0;
++const visit = (m) => {
++	moduleCount++;
++	for (const key of ['name', 'identifier', 'nameForCondition']) {
++		if (typeof m[key] === 'string' && m[key].includes('structured-document-text')) hits.add(m[key]);
++	}
++	(m.modules || []).forEach(visit);
++};
++for (const r of roots) (r.modules || []).forEach(visit);
++
++const files = [];
++const walk = (d) => {
++	for (const e of fs.readdirSync(d, { withFileTypes: true })) {
++		const p = path.join(d, e.name);
++		if (e.isDirectory()) walk(p);
++		else if (/\.(m?js|html|css)$/.test(e.name)) files.push(p);
++	}
++};
++walk(buildDir);
++
++let literalHits = [];
++let literalCount = 0;
++if (sdtDir && fs.existsSync(sdtDir)) {
++	const src = [];
++	const walkSrc = (d) => {
++		for (const e of fs.readdirSync(d, { withFileTypes: true })) {
++			const p = path.join(d, e.name);
++			if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'test') walkSrc(p); }
++			else if (/\.(m?js|ts)$/.test(e.name)) src.push(fs.readFileSync(p, 'utf8'));
++		}
++	};
++	walkSrc(path.join(sdtDir, 'src'));
++	const literals = new Set();
++	for (const s of src) for (const m of s.matchAll(/'([^'\\\n]{16,})'|"([^"\\\n]{16,})"/g)) literals.add(m[1] || m[2]);
++	// keep only literals that do not occur anywhere in the reader's own sources
++	const readerSrc = [];
++	const walkR = (d) => {
++		for (const e of fs.readdirSync(d, { withFileTypes: true })) {
++			const p = path.join(d, e.name);
++			if (e.isDirectory()) walkR(p); else readerSrc.push(fs.readFileSync(p, 'utf8'));
++		}
++	};
++	walkR('src');
++	const own = readerSrc.join('\n');
++	// `[object X]` tags are generic Object.prototype.toString idioms used by many libraries
++	const unique = [...literals].filter((l) => !own.includes(l) && !/^\[object \w+\]$/.test(l));
++	literalCount = unique.length;
++	const out = files.map((f) => [f, fs.readFileSync(f, 'utf8')]);
++	for (const l of unique) for (const [f, t] of out) if (t.includes(l)) literalHits.push([l, path.relative(buildDir, f)]);
++}
++
++const warnings = roots.flatMap((r) => r.warnings || []).map((w) => (typeof w === 'string' ? w : w.message));
++const exportWarnings = warnings.filter((w) => /export .* was not found|structured-document-text/.test(w));
++const report = { warnings: warnings.length, exportWarnings: exportWarnings.length, moduleCount, sdtModules: [...hits].length, fileCount: files.length, sdtOnlyLiteralsChecked: literalCount, literalHits: literalHits.length };
++console.log(JSON.stringify(report));
++if (hits.size) console.log('SDT modules:', [...hits].slice(0, 10));
++if (literalHits.length) console.log('literal hits:', literalHits.slice(0, 10));
++process.exit(hits.size || literalHits.length || exportWarnings.length || moduleCount === 0 ? 1 : 0);
+diff --git a/src/common/reader.js b/src/common/reader.js
+index 561be2d8..1651d6d9 100644
+--- a/src/common/reader.js
++++ b/src/common/reader.js
+@@ -68,7 +68,8 @@ class Reader {
+ 		this._password = options.password;
+ 		this._preview = options.preview;
+ 
+-		this._getSDTPack = typeof options.getSDTPack === 'function' ? options.getSDTPack : null;
++		// Clasho local patch: SDT is not bundled, so the host's getSDTPack is ignored
++		this._getSDTPack = null;
+ 		this._sdtReaderPromise = null;
+ 		this._sdtPromise = null;
+ 		this._sdt = null;
+@@ -101,6 +102,8 @@ class Reader {
+ 		this._onDeleteAnnotations = options.onDeleteAnnotations;
+ 		this._onOpenTagsPopup = options.onOpenTagsPopup;
+ 		this._onAddToNote = options.onAddToNote;
++		// Clasho local patch: host callback for FileSource read failures
++		this._onSourceError = options.onSourceError;
+ 		this._onOpenContextMenu = options.onOpenContextMenu;
+ 		this._onToggleSidebar = options.onToggleSidebar;
+ 		this._onChangeSidebarWidth = options.onChangeSidebarWidth;
+@@ -2216,6 +2219,7 @@ class Reader {
+ 		else if (this._type === 'pdf') {
+ 			view = new PDFView({
+ 				...common,
++				onSourceError: this._onSourceError,
+ 				password: this._password,
+ 				pageLabels: this._state.pageLabels,
+ 				createSDTIntegration: this._sdtDocumentSession
+diff --git a/src/pdf/pdf-view.js b/src/pdf/pdf-view.js
+index dc0c785e..2bdd43da 100644
+--- a/src/pdf/pdf-view.js
++++ b/src/pdf/pdf-view.js
+@@ -1,4 +1,5 @@
+ import Page from './page';
++import { createFileSourceTransport } from '../../clasho-patches/file-source-transport.js';
+ import { p2v, v2p } from './lib/coordinates';
+ import {
+ 	getLineSelectionRanges,
+@@ -332,7 +333,23 @@ class PDFView {
+ 				else {
+ 					this._init();
+ 				}
+-				if (options.data.buf) {
++				if (options.data.source) {
++					// Clasho local patch: read through the host FileSource in bounded
++					// chunks; no whole-file buffer, no background auto-fetch
++					this._clashoTransport = createFileSourceTransport(
++						this._iframeWindow.pdfjsLib.PDFDataRangeTransport,
++						options.data.source,
++						{ onError: error => options.onSourceError?.(error) }
++					);
++					this._iframeWindow.PDFViewerApplication.open({
++						range: this._clashoTransport,
++						length: options.data.source.size,
++						disableAutoFetch: true,
++						disableStream: true,
++						password: this._password
++					});
++				}
++				else if (options.data.buf) {
+ 					this._iframeWindow.PDFViewerApplication.open({ data: options.data.buf, password: this._password });
+ 				}
+ 				else {
+@@ -1138,6 +1155,8 @@ class PDFView {
+ 			return;
+ 		}
+ 		this._destroyed = true;
++		this._clashoTransport?.abort();
++		this._clashoTransport = null;
+ 		this._cancelPendingPageTurn();
+ 		window.removeEventListener('webviewerloaded', this._handleWebViewerLoaded);
+ 		this._sdtIntegration?.destroy();
+diff --git a/webpack.config.js b/webpack.config.js
+index 92720372..46750d3a 100644
+--- a/webpack.config.js
++++ b/webpack.config.js
+@@ -6,7 +6,13 @@ const TerserPlugin = require('terser-webpack-plugin');
+ const { CleanWebpackPlugin } = require('clean-webpack-plugin');
+ const CopyWebpackPlugin = require('copy-webpack-plugin');
+ const ZoteroLocalePlugin = require('./webpack.zotero-locale-plugin');
+-const { EnvironmentPlugin } = require('webpack');
++const { EnvironmentPlugin, NormalModuleReplacementPlugin } = require('webpack');
++
++// Clasho local patch: never bundle structured-document-text (license unconfirmed).
++const CLASHO_SDT_SHIM = path.resolve(__dirname, 'clasho-patches/sdt-disabled.js');
++const clashoNoSDT = () => new NormalModuleReplacementPlugin(/structured-document-text[\\/]/, (resource) => {
++	resource.request = CLASHO_SDT_SHIM;
++});
+ const fs = require('fs');
+ 
+ const ZOTERO_LOCALE_COMMIT = fs.readFileSync(path.resolve(__dirname, '.zotero-locale-commit'), 'utf8').trim();
+@@ -53,6 +59,7 @@ function generateReaderConfig(build) {
+ 			extensions: ['.js', '.ts', '.tsx'],
+ 		},
+ 		plugins: [
++			clashoNoSDT(),
+ 			build !== 'zotero' && new ZoteroLocalePlugin({
+ 				files: [
+ 					'zotero.ftl',
+@@ -187,6 +194,7 @@ function generateViewConfig(build) {
+ 			extensions: ['.js', '.ts', '.tsx']
+ 		},
+ 		plugins: [
++			clashoNoSDT(),
+ 			new CleanWebpackPlugin({
+ 				cleanOnceBeforeBuildPatterns: ['**/*', '!pdf/**']
+ 			}),

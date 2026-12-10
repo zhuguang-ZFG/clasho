@@ -1,0 +1,126 @@
+{
+ "@babel/runtime": {
+  "version": "7.23.8",
+  "license": "MIT"
+ },
+ "@fluent/bundle": {
+  "version": "0.19.1",
+  "license": "Apache-2.0"
+ },
+ "@fluent/react": {
+  "version": "0.15.2",
+  "license": "Apache-2.0"
+ },
+ "@fluent/sequence": {
+  "version": "0.8.0",
+  "license": "Apache-2.0"
+ },
+ "cached-iterable": {
+  "version": "0.3.0",
+  "license": "Apache-2.0"
+ },
+ "classnames": {
+  "version": "2.3.2",
+  "license": "MIT"
+ },
+ "css-loader": {
+  "version": "6.7.3",
+  "license": "MIT"
+ },
+ "cssesc": {
+  "version": "3.0.0",
+  "license": "MIT"
+ },
+ "d": {
+  "version": "1.0.1",
+  "license": "ISC"
+ },
+ "darkreader": {
+  "version": "4.9.83",
+  "license": "MIT"
+ },
+ "eld": {
+  "version": "2.0.2",
+  "license": "Apache-2.0"
+ },
+ "es5-ext": {
+  "version": "0.10.62",
+  "license": "ISC"
+ },
+ "event-emitter": {
+  "version": "0.3.5",
+  "license": "MIT"
+ },
+ "events": {
+  "version": "3.3.0",
+  "license": "MIT"
+ },
+ "inherits": {
+  "version": "2.0.4",
+  "license": "ISC"
+ },
+ "jszip": {
+  "version": "3.10.1",
+  "license": "(MIT OR GPL-3.0-or-later)"
+ },
+ "mathjax-full": {
+  "version": "3.2.2",
+  "license": "Apache-2.0"
+ },
+ "mhchemparser": {
+  "version": "4.2.1",
+  "license": "Apache-2.0"
+ },
+ "pako": {
+  "version": "1.0.11",
+  "license": "(MIT AND Zlib)"
+ },
+ "path-webpack": {
+  "version": "0.0.3",
+  "license": "MIT"
+ },
+ "postcss-selector-parser": {
+  "version": "6.0.13",
+  "license": "MIT"
+ },
+ "queue": {
+  "version": "6.0.2",
+  "license": "MIT"
+ },
+ "raw-loader": {
+  "version": "4.0.2",
+  "license": "MIT"
+ },
+ "react": {
+  "version": "18.3.1",
+  "license": "MIT"
+ },
+ "react-dom": {
+  "version": "18.3.1",
+  "license": "MIT"
+ },
+ "sass-loader": {
+  "version": "13.2.0",
+  "license": "MIT"
+ },
+ "scheduler": {
+  "version": "0.23.2",
+  "license": "MIT"
+ },
+ "sentencex-ts": {
+  "version": "0.1.13-ts",
+  "license": null
+ },
+ "sorted-btree": {
+  "version": "1.8.1",
+  "license": "MIT"
+ },
+ "type": {
+  "version": "1.2.0",
+  "license": "ISC"
+ },
+ "util-deprecate": {
+  "version": "1.0.2",
+  "license": "MIT"
+ }
+}

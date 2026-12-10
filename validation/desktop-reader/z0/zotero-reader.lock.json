@@ -1,6 +1,6 @@
 {
   "schema": "clasho.z0.zotero-reader-lock/v1",
-  "status": "admission_blocked",
+  "status": "sdt_excluded_by_local_patch; Z0 partially verified (item 2 verified on Linux headless Chrome; items 1,3,4,5 open)",
   "recordedAt": "2026-12-10 (Asia/Shanghai), Linux box review; not a Windows run",
   "upstream": {
     "repo": "https://github.com/zotero/reader",
@@ -53,5 +53,62 @@
   "next": [
     "Get written license confirmation for structured-document-text from Zotero (Corporation for Digital Scholarship), or",
     "Review a local patch that removes SDT imports from the PDF path and prove by bundle manifest that no SDT module ships."
-  ]
+  ],
+  "localPatch": {
+    "file": "patches/zotero-reader-clasho.patch",
+    "sha256": "f658968017be3218403f3f517351905bd3bc55470435390de48260a016cbd167",
+    "base": "8772b0acd415ae225d5baaf2b87732526ea8a546",
+    "applyCheck": "git apply --check on a clean checkout of base: ok",
+    "changes": [
+      "webpack.config.js: NormalModuleReplacementPlugin redirects every import into structured-document-text/ to clasho-patches/sdt-disabled.js (all builds)",
+      "clasho-patches/sdt-disabled.js: original fail-closed shim (constants + functions that throw if reached)",
+      "src/common/reader.js: host getSDTPack ignored (this._getSDTPack = null); onSourceError host callback passed to PDFView",
+      "src/pdf/pdf-view.js: data.source (Clasho FileSource) path via PDFDataRangeTransport with disableAutoFetch/disableStream; transport aborted in destroy()",
+      "clasho-patches/file-source-transport.js (+ test): original bounded reader, <=1 MiB per read, <=8 MiB in flight, abort cancels and stops delivery, short read fails",
+      "clasho-patches/verify-no-sdt.mjs: bundle check (webpack stats modules + SDT-only string literals + export warnings)"
+    ],
+    "removedCapabilities": [
+      "Reading Mode (SDT overlay view) for PDF and snapshot",
+      "Read Aloud segmentation built on SDT",
+      "SDT-based semantic overlays and SDT search for PDF",
+      "EPUB and snapshot views now hit the fail-closed shim if their SDT helpers run; Clasho ships PDF only"
+    ],
+    "updateMethod": "re-pin upstream commit, re-run git apply, rebuild with structured-document-text/ emptied, re-run verify-no-sdt.mjs and probe.mjs; never follow floating HEAD"
+  },
+  "buildTools": {
+    "node": "v22.20.0",
+    "webpack": "5.99.9",
+    "webpack-cli": "4.10.0",
+    "platform": "Linux x86_64 (box)"
+  },
+  "bundleProof": {
+    "stats": "webpack --config-name web --json",
+    "before": {
+      "sdtModules": 51,
+      "sdtOnlyLiteralHits": 23,
+      "exit": 1
+    },
+    "after": {
+      "modules": 962,
+      "sdtModules": 0,
+      "sdtOnlyLiteralsChecked": 57,
+      "literalHits": 0,
+      "exportWarnings": 0,
+      "exit": 0,
+      "note": "structured-document-text/ directory was emptied during the build, so the build cannot read it"
+    },
+    "manifest": "build-web-manifest.sha256 (238 files)"
+  },
+  "bundledNpm": {
+    "file": "bundled-npm-licenses.json",
+    "packages": 31,
+    "licenses": {
+      "MIT": 18,
+      "Apache-2.0": 7,
+      "ISC": 4,
+      "(MIT OR GPL-3.0-or-later)": 1,
+      "(MIT AND Zlib)": 1
+    },
+    "note": "sentencex-ts has no package.json license field; its LICENSE file is MIT (counted as MIT). pdf/ assets (pdf.js build incl. wasm, cmaps, standard_fonts) and mathjax-fonts not yet checked file by file."
+  }
 }
