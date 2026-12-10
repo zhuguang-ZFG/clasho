@@ -1985,9 +1985,13 @@ exit 2
         }
 
         async fn wait_pid(pid_file: &Path) -> i32 {
-            for _ in 0..40 {
-                if pid_file.exists() {
-                    break;
+            // The mock writes the pid with a shell redirect, so the file can
+            // exist before its contents land; wait for a parseable pid.
+            for _ in 0..80 {
+                if let Ok(text) = std::fs::read_to_string(pid_file) {
+                    if let Ok(pid) = text.trim().parse() {
+                        return pid;
+                    }
                 }
                 tokio::time::sleep(Duration::from_millis(25)).await;
             }
