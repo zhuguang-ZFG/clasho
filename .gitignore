@@ -35,3 +35,12 @@ mainWindow.js
 /.superpowers/
 /.gitnexus/
 *.msi
+
+# Validation scratch: staged binaries and browser profiles are inputs, not source.
+__pycache__/
+validation/spec-completion-20261208/candidate-runtime/newapi/new-api.exe
+validation/spec-completion-20261208/candidate-runtime/newapi/source/newapi-source.tar.gz
+validation/spec-completion-20261208/reader-install-20261208/*-home/
+validation/spec-completion-20261208/reader-install-20261208/*-webview*/
+validation/spec-completion-20261208/reader-install-20261208/webview-profile/
+!validation/spec-completion-20261208/reader-install-20261208/*.log

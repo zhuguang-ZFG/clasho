@@ -1,0 +1,12 @@
+Launched installed candidate 17236
+VERSION {"Browser": "Edg/158.0.4370.61", "File-Path-Style": "windows", "Protocol-Version": "1.3", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0", "V8-Version": "15.8.13.5", "WebKit-Version": "537.36 (@933a6f1fcbadb6aa7d2048f66b7228145e38e68d)", "webSocketDebuggerUrl": "ws://127.0.0.1:44189/devtools/browser/6e41f491-e22d-4674-a743-e5643262692c"}
+READER https://clasho-reader.localhost/index.html
+f6-reader-to-host PASS
+f6-host-to-reader PASS
+installed-open-reading-pdf PASS
+installed-chinese-search PASS
+installed-close-releases-handle PASS
+installed-leave-releases PASS
+RESULTS [{"caseId": "f6-reader-to-host", "result": "pass", "observed": {"from": {"area": "reader", "focusRect": [349, 201, 1669, 1008], "readerRect": [349, 201, 1669, 1008], "class": "Chrome_WidgetWin_1", "title": "Convia · 文档", "foreground": true, "hostActive": "documents", "readerActive": "open"}, "to": {"area": "host", "focusRect": [269, 133, 1669, 1008], "readerRect": [349, 201, 1669, 1008], "class": "Chrome_WidgetWin_1", "title": "文档 · Convia", "foreground": true, "hostActive": "documents", "readerActive": "open"}}, "seconds": 1.27}, {"caseId": "f6-host-to-reader", "result": "pass", "observed": {"area": "reader", "focusRect": [349, 201, 1669, 1008], "readerRect": [349, 201, 1669, 1008], "class": "Chrome_WidgetWin_1", "title": "Convia · 文档", "foreground": true, "hostActive": "documents", "readerActive": "open"}, "seconds": 1.27}, {"caseId": "installed-open-reading-pdf", "result": "pass", "observed": {"pageCount": "/ 18", "dpr": 1.25, "size": {"width": 1056, "height": 646}}, "seconds": 4.06}, {"caseId": "installed-chinese-search", "result": "pass", "observed": "Two Chinese matches using embedded CMap.", "seconds": 0.39}, {"caseId": "installed-close-releases-handle", "result": "pass", "observed": {"handlesBefore": 801, "handlesAfter": 800, "renameSucceeded": true}, "seconds": 0.08}, {"caseId": "installed-leave-releases", "result": "pass", "observed": "Leaving documents released the child surface and file handle.", "seconds": 0.09}]
+NETWORK [{"pid": 11968, "local": "127.0.0.1:44189", "remote": "127.0.0.1:52558", "status": "ESTABLISHED"}, {"pid": 11968, "local": "127.0.0.1:44189", "remote": "127.0.0.1:62814", "status": "ESTABLISHED"}]
+Test candidate exited 0
