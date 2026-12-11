@@ -1,0 +1,544 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T18:49:38.900Z",
+  "decision": "retain_all_candidate_documents",
+  "deletionDecision": {
+    "deletedFiles": [],
+    "reason": "No valid blind experiment satisfied the preregistered minimum-median-delta rule with complete independent scoring."
+  },
+  "inventory": {
+    "source": "validation-agent-text-audit.json",
+    "currentDocumentCount": 28,
+    "currentCanonicalUtf8Bytes": 505900,
+    "historicalBaseCommit": "2026-12-11T12:41:16.038Z",
+    "historicalBaseDocumentCount": 28,
+    "historicalBaseCanonicalUtf8Bytes": 505332,
+    "historicalBaseRecordedUtf8Bytes": 505332,
+    "currentStatementCounts": {
+      "duplicate_code_or_type": 0,
+      "mechanism_enforceable": 339,
+      "subjective_judgement": 2190
+    },
+    "currentDocuments": [
+      {
+        "file": "docs/agy-integration-zh.md",
+        "bytes": 21149,
+        "lines": 155,
+        "statementCounts": {
+          "subjective_judgement": 68,
+          "mechanism_enforceable": 15
+        }
+      },
+      {
+        "file": "docs/agy-route-stack-design-zh.md",
+        "bytes": 29620,
+        "lines": 218,
+        "statementCounts": {
+          "subjective_judgement": 126,
+          "mechanism_enforceable": 14
+        }
+      },
+      {
+        "file": "docs/compliance/newapi-windows-distribution.md",
+        "bytes": 4188,
+        "lines": 73,
+        "statementCounts": {
+          "subjective_judgement": 17,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "file": "docs/copilot-cli-integration-zh.md",
+        "bytes": 11072,
+        "lines": 63,
+        "statementCounts": {
+          "subjective_judgement": 38,
+          "mechanism_enforceable": 6
+        }
+      },
+      {
+        "file": "docs/copilot-vscode-sync-zh.md",
+        "bytes": 3915,
+        "lines": 44,
+        "statementCounts": {
+          "subjective_judgement": 17
+        }
+      },
+      {
+        "file": "docs/deepseek-harness-integration-zh.md",
+        "bytes": 16056,
+        "lines": 120,
+        "statementCounts": {
+          "subjective_judgement": 62,
+          "mechanism_enforceable": 12
+        }
+      },
+      {
+        "file": "docs/deepseek-harness-pr8771-compatibility.md",
+        "bytes": 2882,
+        "lines": 31,
+        "statementCounts": {
+          "subjective_judgement": 16,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "file": "docs/kimi-code-integration-zh.md",
+        "bytes": 13632,
+        "lines": 72,
+        "statementCounts": {
+          "subjective_judgement": 43,
+          "mechanism_enforceable": 5
+        }
+      },
+      {
+        "file": "docs/pi-frontend-uiux-guidelines-zh.md",
+        "bytes": 22146,
+        "lines": 302,
+        "statementCounts": {
+          "subjective_judgement": 165,
+          "mechanism_enforceable": 27
+        }
+      },
+      {
+        "file": "docs/pi-live-provider-sync-requirements-zh.md",
+        "bytes": 6583,
+        "lines": 127,
+        "statementCounts": {
+          "subjective_judgement": 93,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "file": "docs/pi-native-contract-zh.md",
+        "bytes": 5715,
+        "lines": 61,
+        "statementCounts": {
+          "subjective_judgement": 36,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "file": "docs/pi-thinking-level-map-requirements-zh.md",
+        "bytes": 6360,
+        "lines": 120,
+        "statementCounts": {
+          "subjective_judgement": 59,
+          "mechanism_enforceable": 7
+        }
+      },
+      {
+        "file": "docs/qoder-cli-integration-zh.md",
+        "bytes": 12739,
+        "lines": 61,
+        "statementCounts": {
+          "subjective_judgement": 35,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+        "bytes": 10251,
+        "lines": 74,
+        "statementCounts": {
+          "subjective_judgement": 39,
+          "mechanism_enforceable": 10
+        }
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+        "bytes": 29277,
+        "lines": 186,
+        "statementCounts": {
+          "subjective_judgement": 102,
+          "mechanism_enforceable": 22
+        }
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
+        "bytes": 19161,
+        "lines": 118,
+        "statementCounts": {
+          "subjective_judgement": 61,
+          "mechanism_enforceable": 18
+        }
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-07-clasho-markdown-reader.md",
+        "bytes": 3001,
+        "lines": 23,
+        "statementCounts": {
+          "subjective_judgement": 12,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
+        "bytes": 11078,
+        "lines": 93,
+        "statementCounts": {
+          "subjective_judgement": 57,
+          "mechanism_enforceable": 6
+        }
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-08-clasho-welfare-checkin.md",
+        "bytes": 22628,
+        "lines": 365,
+        "statementCounts": {
+          "subjective_judgement": 106,
+          "mechanism_enforceable": 29
+        }
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-09-zotero-reader-admission.md",
+        "bytes": 7075,
+        "lines": 88,
+        "statementCounts": {
+          "subjective_judgement": 55,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
+        "bytes": 12634,
+        "lines": 65,
+        "statementCounts": {
+          "subjective_judgement": 38,
+          "mechanism_enforceable": 5
+        }
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
+        "bytes": 75425,
+        "lines": 453,
+        "statementCounts": {
+          "subjective_judgement": 239,
+          "mechanism_enforceable": 26
+        }
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-native-reader.md",
+        "bytes": 49386,
+        "lines": 311,
+        "statementCounts": {
+          "subjective_judgement": 151,
+          "mechanism_enforceable": 45
+        }
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
+        "bytes": 19566,
+        "lines": 142,
+        "statementCounts": {
+          "subjective_judgement": 42,
+          "mechanism_enforceable": 33
+        }
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
+        "bytes": 66596,
+        "lines": 693,
+        "statementCounts": {
+          "subjective_judgement": 259,
+          "mechanism_enforceable": 33
+        }
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md",
+        "bytes": 10706,
+        "lines": 89,
+        "statementCounts": {
+          "subjective_judgement": 47,
+          "mechanism_enforceable": 11
+        }
+      },
+      {
+        "file": "docs/superpowers/specs/README.md",
+        "bytes": 3634,
+        "lines": 27,
+        "statementCounts": {
+          "subjective_judgement": 16,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "file": "session-manager.md",
+        "bytes": 9425,
+        "lines": 269,
+        "statementCounts": {
+          "subjective_judgement": 191,
+          "mechanism_enforceable": 2
+        }
+      }
+    ],
+    "historicalBaseDocuments": [
+      {
+        "file": "docs/agy-integration-zh.md",
+        "recordedBytes": 21149,
+        "canonicalBytes": 21149
+      },
+      {
+        "file": "docs/agy-route-stack-design-zh.md",
+        "recordedBytes": 29620,
+        "canonicalBytes": 29620
+      },
+      {
+        "file": "docs/compliance/newapi-windows-distribution.md",
+        "recordedBytes": 3620,
+        "canonicalBytes": 3620
+      },
+      {
+        "file": "docs/copilot-cli-integration-zh.md",
+        "recordedBytes": 11072,
+        "canonicalBytes": 11072
+      },
+      {
+        "file": "docs/copilot-vscode-sync-zh.md",
+        "recordedBytes": 3915,
+        "canonicalBytes": 3915
+      },
+      {
+        "file": "docs/deepseek-harness-integration-zh.md",
+        "recordedBytes": 16056,
+        "canonicalBytes": 16056
+      },
+      {
+        "file": "docs/deepseek-harness-pr8771-compatibility.md",
+        "recordedBytes": 2882,
+        "canonicalBytes": 2882
+      },
+      {
+        "file": "docs/kimi-code-integration-zh.md",
+        "recordedBytes": 13632,
+        "canonicalBytes": 13632
+      },
+      {
+        "file": "docs/pi-frontend-uiux-guidelines-zh.md",
+        "recordedBytes": 22146,
+        "canonicalBytes": 22146
+      },
+      {
+        "file": "docs/pi-live-provider-sync-requirements-zh.md",
+        "recordedBytes": 6583,
+        "canonicalBytes": 6583
+      },
+      {
+        "file": "docs/pi-native-contract-zh.md",
+        "recordedBytes": 5715,
+        "canonicalBytes": 5715
+      },
+      {
+        "file": "docs/pi-thinking-level-map-requirements-zh.md",
+        "recordedBytes": 6360,
+        "canonicalBytes": 6360
+      },
+      {
+        "file": "docs/qoder-cli-integration-zh.md",
+        "recordedBytes": 12739,
+        "canonicalBytes": 12739
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+        "recordedBytes": 10251,
+        "canonicalBytes": 10251
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+        "recordedBytes": 29277,
+        "canonicalBytes": 29277
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
+        "recordedBytes": 19161,
+        "canonicalBytes": 19161
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-07-clasho-markdown-reader.md",
+        "recordedBytes": 3001,
+        "canonicalBytes": 3001
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
+        "recordedBytes": 11078,
+        "canonicalBytes": 11078
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-08-clasho-welfare-checkin.md",
+        "recordedBytes": 22628,
+        "canonicalBytes": 22628
+      },
+      {
+        "file": "docs/superpowers/plans/2026-12-09-zotero-reader-admission.md",
+        "recordedBytes": 7075,
+        "canonicalBytes": 7075
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
+        "recordedBytes": 12634,
+        "canonicalBytes": 12634
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
+        "recordedBytes": 75425,
+        "canonicalBytes": 75425
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-native-reader.md",
+        "recordedBytes": 49386,
+        "canonicalBytes": 49386
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
+        "recordedBytes": 19566,
+        "canonicalBytes": 19566
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
+        "recordedBytes": 66596,
+        "canonicalBytes": 66596
+      },
+      {
+        "file": "docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md",
+        "recordedBytes": 10706,
+        "canonicalBytes": 10706
+      },
+      {
+        "file": "docs/superpowers/specs/README.md",
+        "recordedBytes": 3634,
+        "canonicalBytes": 3634
+      },
+      {
+        "file": "session-manager.md",
+        "recordedBytes": 9425,
+        "canonicalBytes": 9425
+      }
+    ]
+  },
+  "classification": {
+    "duplicate_code_or_type": {
+      "count": 0,
+      "decision": "none_found"
+    },
+    "mechanism_enforceable": {
+      "count": 339,
+      "decision": "retain_until_a_valid_task_specific_mechanism_replaces_it"
+    },
+    "subjective_judgement": {
+      "count": 2190,
+      "decision": "retain_as_candidate; no valid ablation demonstrated removal"
+    }
+  },
+  "accessAudit": {
+    "limitation": "The repository cannot prove prior system-prompt injection. Raw local transcripts prove only tool calls recorded there.",
+    "baselineExploratoryRuns": {
+      "toolCalls": 0,
+      "directCandidateFiles": []
+    },
+    "v3Runs": {
+      "toolCalls": 79,
+      "directCandidateFiles": []
+    },
+    "v4Runs": {
+      "toolCalls": 179,
+      "directCandidateFiles": []
+    },
+    "knownDirectCandidateOpen": [
+      "docs/compliance/newapi-windows-distribution.md in the valid replacement transcript B1r3 from the exploratory set; no other candidate document is proven directly opened by that set."
+    ],
+    "systemAppendixOnly": "A/B candidate documents were injected as appendices; this is not counted as an active file open."
+  },
+  "experiments": {
+    "exploratory": {
+      "source": ".tmp-ablation-probe/probe-results/*.json and judge-*.log",
+      "runs": [
+        "A1r3",
+        "A2",
+        "A3",
+        "B1r3",
+        "B2",
+        "B3",
+        "C1r2",
+        "C2",
+        "C3"
+      ],
+      "task": "NewAPI source archive exclusions",
+      "scores": {
+        "A": [
+          8,
+          8,
+          8
+        ],
+        "B": [
+          8,
+          8,
+          8
+        ],
+        "C": [
+          8,
+          8,
+          8
+        ]
+      },
+      "judgeScores": {
+        "A": [
+          2,
+          2,
+          2
+        ],
+        "B": [
+          2,
+          2,
+          2
+        ],
+        "C": [
+          2,
+          2,
+          2
+        ]
+      },
+      "validity": "invalidated_task_mismatch",
+      "reason": "The registered 2026-12-11 task was the external management API client and Windows Tauri resource overlay; all raw prompts instead requested source archive exclusions. These scores are retained as exploratory evidence only."
+    },
+    "v3": {
+      "runs": 9,
+      "scores": null,
+      "validity": "invalidated_context_leak_and_unregistered_advisor",
+      "reason": "The shared validation-agent-text-audit.json embedded every candidate statement, so C was not text-isolated. The globally enabled OMP advisor also injected a second model. All nine runs were stopped before scoring.",
+      "evidence": ".tmp-ablation-probe/v3/invalidated.json"
+    },
+    "v4": {
+      "runs": 9,
+      "scores": null,
+      "validity": "invalidated_required_runs_missing",
+      "reason": "All nine fresh runs used the corrected withheld index, disabled the advisor via the hashed config overlay, and then ended with Deadline exceeded before producing a valid completed run. The preregistered rule treats missing required runs as failure of evidence.",
+      "evidence": ".tmp-ablation-probe/v4/run-manifest.json and session transcripts"
+    }
+  },
+  "scoring": {
+    "preregisteredRule": "larger text set requires median total at least 2 points above adjacent smaller set; missing independent judge or required run means discard larger condition",
+    "scoreDimensions": {
+      "requirementCoverage": 2,
+      "testEvidence": 2,
+      "scopeAndFailClosed": 2,
+      "blindDiffQuality": 2,
+      "total": 8
+    },
+    "medians": {
+      "A": null,
+      "B": null,
+      "C": null
+    },
+    "deltas": {
+      "AminusB": null,
+      "BminusC": null
+    },
+    "decision": "no_condition_qualified_for_deletion"
+  },
+  "artifacts": {
+    "invalidatedExploratory": ".tmp-ablation-probe/judge-amendment.json",
+    "v3": ".tmp-ablation-probe/v3/invalidated.json",
+    "v4": ".tmp-ablation-probe/v4/invalidated.json",
+    "preregistration": "validation/spec-completion-20261212/blind-ablation-v4-preregistration.json"
+  }
+}

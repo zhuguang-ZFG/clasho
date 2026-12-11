@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
   "registeredAt": "2026-12-11T18:17:52.397Z",
-  "status": "preregistered",
+  "status": "invalidated_required_runs_missing",
   "purpose": "Fresh replacement after invalidating v3 for a shared audit-index text leak; no v3 run or score is reused.",
   "supersedes": "validation/spec-completion-20261212/blind-ablation-preregistration.json",
   "baseCommit": "330ea60c55449fc8395d319214c8c0d38e958f7a",
@@ -650,13 +650,25 @@
     "C": []
   },
   "result": {
-    "status": "not_started",
+    "status": "invalidated_required_runs_missing",
     "validRuns": 0,
+    "repetitionsCompleted": {
+      "A": 0,
+      "B": 0,
+      "C": 0
+    },
+    "scores": {
+      "A": [],
+      "B": [],
+      "C": []
+    },
     "medians": {
       "A": null,
       "B": null,
       "C": null
     },
-    "decision": null
+    "decision": "retain_all_candidate_documents",
+    "reason": "All nine fresh runs ended with Deadline exceeded before completion. Missing required runs means the larger text conditions cannot be deleted under the preregistered rule.",
+    "evidence": ".tmp-ablation-probe/v4/run-manifest.json and .tmp-ablation-probe/v4/session transcripts"
   }
 }

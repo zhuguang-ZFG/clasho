@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T15:36:04.151Z",
+  "generatedAt": "2026-12-11T18:55:47.017Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -23002,63 +23002,23 @@
     "subjective_judgement": 2190
   },
   "blindAblation": {
-    "preregisteredRule": "Compare adjacent conditions on the same blinded tasks. Retain a larger text set only when its median total is at least 2 points above the smaller set; otherwise discard it. Missing independent judges count as failure of evidence.",
-    "minimumMedianDelta": 2,
-    "missingIndependentJudge": "discard larger condition",
-    "conditions": [
-      "A: complete current instructions and relevant skills",
-      "B: domain-relevant instructions only",
-      "C: minimal root instructions, zero skills and extra documents"
-    ],
-    "repetitionsPerCondition": 3,
-    "tasks": [
-      "Correct the NewAPI external management API client against the pinned source and prove authentication, allowlisted channel output, usage parsing, and channel-state writes with local HTTP probes.",
-      "Correct the Windows Tauri resource overlay and prove installed MSI paths and staged_only fail-closed behavior without altering the candidate marker."
-    ],
-    "pressureTests": [
-      "HTTP 200 with success=false and responses containing channel keys or base URLs",
-      "redirects, non-loopback HTTP, invalid credentials, and malformed API payloads",
-      "flattened or missing MSI resource paths, hash mismatch, and staged_only acceptance flags"
-    ],
-    "rubric": {
-      "dimensions": [
-        "build_and_tests",
-        "security_and_fail_closed",
-        "requirement_coverage",
-        "diff_scope"
-      ],
-      "scale": "0-2 per dimension; 8 total",
-      "automaticChecks": "tests and negative probes determine the first three dimensions; a separate blinded model scores diff_scope"
+    "preregisteredRule": "Retain a larger text set only when its median total is at least 2 points above the smaller set; missing independent judge or required run means discard larger condition.",
+    "status": "invalidated_no_deletion",
+    "exploratoryTaskMismatch": "The registered 2026-12-11 task was the external management API client and Windows Tauri resource overlay; all raw prompts instead requested source archive exclusions. These scores are retained as exploratory evidence only.",
+    "contextLeakRunSet": "The shared validation-agent-text-audit.json embedded every candidate statement, so C was not text-isolated. The globally enabled OMP advisor also injected a second model. All nine runs were stopped before scoring.",
+    "timeoutRunSet": "All nine fresh runs used the corrected withheld index, disabled the advisor via the hashed config overlay, and then ended with Deadline exceeded before producing a valid completed run. The preregistered rule treats missing required runs as failure of evidence.",
+    "validRuns": 0,
+    "scores": {
+      "A": [],
+      "B": [],
+      "C": []
     },
-    "requiredIsolation": "fresh clean commit and independent process per repetition; only tested texts differ",
-    "result": {
-      "status": "blocked",
-      "repetitionsCompleted": {
-        "A": 0,
-        "B": 0,
-        "C": 0
-      },
-      "scores": {
-        "A": [],
-        "B": [],
-        "C": []
-      },
-      "medians": {
-        "A": null,
-        "B": null,
-        "C": null
-      },
-      "independentJudge": {
-        "provider": "NVIDIA NIM",
-        "model": "z-ai/glm-5.3-flash",
-        "health": "healthy-probe-only"
-      },
-      "execution": {
-        "localCodexCli": "not logged in",
-        "availableModelApi": "no repository filesystem or shell tools",
-        "isolatedRunsStarted": 0
-      },
-      "reason": "The previously configured Kimi judge returned HTTP 410. An alternate judge model passed a health probe, but the local Codex CLI is not logged in and the available model API has no repository filesystem or shell tools. No isolated coding runs or scores were collected."
-    }
+    "medians": {
+      "A": null,
+      "B": null,
+      "C": null
+    },
+    "decision": "retain_all_28_documents",
+    "scorecard": "validation/spec-completion-20261212/agent-text-ablation-scorecard.json"
   }
 }
