@@ -5943,6 +5943,21 @@
     "managedBackendConflict": "ポート競合",
     "managedBackendPendingRestore": "復旧待ち",
     "managedBackendExternalUnavailable": "外部 NewAPI インスタンスへの接続は利用できません。このビルドは外部サービスの読み取り、変更、停止を行いません。",
+    "backendReason": {
+      "notAvailable": "このビルドには承認済みの管理対象バックエンドが含まれていません。",
+      "integrityFailed": "同梱バックエンドの整合性チェックに失敗しました。",
+      "privateDataUnavailable": "アプリはプライベートデータフォルダーを保護できません。",
+      "instanceBusy": "別のアプリプロセスがこのバックエンドを管理しています。",
+      "generationInvalid": "保存済みのバックエンド世代は、起動前に復旧が必要です。",
+      "unsupportedPlatform": "このプラットフォームでは管理対象バックエンドを利用できません。",
+      "portUnavailable": "バックエンドに使用できるローカルポートがありません。",
+      "stateInvalid": "実行中のバックエンドを停止してから、もう一度起動してください。",
+      "startupFailed": "バックエンドを安全に起動できませんでした。",
+      "readinessFailed": "バックエンドは起動しましたが、時間内に検証を通過しませんでした。",
+      "childExited": "バックエンドが起動中に終了しました。",
+      "childLost": "バックエンドが予期せず停止しました。",
+      "monitorUnavailable": "アプリはバックエンドの監視を開始できませんでした。"
+    },
     "piTakeover": {
       "title": "Pi プロファイルの引き継ぎ",
       "intro": "管理対象 Pi プロファイルをプレビュー、適用、復元します。このスライスはローカル設定の書き込みと検査のみを行い、検証には実際の Pi リクエストが必要です。",

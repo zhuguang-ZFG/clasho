@@ -402,9 +402,6 @@ export function Workbench({
         >
           <div className={`wb-page${showReader ? " wb-reader-page" : ""}`}>
             <header className={showReader ? "wb-reader-heading" : "wb-heading"}>
-              {!showReader && (
-                <p className="wb-eyebrow">{t("workbench.area")}</p>
-              )}
               <h1 ref={heading} tabIndex={-1}>
                 {title}
               </h1>

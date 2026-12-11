@@ -5944,6 +5944,21 @@
     "managedBackendConflict": "端口冲突",
     "managedBackendPendingRestore": "等待恢复",
     "managedBackendExternalUnavailable": "外部 NewAPI 连接尚未开放；此版本不会读取、修改或停止外部服务。",
+    "backendReason": {
+      "notAvailable": "此版本未包含通过验收的托管后端。",
+      "integrityFailed": "内置后端未通过完整性校验。",
+      "privateDataUnavailable": "应用无法保护其私有数据目录。",
+      "instanceBusy": "另一个应用进程正在管理此后端。",
+      "generationInvalid": "已保存的后端代际需要恢复后才能启动。",
+      "unsupportedPlatform": "此平台不支持托管后端。",
+      "portUnavailable": "没有可用的本地端口。",
+      "stateInvalid": "请先停止正在运行的后端，再重新启动。",
+      "startupFailed": "后端未能安全启动。",
+      "readinessFailed": "后端已启动，但未在时限内通过验证。",
+      "childExited": "后端在启动过程中退出。",
+      "childLost": "后端意外停止。",
+      "monitorUnavailable": "应用无法启动后端监控。"
+    },
     "piTakeover": {
       "title": "Pi 配置接管",
       "intro": "预览、应用或恢复托管的 Pi 配置。此切片会写入并检查本地配置；验证仍需发出真实 Pi 请求。",

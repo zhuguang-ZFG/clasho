@@ -30,10 +30,11 @@ function status(overrides: Record<string, unknown> = {}) {
 beforeEach(() => invokeMock.mockReset());
 
 describe("managed NewAPI settings", () => {
-  it("keeps external configuration unavailable and explains the boundary", () => {
+  it("keeps external configuration unavailable and explains the boundary", async () => {
     invokeMock.mockResolvedValue(status());
     render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
 
+    await screen.findByText("workbench.managedBackendStopped");
     expect(
       screen.getByText("workbench.managedBackendExternalUnavailable"),
     ).toBeInTheDocument();
@@ -43,6 +44,60 @@ describe("managed NewAPI settings", () => {
     expect(
       screen.queryByLabelText(/password|token|api.?key|credential/i),
     ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["conflict", "workbench.managedBackendConflict"],
+    ["pending_restore", "workbench.managedBackendPendingRestore"],
+  ] as const)("keeps start disabled in %s", async (state, label) => {
+    invokeMock.mockResolvedValue(status({ state }));
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    await screen.findByText(label);
+    expect(
+      screen.getByRole("button", { name: /workbench.managedBackendStart/ }),
+    ).toBeDisabled();
+  });
+
+  it("does not print a raw supervisor code for an ordinary stopped state", async () => {
+    invokeMock.mockResolvedValue(status());
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    await screen.findByText("workbench.managedBackendStopped");
+    expect(screen.queryByText("not_started")).not.toBeInTheDocument();
+  });
+
+  it("turns an unaccepted candidate into one human reason", async () => {
+    invokeMock.mockResolvedValue(
+      status({
+        state: "unavailable",
+        reason: "managed_backend_candidate_unaccepted",
+        version: null,
+        executableSha256: null,
+      }),
+    );
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(
+      await screen.findByText("workbench.backendReason.notAvailable"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("managed_backend_candidate_unaccepted"),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["managed_backend_instance_busy", "workbench.backendReason.instanceBusy"],
+    [
+      "managed_backend_generation_invalid",
+      "workbench.backendReason.generationInvalid",
+    ],
+  ] as const)("localizes recovery reason %s", async (reason, label) => {
+    invokeMock.mockResolvedValue(status({ state: "failed", reason }));
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(reason)).not.toBeInTheDocument();
   });
 
   it("starts the managed backend only after an explicit click", async () => {
@@ -94,6 +149,52 @@ describe("managed NewAPI settings", () => {
     ).toBeDisabled();
   });
 
+  it("offers stop while startup is in progress", async () => {
+    invokeMock.mockResolvedValue(
+      status({
+        state: "starting",
+        reason: "starting",
+        instanceId: "11111111-2222-3333-4444-555555555555",
+      }),
+    );
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(
+      await screen.findByRole("button", {
+        name: /workbench.managedBackendStop/,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: /workbench.managedBackendStart/ }),
+    ).toBeDisabled();
+  });
+
+  it("allows an explicit retry after a managed startup failure", async () => {
+    invokeMock
+      .mockResolvedValueOnce(
+        status({
+          state: "failed",
+          reason: "managed_backend_readiness_failed",
+        }),
+      )
+      .mockResolvedValueOnce(
+        status({
+          state: "starting",
+          reason: "starting",
+          instanceId: "11111111-2222-3333-4444-555555555555",
+        }),
+      );
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    const start = await screen.findByRole("button", {
+      name: /workbench.managedBackendStart/,
+    });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await screen.findByText("workbench.managedBackendStarting");
+    expect(invokeMock).toHaveBeenCalledWith("managed_newapi_start");
+  });
+
   it("re-reads status until a starting process becomes ready", async () => {
     vi.useFakeTimers();
     try {
@@ -128,7 +229,11 @@ describe("managed NewAPI settings", () => {
         ).toBeInTheDocument(),
       );
 
-      await act(() => vi.advanceTimersByTimeAsync(1000));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
       await vi.waitFor(() =>
         expect(
           screen.getByText("workbench.managedBackendReady"),

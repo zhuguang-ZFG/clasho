@@ -5944,6 +5944,21 @@
     "managedBackendConflict": "Port conflict",
     "managedBackendPendingRestore": "Waiting for recovery",
     "managedBackendExternalUnavailable": "Connecting to an external NewAPI instance is not available. This build will not read, modify, or stop external services.",
+    "backendReason": {
+      "notAvailable": "This build does not include an accepted managed backend.",
+      "integrityFailed": "The bundled backend failed its integrity check.",
+      "privateDataUnavailable": "The app cannot protect its private data folder.",
+      "instanceBusy": "Another app process already owns the managed backend.",
+      "generationInvalid": "The saved backend generation needs recovery before it can start.",
+      "unsupportedPlatform": "The managed backend is not available on this platform.",
+      "portUnavailable": "No local port is available for the backend.",
+      "stateInvalid": "Stop the running backend before starting it again.",
+      "startupFailed": "The backend could not be started securely.",
+      "readinessFailed": "The backend started but did not pass verification in time.",
+      "childExited": "The backend exited during startup.",
+      "childLost": "The backend stopped unexpectedly.",
+      "monitorUnavailable": "The app could not start the backend monitor."
+    },
     "piTakeover": {
       "title": "Pi profile takeover",
       "intro": "Preview, apply, or restore the managed Pi profile. This slice writes and checks local configuration; verification still requires a real Pi request.",

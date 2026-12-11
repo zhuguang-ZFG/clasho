@@ -219,14 +219,6 @@
 .wb-card p {
   color: var(--wb-muted);
 }
-.wb-heading > .wb-eyebrow {
-  color: var(--wb-accent);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .wb-agent,
 .wb-settings {
   display: grid;

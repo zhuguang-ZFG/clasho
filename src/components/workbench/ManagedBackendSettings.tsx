@@ -27,8 +27,46 @@ const STARTABLE: Record<ManagedNewApiState, true | undefined> = {
   ready: undefined,
   stopping: undefined,
   failed: true,
+  conflict: undefined,
+  pending_restore: undefined,
+};
+
+const REASON_STATES: Record<ManagedNewApiState, true | undefined> = {
+  unavailable: true,
+  stopped: undefined,
+  starting: undefined,
+  ready: undefined,
+  stopping: undefined,
+  failed: true,
   conflict: true,
   pending_restore: true,
+};
+
+/** Supervisor codes stay in the snapshot; users see one sentence. */
+const REASON_KEY: Record<string, string> = {
+  managed_backend_not_packaged: "workbench.backendReason.notAvailable",
+  managed_backend_candidate_unaccepted: "workbench.backendReason.notAvailable",
+  managed_backend_bundle_invalid: "workbench.backendReason.notAvailable",
+  resource_dir_unavailable: "workbench.backendReason.notAvailable",
+  managed_backend_digest_mismatch: "workbench.backendReason.integrityFailed",
+  managed_backend_unsupported_platform:
+    "workbench.backendReason.unsupportedPlatform",
+  managed_backend_private_data_unavailable:
+    "workbench.backendReason.privateDataUnavailable",
+  managed_backend_instance_busy: "workbench.backendReason.instanceBusy",
+  managed_backend_generation_invalid:
+    "workbench.backendReason.generationInvalid",
+  managed_backend_state_invalid: "workbench.backendReason.stateInvalid",
+  managed_backend_preflight_failed: "workbench.backendReason.startupFailed",
+  managed_backend_tls_material_failed: "workbench.backendReason.startupFailed",
+  managed_backend_credential_failed: "workbench.backendReason.startupFailed",
+  managed_backend_launch_failed: "workbench.backendReason.startupFailed",
+  managed_backend_port_unavailable: "workbench.backendReason.portUnavailable",
+  managed_backend_readiness_failed: "workbench.backendReason.readinessFailed",
+  managed_backend_child_exited: "workbench.backendReason.childExited",
+  managed_backend_child_lost: "workbench.backendReason.childLost",
+  managed_backend_watchdog_unavailable:
+    "workbench.backendReason.monitorUnavailable",
 };
 
 /** Explicit managed backend controls. Reading the panel never starts it. */
@@ -83,6 +121,10 @@ export function ManagedBackendSettings({
   );
 
   const state = status?.state ?? "unavailable";
+  const reasonKey =
+    status && REASON_STATES[status.state]
+      ? REASON_KEY[status.reason]
+      : undefined;
   const canStart = desktop && !busy && STARTABLE[state] === true;
   const canStop =
     desktop && !busy && (state === "ready" || state === "starting");
@@ -107,7 +149,7 @@ export function ManagedBackendSettings({
                 ? t("common.loading")
                 : t(STATE_KEY[state])}
           </p>
-          {status?.reason && <p>{status.reason}</p>}
+          {reasonKey && <p>{t(reasonKey)}</p>}
           {status?.version && <p>{status.version}</p>}
           <div className="wb-actions">
             <button

@@ -15,6 +15,8 @@ use std::{
 };
 use uuid::Uuid;
 
+#[allow(dead_code)] // consumed by the supervisor launcher
+mod generation;
 #[cfg(windows)]
 #[allow(dead_code)] // consumed by the supervisor launcher
 mod identity;

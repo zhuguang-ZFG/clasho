@@ -5943,6 +5943,21 @@
     "managedBackendConflict": "포트 충돌",
     "managedBackendPendingRestore": "복구 대기",
     "managedBackendExternalUnavailable": "외부 NewAPI 인스턴스 연결은 사용할 수 없습니다. 이 빌드는 외부 서비스를 읽거나 수정하거나 중지하지 않습니다.",
+    "backendReason": {
+      "notAvailable": "이 빌드에는 승인된 관리형 백엔드가 포함되어 있지 않습니다.",
+      "integrityFailed": "번들 백엔드가 무결성 검사를 통과하지 못했습니다.",
+      "privateDataUnavailable": "앱이 비공개 데이터 폴더를 보호할 수 없습니다.",
+      "instanceBusy": "다른 앱 프로세스가 이 백엔드를 관리하고 있습니다.",
+      "generationInvalid": "저장된 백엔드 세대를 복구해야 시작할 수 있습니다.",
+      "unsupportedPlatform": "이 플랫폼에서는 관리형 백엔드를 사용할 수 없습니다.",
+      "portUnavailable": "백엔드에 사용할 로컬 포트가 없습니다.",
+      "stateInvalid": "실행 중인 백엔드를 중지한 후 다시 시작하세요.",
+      "startupFailed": "백엔드를 안전하게 시작하지 못했습니다.",
+      "readinessFailed": "백엔드가 시작되었지만 제한 시간 안에 검증을 통과하지 못했습니다.",
+      "childExited": "백엔드가 시작 중에 종료되었습니다.",
+      "childLost": "백엔드가 예기치 않게 중지되었습니다.",
+      "monitorUnavailable": "앱이 백엔드 모니터를 시작하지 못했습니다."
+    },
     "piTakeover": {
       "title": "Pi 프로필 인수",
       "intro": "관리되는 Pi 프로필을 미리 보고 적용하거나 복원합니다. 이 슬라이스는 로컬 구성을 쓰고 확인하며, 검증에는 실제 Pi 요청이 필요합니다.",
