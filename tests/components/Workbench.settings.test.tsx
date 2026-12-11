@@ -73,6 +73,9 @@ beforeEach(() => {
         reason: "managed_backend_not_packaged",
         version: null,
         executableSha256: null,
+        instanceId: null,
+        port: null,
+        lastVerifiedUnix: null,
       };
     }
     return undefined;
@@ -134,43 +137,52 @@ describe("workbench settings directory", () => {
         .getByRole("navigation")
         .querySelectorAll("[data-workbench-section]"),
     ).toHaveLength(4);
-    for (const group of ["backends", "external", "migration", "updates"]) {
+    for (const group of ["external", "migration", "updates"]) {
       const region = screen.getByRole("region", {
         name: `workbench.settingsGroups.${group}.title`,
       });
       expect(
         within(region).getByText(`workbench.settingsGroups.${group}.reason`),
       ).toBeVisible();
-      if (group === "backends") {
-        expect(
-          within(region).getByRole("button", { name: "workbench.agent" }),
-        ).toBeVisible();
-      } else {
-        expect(within(region).queryByRole("button")).not.toBeInTheDocument();
-      }
+      expect(within(region).queryByRole("button")).not.toBeInTheDocument();
       expect(within(region).queryByRole("link")).not.toBeInTheDocument();
     }
-    expect(native.invoke).toHaveBeenCalledTimes(2);
+    const backends = screen.getByRole("region", {
+      name: "workbench.settingsGroups.backends.title",
+    });
+    expect(
+      within(backends).getByRole("button", { name: "workbench.agent" }),
+    ).toBeVisible();
+    expect(
+      within(backends).getByRole("button", {
+        name: /workbench.managedBackendStart/,
+      }),
+    ).toBeDisabled();
+    expect(native.invoke).toHaveBeenCalledTimes(3);
     expect(native.invoke).toHaveBeenCalledWith("managed_newapi_status");
     expect(native.invoke).toHaveBeenCalledWith("pi_takeover_status", {
       profileId: "default",
     });
   });
 
-  it("shows managed and external NewAPI as unavailable without start or connect controls", () => {
+  it("keeps external NewAPI unavailable and the managed start disabled without a bundle", async () => {
     openSettings();
 
     const backends = screen.getByRole("region", {
       name: "workbench.settingsGroups.backends.title",
     });
     expect(
-      within(backends).getByText("workbench.managedBackendSupervisorMissing"),
-    ).toBeInTheDocument();
-    expect(
       within(backends).getByText("workbench.managedBackendExternalUnavailable"),
     ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(backends).getByRole("button", {
+          name: /workbench.managedBackendStart/,
+        }),
+      ).toBeDisabled(),
+    );
     expect(
-      within(backends).queryByRole("button", { name: /start|connect/i }),
+      within(backends).queryByRole("button", { name: /connect|endpoint/i }),
     ).not.toBeInTheDocument();
   });
 

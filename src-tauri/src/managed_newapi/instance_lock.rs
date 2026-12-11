@@ -36,6 +36,9 @@ mod imp {
 
     pub(super) struct Guard(HANDLE);
 
+    // SAFETY: the guard owns one file handle and is only moved.
+    unsafe impl Send for Guard {}
+
     impl Drop for Guard {
         fn drop(&mut self) {
             unsafe {

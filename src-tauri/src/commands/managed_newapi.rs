@@ -1,5 +1,10 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use serde::Serialize;
-use tauri::{webview::Webview, AppHandle, Manager};
+use tauri::{webview::Webview, AppHandle, Manager, State};
+
+use crate::managed_newapi::{ManagedBackend, Snapshot};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -8,64 +13,71 @@ pub(crate) struct ManagedNewApiStatus {
     reason: &'static str,
     version: Option<String>,
     executable_sha256: Option<String>,
+    instance_id: Option<String>,
+    port: Option<u16>,
+    last_verified_unix: Option<u64>,
 }
 
-/// Report whether this build carries a verified managed NewAPI resource.
-/// This is an inventory check only: it never launches or probes the service.
+impl From<Snapshot> for ManagedNewApiStatus {
+    fn from(snapshot: Snapshot) -> Self {
+        Self {
+            state: snapshot.state,
+            reason: snapshot.reason,
+            version: snapshot.version,
+            executable_sha256: snapshot.executable_sha256,
+            instance_id: snapshot.instance_id.map(|id| id.to_string()),
+            port: snapshot.port,
+            last_verified_unix: snapshot.last_verified_unix,
+        }
+    }
+}
+
+fn roots(app: &AppHandle) -> Result<(PathBuf, PathBuf), &'static str> {
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "resource_dir_unavailable")?;
+    Ok((resource_dir, crate::config::get_app_config_dir()))
+}
+
+fn main_webview(webview: &Webview) -> Result<(), &'static str> {
+    if webview.label() != "main" {
+        return Err("workbench_access_denied");
+    }
+    Ok(())
+}
+
+/// Report the managed backend lifecycle. Read-only: it never starts a process.
 #[tauri::command]
 pub(crate) fn managed_newapi_status(
     webview: Webview,
     app: AppHandle,
+    backend: State<'_, Arc<ManagedBackend>>,
 ) -> Result<ManagedNewApiStatus, &'static str> {
-    if webview.label() != "main" {
-        return Err("workbench_access_denied");
-    }
-    let Some(resource_dir) = app.path().resource_dir().ok() else {
-        return Ok(ManagedNewApiStatus {
-            state: "unavailable",
-            reason: "resource_dir_unavailable",
-            version: None,
-            executable_sha256: None,
-        });
-    };
+    main_webview(&webview)?;
+    let (resource_dir, config_dir) = roots(&app)?;
+    Ok(backend.snapshot(&resource_dir, &config_dir).into())
+}
 
-    match crate::managed_newapi::resolve_bundle(&resource_dir, &crate::config::get_app_config_dir())
-    {
-        // The binary inventory can be verified here, but this command does
-        // not own/query a child-process supervisor yet. Never infer `stopped`
-        // from the absence of a start call or from a valid hash.
-        Ok(bundle) => Ok(ManagedNewApiStatus {
-            state: "unavailable",
-            reason: "runtime_supervisor_not_implemented",
-            version: Some(bundle.version().to_owned()),
-            executable_sha256: Some(bundle.executable_sha256().to_owned()),
-        }),
-        Err(
-            crate::managed_newapi::BundleError::ManifestMissing
-            | crate::managed_newapi::BundleError::ExecutableMissing,
-        ) => Ok(ManagedNewApiStatus {
-            state: "unavailable",
-            reason: "managed_backend_not_packaged",
-            version: None,
-            executable_sha256: None,
-        }),
-        Err(crate::managed_newapi::BundleError::DigestMismatch) => Ok(ManagedNewApiStatus {
-            state: "unavailable",
-            reason: "managed_backend_digest_mismatch",
-            version: None,
-            executable_sha256: None,
-        }),
-        Err(crate::managed_newapi::BundleError::PackageNotAccepted) => Ok(ManagedNewApiStatus {
-            state: "unavailable",
-            reason: "managed_backend_candidate_unaccepted",
-            version: None,
-            executable_sha256: None,
-        }),
-        Err(_) => Ok(ManagedNewApiStatus {
-            state: "unavailable",
-            reason: "managed_backend_bundle_invalid",
-            version: None,
-            executable_sha256: None,
-        }),
-    }
+/// Start the managed backend after an explicit user action. Every runtime
+/// proof runs before the child is resumed, and `ready` needs the full check.
+#[tauri::command]
+pub(crate) fn managed_newapi_start(
+    webview: Webview,
+    app: AppHandle,
+    backend: State<'_, Arc<ManagedBackend>>,
+) -> Result<ManagedNewApiStatus, &'static str> {
+    main_webview(&webview)?;
+    let (resource_dir, config_dir) = roots(&app)?;
+    Ok(backend.start(&resource_dir, &config_dir).into())
+}
+
+/// Stop the managed backend. Only the child this process launched is touched.
+#[tauri::command]
+pub(crate) fn managed_newapi_stop(
+    webview: Webview,
+    backend: State<'_, Arc<ManagedBackend>>,
+) -> Result<ManagedNewApiStatus, &'static str> {
+    main_webview(&webview)?;
+    Ok(backend.stop().into())
 }

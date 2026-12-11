@@ -33,18 +33,14 @@ export function WorkbenchSettings({
           return (
             <ManagedBackendSettings
               key={id}
+              desktop={desktop}
               onNavigateToAgent={onNavigateToAgent}
             />
           );
         }
         const editor =
           id === "general" ? "preferences" : id === "tools" ? "tools" : null;
-        const unavailable = [
-          "backends",
-          "external",
-          "migration",
-          "updates",
-        ].includes(id);
+        const unavailable = ["external", "migration", "updates"].includes(id);
         const titleId = `wb-settings-${id}-title`;
         return (
           <section

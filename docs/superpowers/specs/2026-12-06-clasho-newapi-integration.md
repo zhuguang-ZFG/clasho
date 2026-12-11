@@ -31,8 +31,18 @@ Agent 只连接 Clasho 唯一的本地反代入口。Caller key 由 Clasho 绑�
 
 任何跨渠道重试必须满足[请求交付与防重放契约](2026-12-06-clasho-design.md)：只有能证明请求未发送时才允许有限重试；交付结果未知、首包前断流、已开始 SSE、明确错误或客户端取消都不得盲目重放。默认关闭未完成验证的自动重试。
 
+## 受管进程启动契约
+
+受管二进制必须由 Clasho 通过以下接口启动；它是 Clasho 补丁的一部分，随同版本 manifest 与源码归档审核。
+
+- **命令与工作目录。** 不传参数；工作目录为实例私有数据目录。
+- **环境（仅显式提供，不继承父进程）：** `CONVIA_MANAGED=1`、`CONVIA_INSTANCE_ID=<uuid>`、`CONVIA_DATA_DIR=<实例目录>`、`CONVIA_LISTEN=127.0.0.1:<端口>`、`CONVIA_TLS_CERT_FILE=<实例目录>/tls.cert.pem`、`CONVIA_TLS_KEY_FILE=<实例目录>/tls.key.pem`。
+- **一次性管理员凭据。** 先写入受 DPAPI 保护的 `bootstrap.secret`，再由私有 stdin 管道传递 32 字节并关闭写端；该值不出现在命令行、环境、普通 HTTP 路由或日志。同一实例代际重启复用同一凭据，不重置已有管理员。
+- **就绪探测。** 子进程在 `CONVIA_LISTEN` 上监听 TLS；`GET /api/convia/status` 返回 `{"instanceId":"<uuid>","protocolVersion":1}`。`ready` 同时要求进程身份（PID、创建时间、镜像路径）、端口归属等于本次子进程、证书 pin 通过的握手和上述响应匹配，缺一即不成立。
+- **生命周期归属。** 子进程创建为挂起态并先加入 kill-on-close 作业对象，再恢复执行；停止时只关闭该作业对象，不按端口结束无关进程。
+
 ## 当前实现与验收
 
-当前代码已增加受管资源 manifest/哈希校验、私有数据根解析、生命周期状态模型及启动前置证明接口；凭据模型仅提供一次性私有 stdin 写入接口。Tauri 工作台目前只有只读资源状态命令与状态卡，不自动启动 NewAPI；没有真实进程启动器、管理 API 客户端、凭据存储/ACL 实现、外部实例连接 UI 或启停命令。
+Rust 侧已有：受管资源 manifest/哈希校验、私有数据根与 ACL、单实例锁、作业对象、DPAPI 凭据、回环 TLS 与 pin、生命周期状态机，以及 Windows supervisor（`managed_newapi/supervisor.rs`）——它按上一节契约启动、探测、停止受管子进程，并在身份、端口归属、证书 pin 或状态响应任一不符时不进入 `ready`。Tauri 暴露 `managed_newapi_status`（只读）、`managed_newapi_start` 与 `managed_newapi_stop`；工作台状态卡只读，启停只在设置页由用户显式触发，应用退出时只回收本次启动的子进程。
 
-暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器因此拒绝将其视作可启动发行包。本机已构建候选、核对哈希并通过资源/状态模型单测，不等于运行、身份、网络或许可验收。完整门槛仍按阶段 0 计划和交付契约执行；没有对应证据的能力保持不可用。
+未包含：管理 API 客户端（渠道/用量）、外部实例连接 UI。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。

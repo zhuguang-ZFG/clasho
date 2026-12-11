@@ -1,8 +1,9 @@
-//! Safe foundations for the App-managed NewAPI sidecar.
+//! Foundations and supervisor for the App-managed NewAPI sidecar.
 //!
-//! This module deliberately does not spawn a process, open a socket, or alter
-//! system networking. A future launcher must provide the runtime proofs in
-//! [`StartAuthorization`] before consuming a [`StartPlan`].
+//! Resource resolution, the lifecycle model, the start authorization and the
+//! platform launcher live here. The Windows supervisor (`supervisor`) performs
+//! every runtime proof in [`StartAuthorization`] before it consumes a
+//! [`StartPlan`]; nothing in this module starts the sidecar on read paths.
 
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::Deserialize;
@@ -32,8 +33,17 @@ mod private_dir;
 #[cfg(windows)]
 #[allow(dead_code)] // consumed by the supervisor launcher
 mod secret_store;
+#[cfg(windows)]
+mod supervisor;
+#[cfg(not(windows))]
+mod supervisor_stub;
 #[allow(dead_code)] // consumed by the supervisor launcher
 mod tls;
+
+#[cfg(windows)]
+pub(crate) use supervisor::{ManagedBackend, Snapshot};
+#[cfg(not(windows))]
+pub(crate) use supervisor_stub::{ManagedBackend, Snapshot};
 
 const BUNDLE_SUBDIR: &str = "newapi";
 const EXECUTABLE_NAME: &str = "new-api.exe";
@@ -451,6 +461,17 @@ pub(crate) fn authorize_start<P: RuntimePreflight>(
 pub(crate) struct BootstrapCredential([u8; 32]);
 
 impl BootstrapCredential {
+    /// Rebuild the credential for an existing instance generation so an
+    /// interrupted start reuses it instead of resetting the administrator.
+    pub(crate) fn from_raw(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Bytes for the protected (DPAPI) at-rest copy. Never log or serialize.
+    pub(crate) fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     fn generate() -> Result<Self, StartUnavailable> {
         let mut bytes = [0_u8; 32];
         SystemRandom::new()

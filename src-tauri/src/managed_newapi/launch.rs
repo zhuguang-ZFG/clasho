@@ -47,6 +47,9 @@ pub(crate) struct CredentialPipe {
     writer: Option<HANDLE>,
 }
 
+// SAFETY: owns two unique pipe handles; moving them is sound.
+unsafe impl Send for CredentialPipe {}
+
 impl CredentialPipe {
     pub(crate) fn new() -> io::Result<Self> {
         let mut reader: HANDLE = std::ptr::null_mut();
@@ -111,6 +114,32 @@ impl CredentialPipe {
     }
 }
 
+impl io::Write for CredentialPipe {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        let writer = self
+            .writer
+            .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "credential pipe closed"))?;
+        let mut written = 0u32;
+        if unsafe {
+            WriteFile(
+                writer,
+                buffer.as_ptr(),
+                buffer.len() as u32,
+                &mut written,
+                std::ptr::null_mut(),
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(written as usize)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Drop for CredentialPipe {
     fn drop(&mut self) {
         if let Some(writer) = self.writer.take() {
@@ -128,7 +157,16 @@ pub(crate) struct SuspendedChild {
     pub pid: u32,
 }
 
+// SAFETY: owns unique process/thread handles; moving them is sound.
+unsafe impl Send for SuspendedChild {}
+
 impl SuspendedChild {
+    /// Process handle for identity capture. The handle stays owned by this
+    /// value; do not close it.
+    pub(crate) fn handle(&self) -> HANDLE {
+        self.process
+    }
+
     /// Resume the primary thread. The job must already own the process, so the
     /// first instruction cannot escape it.
     pub(crate) fn resume(mut self) -> io::Result<RunningChild> {
@@ -169,7 +207,15 @@ pub(crate) struct RunningChild {
     pub pid: u32,
 }
 
+// SAFETY: owns a unique process handle; moving it is sound.
+unsafe impl Send for RunningChild {}
+
 impl RunningChild {
+    /// Process handle for identity checks. The handle stays owned by this value.
+    pub(crate) fn handle(&self) -> HANDLE {
+        self.process
+    }
+
     pub(crate) fn wait(&self, timeout_ms: u32) -> io::Result<Option<u32>> {
         match unsafe { WaitForSingleObject(self.process, timeout_ms) } {
             WAIT_OBJECT_0 => {

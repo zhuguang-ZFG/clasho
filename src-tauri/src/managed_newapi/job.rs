@@ -17,6 +17,9 @@ use windows_sys::Win32::{
 
 pub(crate) struct Job(HANDLE);
 
+// SAFETY: the job owns one kernel handle and is only moved, never aliased.
+unsafe impl Send for Job {}
+
 impl Job {
     pub(crate) fn new() -> io::Result<Self> {
         let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };

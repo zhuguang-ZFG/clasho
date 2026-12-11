@@ -1,29 +1,48 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type ManagedNewApiState =
+  | "unavailable"
+  | "stopped"
+  | "starting"
+  | "ready"
+  | "stopping"
+  | "failed"
+  | "conflict"
+  | "pending_restore";
+
 export interface ManagedNewApiStatus {
-  state: "unavailable" | "stopped";
-  reason:
-    | "resource_dir_unavailable"
-    | "managed_backend_not_packaged"
-    | "managed_backend_digest_mismatch"
-    | "managed_backend_candidate_unaccepted"
-    | "managed_backend_bundle_invalid"
-    | "runtime_supervisor_not_implemented"
-    | "verified_bundle_not_started";
+  state: ManagedNewApiState;
+  reason: string;
   version: string | null;
   executableSha256: string | null;
+  instanceId: string | null;
+  port: number | null;
+  lastVerifiedUnix: number | null;
 }
 
-const reasons = new Set<ManagedNewApiStatus["reason"]>([
-  "resource_dir_unavailable",
-  "managed_backend_not_packaged",
-  "managed_backend_digest_mismatch",
-  "managed_backend_candidate_unaccepted",
-  "managed_backend_bundle_invalid",
-  "runtime_supervisor_not_implemented",
-  "verified_bundle_not_started",
-]);
+const STATES: Record<ManagedNewApiState, true> = {
+  unavailable: true,
+  stopped: true,
+  starting: true,
+  ready: true,
+  stopping: true,
+  failed: true,
+  conflict: true,
+  pending_restore: true,
+};
+const statusKeys = [
+  "executableSha256",
+  "instanceId",
+  "lastVerifiedUnix",
+  "port",
+  "reason",
+  "state",
+  "version",
+].join(",");
 const sha256Pattern = /^[0-9a-f]{64}$/;
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const reasonPattern = /^[a-z0-9_]{3,64}$/;
 
 function parseManagedNewApiStatus(value: unknown): ManagedNewApiStatus {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -31,60 +50,87 @@ function parseManagedNewApiStatus(value: unknown): ManagedNewApiStatus {
   }
 
   const record = value as Record<string, unknown>;
-  const keys = Object.keys(record).sort();
-  if (
-    keys.join(",") !==
-    ["executableSha256", "reason", "state", "version"].join(",")
-  ) {
+  if (Object.keys(record).sort().join(",") !== statusKeys) {
     throw new Error("managed_newapi_status_invalid");
   }
 
   if (
-    (record.state !== "unavailable" && record.state !== "stopped") ||
+    typeof record.state !== "string" ||
+    !(record.state in STATES) ||
     typeof record.reason !== "string" ||
-    !reasons.has(record.reason as ManagedNewApiStatus["reason"])
+    !reasonPattern.test(record.reason)
   ) {
-    // In particular, reject ready/running: the bundled manifest is not
-    // runtime-accepted, so a status response cannot claim the service is live.
     throw new Error("managed_newapi_status_invalid");
   }
 
-  if (record.state === "stopped") {
-    if (
-      record.reason !== "verified_bundle_not_started" ||
-      typeof record.version !== "string" ||
-      !record.version.trim() ||
-      typeof record.executableSha256 !== "string" ||
-      !sha256Pattern.test(record.executableSha256)
-    ) {
-      throw new Error("managed_newapi_status_invalid");
-    }
-    return value as ManagedNewApiStatus;
+  const version = record.version;
+  if (version !== null && (typeof version !== "string" || !version.trim())) {
+    throw new Error("managed_newapi_status_invalid");
   }
-
-  if (record.reason === "runtime_supervisor_not_implemented") {
-    if (
-      typeof record.version !== "string" ||
-      !record.version.trim() ||
-      typeof record.executableSha256 !== "string" ||
-      !sha256Pattern.test(record.executableSha256)
-    ) {
-      throw new Error("managed_newapi_status_invalid");
-    }
-    return value as ManagedNewApiStatus;
-  }
-
+  const digest = record.executableSha256;
   if (
-    record.reason === "verified_bundle_not_started" ||
-    record.version !== null ||
-    record.executableSha256 !== null
+    digest !== null &&
+    (typeof digest !== "string" || !sha256Pattern.test(digest))
   ) {
     throw new Error("managed_newapi_status_invalid");
   }
+  const instanceId = record.instanceId;
+  if (
+    instanceId !== null &&
+    (typeof instanceId !== "string" || !uuidPattern.test(instanceId))
+  ) {
+    throw new Error("managed_newapi_status_invalid");
+  }
+  const port = record.port;
+  if (
+    port !== null &&
+    (typeof port !== "number" ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535)
+  ) {
+    throw new Error("managed_newapi_status_invalid");
+  }
+  const verified = record.lastVerifiedUnix;
+  if (
+    verified !== null &&
+    (typeof verified !== "number" ||
+      !Number.isInteger(verified) ||
+      verified < 0)
+  ) {
+    throw new Error("managed_newapi_status_invalid");
+  }
+
+  // `ready` is only produced by a completed launch verification, so it must
+  // carry the instance it verified, the port it owns and the verification time.
+  if (record.state === "ready") {
+    if (instanceId === null || port === null || verified === null) {
+      throw new Error("managed_newapi_status_invalid");
+    }
+  }
+  if (record.state === "starting" && instanceId === null) {
+    throw new Error("managed_newapi_status_invalid");
+  }
+
   return value as ManagedNewApiStatus;
 }
 
-export async function readManagedNewApiStatus(): Promise<ManagedNewApiStatus> {
-  const value: unknown = await invoke<unknown>("managed_newapi_status");
+async function invokeStatus(command: string): Promise<ManagedNewApiStatus> {
+  const value: unknown = await invoke<unknown>(command);
   return parseManagedNewApiStatus(value);
+}
+
+/** Read-only lifecycle view; never starts a process. */
+export function readManagedNewApiStatus(): Promise<ManagedNewApiStatus> {
+  return invokeStatus("managed_newapi_status");
+}
+
+/** Explicit user action: start the managed backend and verify readiness. */
+export function startManagedNewApi(): Promise<ManagedNewApiStatus> {
+  return invokeStatus("managed_newapi_start");
+}
+
+/** Explicit user action: stop only the child this process launched. */
+export function stopManagedNewApi(): Promise<ManagedNewApiStatus> {
+  return invokeStatus("managed_newapi_stop");
 }

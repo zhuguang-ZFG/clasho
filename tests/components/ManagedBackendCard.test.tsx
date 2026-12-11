@@ -16,6 +16,9 @@ describe("managed NewAPI resource status", () => {
       reason: "verified_bundle_not_started",
       version: "v1.0.0-rc.52",
       executableSha256: "a".repeat(64),
+      instanceId: null,
+      port: null,
+      lastVerifiedUnix: null,
     });
 
     render(<ManagedBackendCard desktop />);
@@ -35,6 +38,9 @@ describe("managed NewAPI resource status", () => {
       reason: "managed_backend_not_packaged",
       version: null,
       executableSha256: null,
+      instanceId: null,
+      port: null,
+      lastVerifiedUnix: null,
     });
 
     render(<ManagedBackendCard desktop />);

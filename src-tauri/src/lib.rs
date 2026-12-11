@@ -499,6 +499,10 @@ pub fn run() {
         builder = builder.manage(agent_workbench::AgentWorkbench::default());
     }
 
+    builder = builder.manage(std::sync::Arc::new(
+        crate::managed_newapi::ManagedBackend::default(),
+    ));
+
     // WebView settings are per-view: apply this to initial and recreated windows,
     // including the lightweight tray panel (#9216), before they are shown.
     #[cfg(target_os = "linux")]
@@ -1823,6 +1827,8 @@ pub fn run() {
             tray::take_tray_navigation,
             workbench::get_workbench_snapshot,
             commands::managed_newapi::managed_newapi_status,
+            commands::managed_newapi::managed_newapi_start,
+            commands::managed_newapi::managed_newapi_stop,
             #[cfg(target_os = "windows")]
             agent_workbench::agent_workbench_snapshot,
             #[cfg(target_os = "windows")]
@@ -2091,6 +2097,7 @@ pub fn run() {
             document_reader::release_for_window(app_handle);
             #[cfg(target_os = "windows")]
             agent_workbench::request_shutdown(app_handle);
+            shutdown_managed_backend(app_handle);
 
             log::info!("收到用户主动退出请求 (code={code:?})，开始清理...");
             api.prevent_exit();
@@ -2126,6 +2133,7 @@ pub fn run() {
             document_reader::release_for_window(app_handle);
             #[cfg(target_os = "windows")]
             agent_workbench::request_shutdown(app_handle);
+            shutdown_managed_backend(app_handle);
             save_window_state_before_exit(app_handle);
             if !RESTART_REQUESTED.load(Ordering::SeqCst) {
                 cleanup_before_system_exit(app_handle);
@@ -2631,6 +2639,15 @@ fn relaunch_macos_bundle(env: &tauri::Env) {
     match command.spawn() {
         Ok(_) => std::process::exit(0),
         Err(err) => log::warn!("启动 macOS 重启等待进程失败（{err}），回落直接启动"),
+    }
+}
+
+/// Terminate the managed NewAPI child this process owns, if any. External
+/// instances are never touched.
+fn shutdown_managed_backend(app: &tauri::AppHandle) {
+    if let Some(backend) = app.try_state::<std::sync::Arc<crate::managed_newapi::ManagedBackend>>()
+    {
+        backend.shutdown();
     }
 }
 

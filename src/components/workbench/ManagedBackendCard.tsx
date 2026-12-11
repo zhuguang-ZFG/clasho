@@ -3,9 +3,22 @@ import { Database, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   readManagedNewApiStatus,
+  type ManagedNewApiState,
   type ManagedNewApiStatus,
 } from "@/lib/api/managedNewApi";
 
+const STATE_KEY: Record<ManagedNewApiState, string> = {
+  unavailable: "workbench.unavailable",
+  stopped: "workbench.managedBackendStopped",
+  starting: "workbench.managedBackendStarting",
+  ready: "workbench.managedBackendReady",
+  stopping: "workbench.managedBackendStopping",
+  failed: "workbench.managedBackendFailed",
+  conflict: "workbench.managedBackendConflict",
+  pending_restore: "workbench.managedBackendPendingRestore",
+};
+
+/** Read-only managed backend status. It never starts or probes the service. */
 export function ManagedBackendCard({ desktop }: { desktop: boolean }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<ManagedNewApiStatus | null>(null);
@@ -30,7 +43,7 @@ export function ManagedBackendCard({ desktop }: { desktop: boolean }) {
     void refresh();
   }, [refresh]);
 
-  const verified = status?.reason === "runtime_supervisor_not_implemented";
+  const state = status?.state ?? "unavailable";
   const digest = status?.executableSha256;
 
   return (
@@ -47,12 +60,15 @@ export function ManagedBackendCard({ desktop }: { desktop: boolean }) {
           ? t("common.loading")
           : failed
             ? t("workbench.snapshotReadError")
-            : verified
-              ? t("workbench.managedBackendSupervisorMissing")
-              : t("workbench.settingsGroups.backends.reason")}
+            : t(STATE_KEY[state])}
       </p>
       {status?.version && <p>{status.version}</p>}
       {digest && <p>SHA-256: {digest.slice(0, 12)}</p>}
+      {status?.port !== null && status?.port !== undefined && (
+        <p>
+          {t("workbench.managedBackendPort")}: {status.port}
+        </p>
+      )}
       <button
         type="button"
         className="wb-action"

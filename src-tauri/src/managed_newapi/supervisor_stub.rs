@@ -1,0 +1,64 @@
+//! Non-Windows stand-in for the managed NewAPI supervisor.
+//!
+//! The managed backend is a pinned Windows x64 build, so every other platform
+//! reports `unavailable` and never starts, stops or probes a process.
+
+use std::{path::Path, sync::Arc};
+
+use serde::Serialize;
+use uuid::Uuid;
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Snapshot {
+    pub(crate) state: &'static str,
+    pub(crate) reason: &'static str,
+    pub(crate) instance_id: Option<Uuid>,
+    pub(crate) version: Option<String>,
+    pub(crate) executable_sha256: Option<String>,
+    pub(crate) port: Option<u16>,
+    pub(crate) last_verified_unix: Option<u64>,
+}
+
+#[derive(Default)]
+pub(crate) struct ManagedBackend;
+
+impl ManagedBackend {
+    pub(crate) fn snapshot(&self, resource_dir: &Path, config_dir: &Path) -> Snapshot {
+        let facts = super::resolve_bundle(resource_dir, config_dir)
+            .ok()
+            .map(|bundle| {
+                (
+                    bundle.version().to_owned(),
+                    bundle.executable_sha256().to_owned(),
+                )
+            });
+        Snapshot {
+            state: "unavailable",
+            reason: "managed_backend_unsupported_platform",
+            instance_id: None,
+            version: facts.as_ref().map(|(version, _)| version.clone()),
+            executable_sha256: facts.map(|(_, sha256)| sha256),
+            port: None,
+            last_verified_unix: None,
+        }
+    }
+
+    pub(crate) fn start(self: &Arc<Self>, resource_dir: &Path, config_dir: &Path) -> Snapshot {
+        self.snapshot(resource_dir, config_dir)
+    }
+
+    pub(crate) fn stop(&self) -> Snapshot {
+        Snapshot {
+            state: "unavailable",
+            reason: "managed_backend_unsupported_platform",
+            instance_id: None,
+            version: None,
+            executable_sha256: None,
+            port: None,
+            last_verified_unix: None,
+        }
+    }
+
+    pub(crate) fn shutdown(&self) {}
+}
