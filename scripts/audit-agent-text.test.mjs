@@ -148,3 +148,15 @@ test("per-user MSI installs flat NewAPI files with registry key path and folder 
   assert.match(wix, /RegistryKey Root="HKCU"/);
   assert.match(wix, /RemoveFolder[^>]+Directory="NewApiResourceDirectory"/);
 });
+
+test("NewAPI source archives exclude generated dependency trees", async () => {
+  const buildScript = await readFile(
+    join(root, "scripts/build-managed-newapi.ps1"),
+    "utf8",
+  );
+  assert.match(buildScript, /--exclude=\.\/\.git\/\*\*/);
+  assert.match(buildScript, /--exclude=\.\/web\/node_modules\/\*\*/);
+  assert.match(buildScript, /--exclude=\.\/electron\/node_modules\/\*\*/);
+  assert.match(buildScript, /--exclude=\.\/web\/dist\/\*\*/);
+  assert.match(buildScript, /--exclude=\.\/electron\/dist\/\*\*/);
+});

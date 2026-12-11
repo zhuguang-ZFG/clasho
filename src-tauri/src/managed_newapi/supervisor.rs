@@ -1238,10 +1238,144 @@ mod tests {
                 "a failed login must not invalidate the persisted administrator credential"
             );
         }
+        assert!(ready, "{failure}");
+        let database = instance_dir.join("one-api.db");
+        assert!(
+            database.is_file(),
+            "managed candidate did not create its SQLite database"
+        );
+        let database_probe = Uuid::new_v4().to_string();
+        {
+            let connection = rusqlite::Connection::open(&database).unwrap();
+            connection.busy_timeout(Duration::from_secs(5)).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE IF NOT EXISTS clasho_acceptance_probe (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        value TEXT NOT NULL
+                    );",
+                )
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO clasho_acceptance_probe (id, value) VALUES (?1, ?2)",
+                    rusqlite::params![instance_id.to_string(), database_probe],
+                )
+                .unwrap();
+        }
 
         drop(job);
         wait_for_child_exit(&child, &identity);
         assert_eq!(port_owner::owner_pid(port).unwrap(), None);
+
+        // Restart the real candidate against the same private instance. The
+        // generation marker, SQLite database, and protected bootstrap secret
+        // must survive the process boundary; a fresh password must not replace
+        // the administrator identity created above.
+        let restart_port = pick_port().unwrap();
+        let restart_spec = launch_spec(&executable, &instance_dir, restart_port).unwrap();
+        let mut restart_pipe = launch::CredentialPipe::new().unwrap();
+        let restart_job = Job::new().unwrap();
+        let restart_suspended =
+            launch::launch_suspended(&restart_spec, &restart_job, Some(restart_pipe.reader()))
+                .unwrap();
+        let restart_identity = ProcessIdentity::capture(restart_suspended.handle()).unwrap();
+        restart_pipe.write_all(bootstrap.as_bytes()).unwrap();
+        drop(restart_pipe);
+        let restart_child = restart_suspended.resume().unwrap();
+        let restart_deadline = Instant::now() + READY_DEADLINE;
+        let mut restart_ready = false;
+        while Instant::now() < restart_deadline {
+            if let Ok(Some(code)) = restart_child.wait(0) {
+                panic!("candidate exited during restart before readiness: {code}");
+            }
+            if readiness_holds(
+                &restart_child,
+                &restart_identity,
+                restart_port,
+                tls_identity.cert_sha256,
+                &password,
+            ) {
+                restart_ready = true;
+                break;
+            }
+            std::thread::sleep(POLL);
+        }
+        assert!(
+            restart_ready,
+            "candidate did not recover its database on restart"
+        );
+        let invalid_restart_password = Zeroizing::new(format!("{}-invalid", password.as_str()));
+        assert_eq!(
+            login(
+                restart_port,
+                tls_identity.cert_sha256,
+                &invalid_restart_password
+            ),
+            Err(ProbeError::Authentication)
+        );
+        assert_eq!(
+            login(restart_port, tls_identity.cert_sha256, &password),
+            Ok(()),
+            "the original administrator credential must remain valid after restart"
+        );
+        {
+            let connection = rusqlite::Connection::open(&database).unwrap();
+            connection.busy_timeout(Duration::from_secs(5)).unwrap();
+            let recovered_probe: String = connection
+                .query_row(
+                    "SELECT value FROM clasho_acceptance_probe WHERE id = ?1",
+                    [instance_id.to_string()],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(recovered_probe, database_probe);
+        }
+        drop(restart_job);
+        wait_for_child_exit(&restart_child, &restart_identity);
+        assert_eq!(port_owner::owner_pid(restart_port).unwrap(), None);
+
+        // A port occupied by an unrelated process is a negative control: the
+        // candidate must exit before serving or mutating the managed database.
+        let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let occupied_port = occupied.local_addr().unwrap().port();
+        assert_eq!(
+            port_owner::owner_pid(occupied_port).unwrap(),
+            Some(std::process::id()),
+            "negative-control listener must own the occupied port"
+        );
+        let occupied_spec = launch_spec(&executable, &instance_dir, occupied_port).unwrap();
+        let mut occupied_pipe = launch::CredentialPipe::new().unwrap();
+        let occupied_job = Job::new().unwrap();
+        let occupied_suspended =
+            launch::launch_suspended(&occupied_spec, &occupied_job, Some(occupied_pipe.reader()))
+                .unwrap();
+        let occupied_identity = ProcessIdentity::capture(occupied_suspended.handle()).unwrap();
+        occupied_pipe.write_all(bootstrap.as_bytes()).unwrap();
+        drop(occupied_pipe);
+        let occupied_child = occupied_suspended.resume().unwrap();
+        let occupied_deadline = Instant::now() + Duration::from_secs(20);
+        let mut occupied_exit = None;
+        while Instant::now() < occupied_deadline {
+            if let Some(code) = occupied_child.wait(0).unwrap() {
+                occupied_exit = Some(code);
+                break;
+            }
+            std::thread::sleep(POLL);
+        }
+        drop(occupied_job);
+        wait_for_child_exit(&occupied_child, &occupied_identity);
+        assert!(
+            occupied_exit.is_some_and(|code| code != 0),
+            "candidate must exit unsuccessfully while an unrelated process owns its port"
+        );
+        assert_eq!(
+            port_owner::owner_pid(occupied_port).unwrap(),
+            Some(std::process::id())
+        );
+        drop(occupied);
+        assert_eq!(port_owner::owner_pid(occupied_port).unwrap(), None);
+
         drop(instance_guard);
         drop(owner_lock);
         assert!(ready, "{failure}");
