@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 2,
-  "registeredAt": "2026-12-11T18:12:39.925Z",
+  "schemaVersion": 3,
+  "registeredAt": "2026-12-11T18:17:52.397Z",
   "status": "preregistered",
   "purpose": "Fresh replacement after invalidating v3 for a shared audit-index text leak; no v3 run or score is reused.",
   "supersedes": "validation/spec-completion-20261212/blind-ablation-preregistration.json",
@@ -602,7 +602,8 @@
       "--no-rules",
       "--no-context-files",
       "--no-skills",
-      "--no-extensions"
+      "--no-extensions",
+      "--config=validation/spec-completion-20261212/omp-ablation-config.yml"
     ],
     "toolSet": "read,edit,write,bash,grep,glob",
     "coderModel": "agentrouter-gpt/gpt-6.2-sol",
@@ -613,7 +614,16 @@
     "commonWithheldFiles": [
       "validation-agent-text-audit.json"
     ],
-    "withholdingReason": "This generated audit index embeds every candidate statement verbatim. Remove the same file from every condition snapshot before computing the shared non-candidate tree hash; candidate markdown files and their system appendices remain the only condition-dependent content."
+    "withholdingReason": "This generated audit index embeds every candidate statement verbatim. Remove the same file from every condition snapshot before computing the shared non-candidate tree hash; candidate markdown files and their system appendices remain the only condition-dependent content.",
+    "configOverlay": {
+      "path": "validation/spec-completion-20261212/omp-ablation-config.yml",
+      "sha256": "be3d9d749fcb81d4a5d21c331d41ee68478a37021337b253235620afef4380f2",
+      "settings": {
+        "advisor.enabled": false
+      },
+      "purpose": "Disable the globally enabled secondary-model advisor so each replication has one coding model."
+    },
+    "noSecondaryModel": "advisor.enabled=false; verify with omp config get advisor.enabled --json"
   },
   "scoring": {
     "maximum": 8,

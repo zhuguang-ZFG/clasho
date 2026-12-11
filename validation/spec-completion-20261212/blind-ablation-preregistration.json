@@ -644,7 +644,7 @@
       "C": null
     },
     "decision": null,
-    "reason": "The common tracked validation-agent-text-audit.json contains every candidate statement verbatim. It was present in all run snapshots, so condition C could recover the candidate text and the intended text-set contrast was not isolated. Nine runs were terminated and none count toward scoring.",
+    "reason": "The common tracked validation-agent-text-audit.json contains every candidate statement verbatim. It was present in all run snapshots, so condition C could recover the candidate text and the intended text-set contrast was not isolated. Nine runs were terminated and none count toward scoring. The global OMP setting advisor.enabled=true also launched a second model that injected notes; this was not registered as part of the coding environment.",
     "evidence": "Local hashes and session counts: .tmp-ablation-probe/v3/invalidated.json"
   }
 }
