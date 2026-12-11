@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -38,11 +31,15 @@ test("inventory is bounded to repository agent-facing candidate documents", asyn
   );
 });
 
-test("document byte counts match their on-disk sizes", async () => {
+test("document byte counts match canonical LF UTF-8 sizes", async () => {
   const report = await auditAgentText();
   for (const document of report.documents) {
-    const details = await stat(resolve(root, document.file));
-    assert.equal(document.bytes, details.size, document.file);
+    const source = await readFile(resolve(root, document.file), "utf8");
+    assert.equal(
+      document.bytes,
+      Buffer.byteLength(source.replace(/\r\n/g, "\n"), "utf8"),
+      document.file,
+    );
   }
 });
 

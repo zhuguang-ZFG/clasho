@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -193,7 +193,6 @@ export async function auditAgentText() {
   for (const file of files) {
     const absolute = resolve(root, file);
     const source = await readFile(absolute, "utf8");
-    const fileStat = await stat(absolute);
     const parsed = blocks(source);
     const statements = parsed.map(({ text, firstLine, lastLine }, index) => {
       const key = normalize(text);
@@ -205,7 +204,7 @@ export async function auditAgentText() {
     });
     documents.push({
       file,
-      bytes: fileStat.size,
+      bytes: Buffer.byteLength(source.replace(/\r\n/g, "\n"), "utf8"),
       lines: source.split(/\r?\n/).length,
       statements,
     });

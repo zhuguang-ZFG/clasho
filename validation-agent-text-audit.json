@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T12:34:20.683Z",
+  "generatedAt": "2026-12-11T12:41:16.038Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8391,7 +8391,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 29462,
+      "bytes": 29277,
       "lines": 186,
       "statements": [
         {
@@ -10939,7 +10939,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-08-clasho-welfare-checkin.md",
-      "bytes": 22992,
+      "bytes": 22628,
       "lines": 365,
       "statements": [
         {
@@ -12161,7 +12161,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-09-zotero-reader-admission.md",
-      "bytes": 7162,
+      "bytes": 7075,
       "lines": 88,
       "statements": [
         {
@@ -12681,7 +12681,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
-      "bytes": 12698,
+      "bytes": 12634,
       "lines": 65,
       "statements": [
         {
@@ -13075,7 +13075,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
-      "bytes": 75877,
+      "bytes": 75425,
       "lines": 453,
       "statements": [
         {
@@ -15467,7 +15467,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-native-reader.md",
-      "bytes": 49696,
+      "bytes": 49386,
       "lines": 311,
       "statements": [
         {
@@ -17238,7 +17238,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
-      "bytes": 19707,
+      "bytes": 19566,
       "lines": 142,
       "statements": [
         {
@@ -17920,7 +17920,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 67288,
+      "bytes": 66596,
       "lines": 693,
       "statements": [
         {
@@ -20555,7 +20555,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md",
-      "bytes": 10794,
+      "bytes": 10706,
       "lines": 89,
       "statements": [
         {
@@ -21084,7 +21084,7 @@
     },
     {
       "file": "docs/superpowers/specs/README.md",
-      "bytes": 3660,
+      "bytes": 3634,
       "lines": 27,
       "statements": [
         {
