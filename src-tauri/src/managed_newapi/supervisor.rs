@@ -1373,6 +1373,20 @@ mod tests {
             port_owner::owner_pid(occupied_port).unwrap(),
             Some(std::process::id())
         );
+        {
+            let connection = rusqlite::Connection::open(&database).unwrap();
+            let preserved_probe: String = connection
+                .query_row(
+                    "SELECT value FROM clasho_acceptance_probe WHERE id = ?1",
+                    [instance_id.to_string()],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                preserved_probe, database_probe,
+                "a failed bind must not mutate the existing managed database"
+            );
+        }
         drop(occupied);
         assert_eq!(port_owner::owner_pid(occupied_port).unwrap(), None);
 

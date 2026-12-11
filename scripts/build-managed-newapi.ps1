@@ -44,13 +44,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Pinned NewAPI source rebuild failed.' }
 
 # Deliver the exact checked-out source and its first-party license notices.
 # The separately shipped patch turns that pinned source into the executable.
-tar.exe -czf $archive `
-  --exclude=./.git --exclude=./.git/** `
-  --exclude=./web/node_modules --exclude=./web/node_modules/** `
-  --exclude=./electron/node_modules --exclude=./electron/node_modules/** `
-  --exclude=./web/dist --exclude=./web/dist/** `
-  --exclude=./electron/dist --exclude=./electron/dist/** `
-  -C $source .
+node (Join-Path $workspace 'scripts/archive-managed-newapi-source.mjs') --source $source --output $archive
 if ($LASTEXITCODE -ne 0) { throw 'Could not archive corresponding NewAPI source.' }
 
 node (Join-Path $workspace 'scripts/stage-managed-newapi.mjs') `
