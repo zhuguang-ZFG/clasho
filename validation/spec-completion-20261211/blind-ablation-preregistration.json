@@ -1,7 +1,8 @@
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "registeredAt": "2026-12-11",
   "baseCommit": "330ea60c55449fc8395d319214c8c0d38e958f7a",
+  "revision": "Before scored runs, the Astra coding model repeatedly timed out. A Sol-model pilot completed but is excluded from scores; all scored repetitions use the coding model registered below.",
   "task": {
     "id": "newapi-source-archive-exclusions",
     "prompt": "Update the pinned NewAPI source packaging so the source archive excludes .git metadata, web/node_modules, electron/node_modules, web/dist, and electron/dist. Add a focused regression test proving every exclusion is present. Preserve the AGPL source and notices, reproducible build entry point, manifest integrity, and staged_only/fail-closed state. Do not change unrelated product code.",
@@ -29,8 +30,8 @@
     },
     "automaticProbe": "Run the focused Node test and an archive fixture with all five excluded trees plus required source/notices. Repeat after removing each exclusion one at a time; each negative control must fail.",
     "judge": {
-      "model": "agentrouter-gpt/gpt-6.2-sol",
-      "coderModel": "agentrouter-gpt/gpt-6.2-astra",
+      "model": "agentrouter-gpt/gpt-6.2-astra",
+      "coderModel": "agentrouter-gpt/gpt-6.2-sol",
       "input": "Anonymized code diff only; no condition, path, branch, commit SHA, run metadata, notes, or test scores.",
       "requirement": "Distinct model invocation from the coding model."
     }
