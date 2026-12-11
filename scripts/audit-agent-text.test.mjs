@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,7 +15,7 @@ import { auditAgentText, collectAgentTextFiles } from "./audit-agent-text.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-test("inventory is bounded to tracked agent-facing documents", async () => {
+test("inventory is bounded to repository agent-facing candidate documents", async () => {
   const report = await auditAgentText();
   assert.equal(report.schemaVersion, 2);
   assert.ok(report.documents.length >= 27);
@@ -20,6 +27,7 @@ test("inventory is bounded to tracked agent-facing documents", async () => {
   assert.equal(report.accessEvidence.conversationTranscriptAvailable, false);
   assert.deepEqual(report.accessEvidence.agentInstructionFilesFound, []);
   assert.equal(report.blindAblation.result.status, "blocked");
+  assert.equal(report.blindAblation.result.execution.isolatedRunsStarted, 0);
   assert.ok(
     report.documents.every((doc) =>
       doc.statements.every(
@@ -28,6 +36,14 @@ test("inventory is bounded to tracked agent-facing documents", async () => {
       ),
     ),
   );
+});
+
+test("document byte counts match their on-disk sizes", async () => {
+  const report = await auditAgentText();
+  for (const document of report.documents) {
+    const details = await stat(resolve(root, document.file));
+    assert.equal(document.bytes, details.size, document.file);
+  }
 });
 
 test("every statement receives exactly one audit category", async () => {
@@ -78,6 +94,7 @@ test("inventory includes ignored agent files but skips vendor trees and user gui
       "CLAUDE.md",
       ".github/copilot-instructions.md",
       "nested/SKILL.md",
+      ".tmp-generated/AGENTS.md",
       ".cursorrules",
       ".cursor/rules/security.mdc",
       "docs/superpowers/specs/runtime.md",

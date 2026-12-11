@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T12:00:29.805Z",
+  "generatedAt": "2026-12-11T12:26:52.695Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -22,6 +22,7 @@
     ".pnpm-store",
     ".rust-local",
     ".worktrees",
+    ".tmp-*",
     "build",
     "coverage",
     "dist",
@@ -8390,7 +8391,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 29277,
+      "bytes": 29462,
       "lines": 186,
       "statements": [
         {
@@ -10938,7 +10939,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-08-clasho-welfare-checkin.md",
-      "bytes": 22628,
+      "bytes": 22992,
       "lines": 365,
       "statements": [
         {
@@ -12160,7 +12161,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-09-zotero-reader-admission.md",
-      "bytes": 7075,
+      "bytes": 7162,
       "lines": 88,
       "statements": [
         {
@@ -12680,7 +12681,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
-      "bytes": 12634,
+      "bytes": 12698,
       "lines": 65,
       "statements": [
         {
@@ -13074,7 +13075,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
-      "bytes": 75425,
+      "bytes": 75877,
       "lines": 453,
       "statements": [
         {
@@ -15466,7 +15467,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-native-reader.md",
-      "bytes": 49386,
+      "bytes": 49696,
       "lines": 311,
       "statements": [
         {
@@ -17919,7 +17920,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 66596,
+      "bytes": 67288,
       "lines": 693,
       "statements": [
         {
@@ -20554,7 +20555,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md",
-      "bytes": 10706,
+      "bytes": 10794,
       "lines": 89,
       "statements": [
         {
@@ -21083,7 +21084,7 @@
     },
     {
       "file": "docs/superpowers/specs/README.md",
-      "bytes": 3634,
+      "bytes": 3660,
       "lines": 27,
       "statements": [
         {
@@ -23040,10 +23041,15 @@
       },
       "independentJudge": {
         "provider": "NVIDIA NIM",
-        "model": "moonshotai/kimi-k2-thinking",
-        "health": "unhealthy"
+        "model": "z-ai/glm-5.3-flash",
+        "health": "healthy-probe-only"
       },
-      "reason": "The only configured independent judge reported unhealthy; the nine isolated model runs were not started and no scores were collected."
+      "execution": {
+        "localCodexCli": "not logged in",
+        "availableModelApi": "no repository filesystem or shell tools",
+        "isolatedRunsStarted": 0
+      },
+      "reason": "The previously configured Kimi judge returned HTTP 410. An alternate judge model passed a health probe, but the local Codex CLI is not logged in and the available model API has no repository filesystem or shell tools. No isolated coding runs or scores were collected."
     }
   }
 }

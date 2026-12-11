@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -10,12 +11,19 @@ const excludedDirectories = new Set([
   ".pnpm-store",
   ".rust-local",
   ".worktrees",
+  ".tmp-*",
   "build",
   "coverage",
   "dist",
   "node_modules",
   "target",
 ]);
+
+function isExcludedPath(path) {
+  return path
+    .split("/")
+    .some((part) => excludedDirectories.has(part) || part.startsWith(".tmp-"));
+}
 
 const candidatePatterns = [
   /(^|\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\.md$/i,
@@ -141,12 +149,29 @@ function matchesCandidate(file) {
 }
 
 export async function collectAgentTextFiles(directory = root) {
+  if (resolve(directory) === root) {
+    try {
+      return execFileSync(
+        "git",
+        ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        { cwd: directory, encoding: "utf8" },
+      )
+        .split("\0")
+        .filter(Boolean)
+        .map((file) => file.split(sep).join("/"))
+        .filter((file) => !isExcludedPath(file) && matchesCandidate(file))
+        .sort();
+    } catch {
+      // Temporary fixtures and exported source trees may not have Git metadata.
+    }
+  }
   const files = [];
   async function visit(current, prefix = "") {
     const entries = await readdir(current, { withFileTypes: true });
     for (const entry of entries) {
       if (entry.isDirectory() && excludedDirectories.has(entry.name)) continue;
       const relativePath = [prefix, entry.name].filter(Boolean).join("/");
+      if (entry.isDirectory() && isExcludedPath(relativePath)) continue;
       const absolutePath = resolve(current, entry.name);
       if (entry.isDirectory()) {
         await visit(absolutePath, relativePath);
@@ -168,6 +193,7 @@ export async function auditAgentText() {
   for (const file of files) {
     const absolute = resolve(root, file);
     const source = await readFile(absolute, "utf8");
+    const fileStat = await stat(absolute);
     const parsed = blocks(source);
     const statements = parsed.map(({ text, firstLine, lastLine }, index) => {
       const key = normalize(text);
@@ -179,7 +205,7 @@ export async function auditAgentText() {
     });
     documents.push({
       file,
-      bytes: Buffer.byteLength(source.replace(/\r\n/g, "\n"), "utf8"),
+      bytes: fileStat.size,
       lines: source.split(/\r?\n/).length,
       statements,
     });
@@ -262,11 +288,16 @@ export async function auditAgentText() {
         medians: { A: null, B: null, C: null },
         independentJudge: {
           provider: "NVIDIA NIM",
-          model: "moonshotai/kimi-k2-thinking",
-          health: "unhealthy",
+          model: "z-ai/glm-5.3-flash",
+          health: "healthy-probe-only",
+        },
+        execution: {
+          localCodexCli: "not logged in",
+          availableModelApi: "no repository filesystem or shell tools",
+          isolatedRunsStarted: 0,
         },
         reason:
-          "The only configured independent judge reported unhealthy; the nine isolated model runs were not started and no scores were collected.",
+          "The previously configured Kimi judge returned HTTP 410. An alternate judge model passed a health probe, but the local Codex CLI is not logged in and the available model API has no repository filesystem or shell tools. No isolated coding runs or scores were collected.",
       },
     },
   };
