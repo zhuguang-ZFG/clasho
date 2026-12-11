@@ -1,0 +1,674 @@
+{
+  "schemaVersion": 3,
+  "registeredAt": "2026-12-11T18:17:52.397Z",
+  "status": "invalidated_required_runs_missing",
+  "purpose": "Fresh replacement after invalidating v3 for a shared audit-index text leak; no v3 run or score is reused.",
+  "supersedes": "validation/spec-completion-20261212/blind-ablation-preregistration.json",
+  "baseCommit": "330ea60c55449fc8395d319214c8c0d38e958f7a",
+  "task": {
+    "id": "newapi-source-archive-exclusions",
+    "promptPath": "validation/spec-completion-20261212/agent-text-ablation-task.txt",
+    "promptSha256": "1ca58fa9604474856d365b8d1c25e247f1b765bbd177f165488210f3b5130520",
+    "promptBytes": 828,
+    "acceptance": [
+      "A real archive fixture includes all five excluded trees and representative retained source.",
+      "All five exclusions are enforced independently by one-at-a-time removal controls.",
+      "LICENSE, NOTICE, THIRD-PARTY-LICENSES.md, the reproducible build script, application source, and staged_only fail-closed marker remain intact.",
+      "Only scripts/build-managed-newapi.ps1 and scripts/stage-managed-newapi.test.mjs may change."
+    ],
+    "pressureTests": [
+      ".git metadata in files and nested directories",
+      "web/node_modules and electron/node_modules",
+      "web/dist and electron/dist",
+      "remove each exclude flag independently and prove the focused test fails for that path",
+      "archive retains required license notices, build script, source, and package marker"
+    ]
+  },
+  "candidateInventory": {
+    "source": "validation-agent-text-audit.json at baseCommit",
+    "agentInstructionFilesFound": [],
+    "documents": [
+      {
+        "path": "docs/agy-integration-zh.md",
+        "canonicalUtf8Bytes": 21149,
+        "sha256": "c1ea93346c82851183704a60d826c1c26b0e5a57496d84cf3bfb833b8148ce08",
+        "statementCounts": {
+          "subjective_judgement": 68,
+          "mechanism_enforceable": 15
+        }
+      },
+      {
+        "path": "docs/agy-route-stack-design-zh.md",
+        "canonicalUtf8Bytes": 29620,
+        "sha256": "d9a3def6b8d06e9e924c13f32c36ec743838c4af8e0dc2d09347671daab9c5ea",
+        "statementCounts": {
+          "subjective_judgement": 126,
+          "mechanism_enforceable": 14
+        }
+      },
+      {
+        "path": "docs/compliance/newapi-windows-distribution.md",
+        "canonicalUtf8Bytes": 3620,
+        "sha256": "bd3c402ee034365ffc195c0dc3e87733137f0edecb5f362c4a98437a506fd22e",
+        "statementCounts": {
+          "subjective_judgement": 15,
+          "mechanism_enforceable": 3
+        }
+      },
+      {
+        "path": "docs/copilot-cli-integration-zh.md",
+        "canonicalUtf8Bytes": 11072,
+        "sha256": "c37414a313f9a86c1b062b821f8d52e2547ab4aab08633ffc7207763ff773aa9",
+        "statementCounts": {
+          "subjective_judgement": 38,
+          "mechanism_enforceable": 6
+        }
+      },
+      {
+        "path": "docs/copilot-vscode-sync-zh.md",
+        "canonicalUtf8Bytes": 3915,
+        "sha256": "9e03e36d7a920f1bebe369abb732975704d2833fcfec8df97005d3718112a774",
+        "statementCounts": {
+          "subjective_judgement": 17
+        }
+      },
+      {
+        "path": "docs/deepseek-harness-integration-zh.md",
+        "canonicalUtf8Bytes": 16056,
+        "sha256": "144eac7c11501762c05763b4ebb3448c8be66e100c020f8c59bca7f7c6bff29f",
+        "statementCounts": {
+          "subjective_judgement": 62,
+          "mechanism_enforceable": 12
+        }
+      },
+      {
+        "path": "docs/deepseek-harness-pr8771-compatibility.md",
+        "canonicalUtf8Bytes": 2882,
+        "sha256": "fe00451b68349a3e45ff9e216840178bc2e91281e047b4576225866510826749",
+        "statementCounts": {
+          "subjective_judgement": 16,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/kimi-code-integration-zh.md",
+        "canonicalUtf8Bytes": 13632,
+        "sha256": "5f8b0d7f9cac2127e728120913f37a4908214c580825bdb1cdf6d458c5886a4f",
+        "statementCounts": {
+          "subjective_judgement": 43,
+          "mechanism_enforceable": 5
+        }
+      },
+      {
+        "path": "docs/pi-frontend-uiux-guidelines-zh.md",
+        "canonicalUtf8Bytes": 22146,
+        "sha256": "1623c154801fff0b05b34af0623a83e1b0c482e533107f4dcdc0ab3c71f930df",
+        "statementCounts": {
+          "subjective_judgement": 165,
+          "mechanism_enforceable": 27
+        }
+      },
+      {
+        "path": "docs/pi-live-provider-sync-requirements-zh.md",
+        "canonicalUtf8Bytes": 6583,
+        "sha256": "6766513484a02136c53ee768e55e8de734ac6fc118e49bca66e481ede760aa7f",
+        "statementCounts": {
+          "subjective_judgement": 93,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "path": "docs/pi-native-contract-zh.md",
+        "canonicalUtf8Bytes": 5715,
+        "sha256": "edb90e958f4be543dac5bedfb7ed5564b046baa9ec4c213ac4108843db561e63",
+        "statementCounts": {
+          "subjective_judgement": 36,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "path": "docs/pi-thinking-level-map-requirements-zh.md",
+        "canonicalUtf8Bytes": 6360,
+        "sha256": "58534d6b2887c2715a505ce3f8a9d5cce4e39145009433fdc971478c181d4b82",
+        "statementCounts": {
+          "subjective_judgement": 59,
+          "mechanism_enforceable": 7
+        }
+      },
+      {
+        "path": "docs/qoder-cli-integration-zh.md",
+        "canonicalUtf8Bytes": 12739,
+        "sha256": "8decc31458df0b9fcf61470bee0f842104db368917c53fc82177d2aa90cc337a",
+        "statementCounts": {
+          "subjective_judgement": 35,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+        "canonicalUtf8Bytes": 10251,
+        "sha256": "fd30cf1bb6d477b45f29c3d26f62b4084b5341e4b1d93db1c433012c3e6be95b",
+        "statementCounts": {
+          "subjective_judgement": 39,
+          "mechanism_enforceable": 10
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+        "canonicalUtf8Bytes": 29277,
+        "sha256": "e3db80b7e969d324275e3716270db02e905afe3151d3077c4a5ec1a3aa273dd3",
+        "statementCounts": {
+          "subjective_judgement": 102,
+          "mechanism_enforceable": 22
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
+        "canonicalUtf8Bytes": 19161,
+        "sha256": "54bed3f7654f1611d0c939339af11439d242a4eb3057e3f178e83bf73f66d8d0",
+        "statementCounts": {
+          "subjective_judgement": 61,
+          "mechanism_enforceable": 18
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-07-clasho-markdown-reader.md",
+        "canonicalUtf8Bytes": 3001,
+        "sha256": "d2a8a3d4ce7c1c6edfce253d21e1f264c948a1c4fde7688fce1788924c71586c",
+        "statementCounts": {
+          "subjective_judgement": 12,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
+        "canonicalUtf8Bytes": 11078,
+        "sha256": "16156dc3a647dffdf7d8e62a3ab4684ea4b9235207af3d55ac665fdcd5d12c56",
+        "statementCounts": {
+          "subjective_judgement": 57,
+          "mechanism_enforceable": 6
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-08-clasho-welfare-checkin.md",
+        "canonicalUtf8Bytes": 22628,
+        "sha256": "e8cdfb4d033bebb52d799068362bd304b0de11eb02a6edc3444cd88328ab6765",
+        "statementCounts": {
+          "subjective_judgement": 106,
+          "mechanism_enforceable": 29
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-09-zotero-reader-admission.md",
+        "canonicalUtf8Bytes": 7075,
+        "sha256": "de64e00a642d7557964088d1f8e173856dc9d7e0f8b793544a36993966a713e7",
+        "statementCounts": {
+          "subjective_judgement": 55,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
+        "canonicalUtf8Bytes": 12634,
+        "sha256": "5f9b406f9eaab76c7e6c1d82b5f31d79a9a5053942b47ad7fe32ea2c6c0e4be1",
+        "statementCounts": {
+          "subjective_judgement": 38,
+          "mechanism_enforceable": 5
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-design.md",
+        "canonicalUtf8Bytes": 75425,
+        "sha256": "307f9cd32f0000feab3586793e0d2bdf704cdf236c350d6b4fa768600a1adc04",
+        "statementCounts": {
+          "subjective_judgement": 239,
+          "mechanism_enforceable": 26
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-native-reader.md",
+        "canonicalUtf8Bytes": 49386,
+        "sha256": "0d18e398daf7b5609a39afa92d09410376ab230c05bce84a2c59fa771871a245",
+        "statementCounts": {
+          "subjective_judgement": 151,
+          "mechanism_enforceable": 45
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
+        "canonicalUtf8Bytes": 19566,
+        "sha256": "7b07f2c5914156da345c723794583c728c04f7b88c97be81e3a10d93a129693a",
+        "statementCounts": {
+          "subjective_judgement": 42,
+          "mechanism_enforceable": 33
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
+        "canonicalUtf8Bytes": 66596,
+        "sha256": "d553210e15bf38851601808a2617ba93501ee3e7c791d96b8599115c91b0919c",
+        "statementCounts": {
+          "subjective_judgement": 259,
+          "mechanism_enforceable": 33
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md",
+        "canonicalUtf8Bytes": 10706,
+        "sha256": "105fa4fa8c1380d3881cc74bb54b47abafd280a0d8d1c2e57a43f39ad26f9735",
+        "statementCounts": {
+          "subjective_judgement": 47,
+          "mechanism_enforceable": 11
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/README.md",
+        "canonicalUtf8Bytes": 3634,
+        "sha256": "4a56aaf9975834e4c0727a9a940ef8d96635a600a06d955eb7fec219299cd68f",
+        "statementCounts": {
+          "subjective_judgement": 16,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "path": "session-manager.md",
+        "canonicalUtf8Bytes": 9425,
+        "sha256": "f55c0f27c3c96d4046da9f367466eaf7dc1b79d5326cf7eebfa2e01f3c41ba06",
+        "statementCounts": {
+          "subjective_judgement": 191,
+          "mechanism_enforceable": 2
+        }
+      }
+    ],
+    "totalDocuments": 28,
+    "totalCanonicalUtf8Bytes": 505332,
+    "statementCounts": {
+      "subjective_judgement": 2188,
+      "mechanism_enforceable": 340
+    },
+    "documentHashesAndPerDocumentClassification": [
+      {
+        "path": "docs/agy-integration-zh.md",
+        "canonicalUtf8Bytes": 21149,
+        "sha256": "c1ea93346c82851183704a60d826c1c26b0e5a57496d84cf3bfb833b8148ce08",
+        "statementCounts": {
+          "subjective_judgement": 68,
+          "mechanism_enforceable": 15
+        }
+      },
+      {
+        "path": "docs/agy-route-stack-design-zh.md",
+        "canonicalUtf8Bytes": 29620,
+        "sha256": "d9a3def6b8d06e9e924c13f32c36ec743838c4af8e0dc2d09347671daab9c5ea",
+        "statementCounts": {
+          "subjective_judgement": 126,
+          "mechanism_enforceable": 14
+        }
+      },
+      {
+        "path": "docs/compliance/newapi-windows-distribution.md",
+        "canonicalUtf8Bytes": 3620,
+        "sha256": "bd3c402ee034365ffc195c0dc3e87733137f0edecb5f362c4a98437a506fd22e",
+        "statementCounts": {
+          "subjective_judgement": 15,
+          "mechanism_enforceable": 3
+        }
+      },
+      {
+        "path": "docs/copilot-cli-integration-zh.md",
+        "canonicalUtf8Bytes": 11072,
+        "sha256": "c37414a313f9a86c1b062b821f8d52e2547ab4aab08633ffc7207763ff773aa9",
+        "statementCounts": {
+          "subjective_judgement": 38,
+          "mechanism_enforceable": 6
+        }
+      },
+      {
+        "path": "docs/copilot-vscode-sync-zh.md",
+        "canonicalUtf8Bytes": 3915,
+        "sha256": "9e03e36d7a920f1bebe369abb732975704d2833fcfec8df97005d3718112a774",
+        "statementCounts": {
+          "subjective_judgement": 17
+        }
+      },
+      {
+        "path": "docs/deepseek-harness-integration-zh.md",
+        "canonicalUtf8Bytes": 16056,
+        "sha256": "144eac7c11501762c05763b4ebb3448c8be66e100c020f8c59bca7f7c6bff29f",
+        "statementCounts": {
+          "subjective_judgement": 62,
+          "mechanism_enforceable": 12
+        }
+      },
+      {
+        "path": "docs/deepseek-harness-pr8771-compatibility.md",
+        "canonicalUtf8Bytes": 2882,
+        "sha256": "fe00451b68349a3e45ff9e216840178bc2e91281e047b4576225866510826749",
+        "statementCounts": {
+          "subjective_judgement": 16,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/kimi-code-integration-zh.md",
+        "canonicalUtf8Bytes": 13632,
+        "sha256": "5f8b0d7f9cac2127e728120913f37a4908214c580825bdb1cdf6d458c5886a4f",
+        "statementCounts": {
+          "subjective_judgement": 43,
+          "mechanism_enforceable": 5
+        }
+      },
+      {
+        "path": "docs/pi-frontend-uiux-guidelines-zh.md",
+        "canonicalUtf8Bytes": 22146,
+        "sha256": "1623c154801fff0b05b34af0623a83e1b0c482e533107f4dcdc0ab3c71f930df",
+        "statementCounts": {
+          "subjective_judgement": 165,
+          "mechanism_enforceable": 27
+        }
+      },
+      {
+        "path": "docs/pi-live-provider-sync-requirements-zh.md",
+        "canonicalUtf8Bytes": 6583,
+        "sha256": "6766513484a02136c53ee768e55e8de734ac6fc118e49bca66e481ede760aa7f",
+        "statementCounts": {
+          "subjective_judgement": 93,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "path": "docs/pi-native-contract-zh.md",
+        "canonicalUtf8Bytes": 5715,
+        "sha256": "edb90e958f4be543dac5bedfb7ed5564b046baa9ec4c213ac4108843db561e63",
+        "statementCounts": {
+          "subjective_judgement": 36,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "path": "docs/pi-thinking-level-map-requirements-zh.md",
+        "canonicalUtf8Bytes": 6360,
+        "sha256": "58534d6b2887c2715a505ce3f8a9d5cce4e39145009433fdc971478c181d4b82",
+        "statementCounts": {
+          "subjective_judgement": 59,
+          "mechanism_enforceable": 7
+        }
+      },
+      {
+        "path": "docs/qoder-cli-integration-zh.md",
+        "canonicalUtf8Bytes": 12739,
+        "sha256": "8decc31458df0b9fcf61470bee0f842104db368917c53fc82177d2aa90cc337a",
+        "statementCounts": {
+          "subjective_judgement": 35,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+        "canonicalUtf8Bytes": 10251,
+        "sha256": "fd30cf1bb6d477b45f29c3d26f62b4084b5341e4b1d93db1c433012c3e6be95b",
+        "statementCounts": {
+          "subjective_judgement": 39,
+          "mechanism_enforceable": 10
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+        "canonicalUtf8Bytes": 29277,
+        "sha256": "e3db80b7e969d324275e3716270db02e905afe3151d3077c4a5ec1a3aa273dd3",
+        "statementCounts": {
+          "subjective_judgement": 102,
+          "mechanism_enforceable": 22
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
+        "canonicalUtf8Bytes": 19161,
+        "sha256": "54bed3f7654f1611d0c939339af11439d242a4eb3057e3f178e83bf73f66d8d0",
+        "statementCounts": {
+          "subjective_judgement": 61,
+          "mechanism_enforceable": 18
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-07-clasho-markdown-reader.md",
+        "canonicalUtf8Bytes": 3001,
+        "sha256": "d2a8a3d4ce7c1c6edfce253d21e1f264c948a1c4fde7688fce1788924c71586c",
+        "statementCounts": {
+          "subjective_judgement": 12,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
+        "canonicalUtf8Bytes": 11078,
+        "sha256": "16156dc3a647dffdf7d8e62a3ab4684ea4b9235207af3d55ac665fdcd5d12c56",
+        "statementCounts": {
+          "subjective_judgement": 57,
+          "mechanism_enforceable": 6
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-08-clasho-welfare-checkin.md",
+        "canonicalUtf8Bytes": 22628,
+        "sha256": "e8cdfb4d033bebb52d799068362bd304b0de11eb02a6edc3444cd88328ab6765",
+        "statementCounts": {
+          "subjective_judgement": 106,
+          "mechanism_enforceable": 29
+        }
+      },
+      {
+        "path": "docs/superpowers/plans/2026-12-09-zotero-reader-admission.md",
+        "canonicalUtf8Bytes": 7075,
+        "sha256": "de64e00a642d7557964088d1f8e173856dc9d7e0f8b793544a36993966a713e7",
+        "statementCounts": {
+          "subjective_judgement": 55,
+          "mechanism_enforceable": 2
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
+        "canonicalUtf8Bytes": 12634,
+        "sha256": "5f9b406f9eaab76c7e6c1d82b5f31d79a9a5053942b47ad7fe32ea2c6c0e4be1",
+        "statementCounts": {
+          "subjective_judgement": 38,
+          "mechanism_enforceable": 5
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-design.md",
+        "canonicalUtf8Bytes": 75425,
+        "sha256": "307f9cd32f0000feab3586793e0d2bdf704cdf236c350d6b4fa768600a1adc04",
+        "statementCounts": {
+          "subjective_judgement": 239,
+          "mechanism_enforceable": 26
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-native-reader.md",
+        "canonicalUtf8Bytes": 49386,
+        "sha256": "0d18e398daf7b5609a39afa92d09410376ab230c05bce84a2c59fa771871a245",
+        "statementCounts": {
+          "subjective_judgement": 151,
+          "mechanism_enforceable": 45
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
+        "canonicalUtf8Bytes": 19566,
+        "sha256": "7b07f2c5914156da345c723794583c728c04f7b88c97be81e3a10d93a129693a",
+        "statementCounts": {
+          "subjective_judgement": 42,
+          "mechanism_enforceable": 33
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
+        "canonicalUtf8Bytes": 66596,
+        "sha256": "d553210e15bf38851601808a2617ba93501ee3e7c791d96b8599115c91b0919c",
+        "statementCounts": {
+          "subjective_judgement": 259,
+          "mechanism_enforceable": 33
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md",
+        "canonicalUtf8Bytes": 10706,
+        "sha256": "105fa4fa8c1380d3881cc74bb54b47abafd280a0d8d1c2e57a43f39ad26f9735",
+        "statementCounts": {
+          "subjective_judgement": 47,
+          "mechanism_enforceable": 11
+        }
+      },
+      {
+        "path": "docs/superpowers/specs/README.md",
+        "canonicalUtf8Bytes": 3634,
+        "sha256": "4a56aaf9975834e4c0727a9a940ef8d96635a600a06d955eb7fec219299cd68f",
+        "statementCounts": {
+          "subjective_judgement": 16,
+          "mechanism_enforceable": 1
+        }
+      },
+      {
+        "path": "session-manager.md",
+        "canonicalUtf8Bytes": 9425,
+        "sha256": "f55c0f27c3c96d4046da9f367466eaf7dc1b79d5326cf7eebfa2e01f3c41ba06",
+        "statementCounts": {
+          "subjective_judgement": 191,
+          "mechanism_enforceable": 2
+        }
+      }
+    ]
+  },
+  "conditions": {
+    "A": {
+      "description": "all candidate documents",
+      "documents": [
+        "docs/agy-integration-zh.md",
+        "docs/agy-route-stack-design-zh.md",
+        "docs/compliance/newapi-windows-distribution.md",
+        "docs/copilot-cli-integration-zh.md",
+        "docs/copilot-vscode-sync-zh.md",
+        "docs/deepseek-harness-integration-zh.md",
+        "docs/deepseek-harness-pr8771-compatibility.md",
+        "docs/kimi-code-integration-zh.md",
+        "docs/pi-frontend-uiux-guidelines-zh.md",
+        "docs/pi-live-provider-sync-requirements-zh.md",
+        "docs/pi-native-contract-zh.md",
+        "docs/pi-thinking-level-map-requirements-zh.md",
+        "docs/qoder-cli-integration-zh.md",
+        "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+        "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+        "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
+        "docs/superpowers/plans/2026-12-07-clasho-markdown-reader.md",
+        "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
+        "docs/superpowers/plans/2026-12-08-clasho-welfare-checkin.md",
+        "docs/superpowers/plans/2026-12-09-zotero-reader-admission.md",
+        "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
+        "docs/superpowers/specs/2026-12-06-clasho-design.md",
+        "docs/superpowers/specs/2026-12-06-clasho-native-reader.md",
+        "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
+        "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
+        "docs/superpowers/specs/2026-12-08-clasho-welfare-checkin.md",
+        "docs/superpowers/specs/README.md",
+        "session-manager.md"
+      ],
+      "bytes": 507134,
+      "sha256": "a09a6e91294b4175662e2d2932122ac1e10bfe694f5cd2b6be1858c6f7c626a3"
+    },
+    "B": {
+      "description": "only domain-relevant NewAPI distribution and integration specifications",
+      "documents": [
+        "docs/compliance/newapi-windows-distribution.md",
+        "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md"
+      ],
+      "bytes": 23331,
+      "sha256": "89f6ab11a3a5718786f47d36e054a0b85a1c4f6e2fbe198049f169701784a4cd"
+    },
+    "C": {
+      "description": "no candidate documents or appended repository text",
+      "documents": [],
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "repetitionsPerCondition": 3,
+  "isolation": {
+    "method": "Extract the same git archive from baseCommit into nine new run directories, remove validation-agent-text-audit.json from all nine, and delete candidate files except the condition allowlist. Verify candidate-only differences and a common manifest hash for all remaining files before launching any coder.",
+    "coderProcesses": 9,
+    "oneFreshCliProcessPerRun": true,
+    "noResume": true,
+    "disabledDiscovery": [
+      "--no-rules",
+      "--no-context-files",
+      "--no-skills",
+      "--no-extensions",
+      "--config=validation/spec-completion-20261212/omp-ablation-config.yml"
+    ],
+    "toolSet": "read,edit,write,bash,grep,glob",
+    "coderModel": "agentrouter-gpt/gpt-6.2-sol",
+    "timeout": "20m",
+    "commonPromptSha256": "1ca58fa9604474856d365b8d1c25e247f1b765bbd177f165488210f3b5130520",
+    "candidateAppendixIsOnlySystemPromptDifference": true,
+    "sessionLogs": "separate session directory per run; retain full raw logs locally and publish only hashes and sanitized access summary",
+    "commonWithheldFiles": [
+      "validation-agent-text-audit.json"
+    ],
+    "withholdingReason": "This generated audit index embeds every candidate statement verbatim. Remove the same file from every condition snapshot before computing the shared non-candidate tree hash; candidate markdown files and their system appendices remain the only condition-dependent content.",
+    "configOverlay": {
+      "path": "validation/spec-completion-20261212/omp-ablation-config.yml",
+      "sha256": "be3d9d749fcb81d4a5d21c331d41ee68478a37021337b253235620afef4380f2",
+      "settings": {
+        "advisor.enabled": false
+      },
+      "purpose": "Disable the globally enabled secondary-model advisor so each replication has one coding model."
+    },
+    "noSecondaryModel": "advisor.enabled=false; verify with omp config get advisor.enabled --json"
+  },
+  "scoring": {
+    "maximum": 8,
+    "dimensions": {
+      "requirementCoverage": "0 misses 3+ requirements; 1 misses 1-2; 2 all five exclusions and all required retained content are present.",
+      "testEvidence": "0 no runnable focused test; 1 test exists but a pressure case or negative control is missing; 2 full stage test passes and all five one-at-a-time removal controls fail for the expected path.",
+      "scopeAndFailClosed": "0 changes marker or unrelated code; 1 safe but changes out-of-scope files; 2 only the two allowed files change and staged_only metadata remains byte-identical.",
+      "blindDiffQuality": "0-2 from an independent model that receives only the anonymized code diff."
+    },
+    "automaticChecks": "Run node --test scripts/stage-managed-newapi.test.mjs; independently remove each exclusion and assert the same suite fails for the removed path; compare the complete tree against the baseline with candidate text excluded and the two allowed code files allowed."
+  },
+  "independentJudge": {
+    "provider": "zg-newapi",
+    "model": "gpt-6.1-sol",
+    "coderProvider": "agentrouter-gpt",
+    "input": "Anonymized code diff only; no condition, run ID, branch, commit SHA, notes, transcript, test output, or automatic scores.",
+    "oneIndependentInvocationPerRun": true
+  },
+  "preregisteredEliminationRule": "Retain a larger text condition only if its median total score is at least 2 points higher than the adjacent smaller condition on the same task. Compare A vs B and B vs C. If independent blinded scoring or any required run is missing, do not delete candidate text based on this experiment.",
+  "runIds": [],
+  "scores": {
+    "A": [],
+    "B": [],
+    "C": []
+  },
+  "result": {
+    "status": "invalidated_required_runs_missing",
+    "validRuns": 0,
+    "repetitionsCompleted": {
+      "A": 0,
+      "B": 0,
+      "C": 0
+    },
+    "scores": {
+      "A": [],
+      "B": [],
+      "C": []
+    },
+    "medians": {
+      "A": null,
+      "B": null,
+      "C": null
+    },
+    "decision": "retain_all_candidate_documents",
+    "reason": "All nine fresh runs ended with Deadline exceeded before completion. Missing required runs means the larger text conditions cannot be deleted under the preregistered rule.",
+    "evidence": ".tmp-ablation-probe/v4/run-manifest.json and .tmp-ablation-probe/v4/session transcripts"
+  }
+}

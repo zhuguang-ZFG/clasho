@@ -19,13 +19,16 @@ test("inventory is bounded to repository agent-facing candidate documents", asyn
   assert.ok(report.documents.length >= 27);
   assert.ok(report.documents.every((doc) => doc.bytes > 0 && doc.lines > 0));
   assert.ok(report.documents.every((doc) => /\.(md|mdc)$/i.test(doc.file)));
-  assert.equal(report.blindAblation.repetitionsPerCondition, 3);
-  assert.equal(report.blindAblation.minimumMedianDelta, 2);
-  assert.equal(report.blindAblation.tasks.length, 2);
+  assert.equal(report.blindAblation.status, "invalidated_no_deletion");
+  assert.equal(report.blindAblation.validRuns, 0);
+  assert.deepEqual(report.blindAblation.scores, { A: [], B: [], C: [] });
   assert.equal(report.accessEvidence.conversationTranscriptAvailable, false);
   assert.deepEqual(report.accessEvidence.agentInstructionFilesFound, []);
-  assert.equal(report.blindAblation.result.status, "blocked");
-  assert.equal(report.blindAblation.result.execution.isolatedRunsStarted, 0);
+  assert.equal(report.blindAblation.decision, "retain_all_28_documents");
+  assert.match(
+    report.blindAblation.scorecard,
+    /agent-text-ablation-scorecard\.json$/,
+  );
   assert.ok(
     report.documents.every((doc) =>
       doc.statements.every(
@@ -86,6 +89,24 @@ test("checked-in audit card matches the current inventory and classifications", 
   const actual = await auditAgentText();
   expected.generatedAt = actual.generatedAt;
   assert.deepEqual(expected, actual);
+});
+
+test("incomplete blind ablation cannot authorize document deletion", async () => {
+  const scorecard = JSON.parse(
+    await readFile(
+      resolve(
+        root,
+        "validation/spec-completion-20261212/agent-text-ablation-scorecard.json",
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(scorecard.decision, "retain_all_candidate_documents");
+  assert.deepEqual(scorecard.deletionDecision.deletedFiles, []);
+  assert.equal(scorecard.scoring.medians.A, null);
+  assert.equal(scorecard.scoring.medians.B, null);
+  assert.equal(scorecard.scoring.medians.C, null);
+  assert.equal(scorecard.inventory.currentDocumentCount, 28);
 });
 
 test("inventory includes ignored agent files but skips vendor trees and user guides", async () => {
