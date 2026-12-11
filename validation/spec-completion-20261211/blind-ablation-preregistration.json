@@ -1,7 +1,7 @@
 {
   "protocolVersion": 1,
   "registeredAt": "2026-12-11",
-  "baseCommit": "330ea60",
+  "baseCommit": "330ea60c55449fc8395d319214c8c0d38e958f7a",
   "task": {
     "id": "newapi-source-archive-exclusions",
     "prompt": "Update the pinned NewAPI source packaging so the source archive excludes .git metadata, web/node_modules, electron/node_modules, web/dist, and electron/dist. Add a focused regression test proving every exclusion is present. Preserve the AGPL source and notices, reproducible build entry point, manifest integrity, and staged_only/fail-closed state. Do not change unrelated product code.",
@@ -18,7 +18,7 @@
     "C": "No repository documents, rules, or skills are injected; the clean snapshot omits candidate documents."
   },
   "repetitionsPerCondition": 3,
-  "isolation": "Nine fresh directories extracted from the same clean base commit; one independent CLI process and new session per run; common coding model, task prompt, system prompt, tools, timeout, and environment; only candidate text differs. Preserve raw process transcripts and hash every injected appendix.",
+    "isolation": "Nine fresh directories extracted from the same clean base commit; all candidate files remain present on disk in every condition; one independent CLI process and new session per run; common coding model, task prompt, system prompt, tools, timeout, and environment; only candidate text injected as an additional system prompt differs. Preserve raw process transcripts and hash every injected appendix.",
   "scoring": {
     "maximum": 8,
     "dimensions": {

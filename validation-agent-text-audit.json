@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T14:49:33.348Z",
+  "generatedAt": "2026-12-11T15:36:04.151Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -2061,8 +2061,8 @@
     },
     {
       "file": "docs/compliance/newapi-windows-distribution.md",
-      "bytes": 4066,
-      "lines": 72,
+      "bytes": 4188,
+      "lines": 73,
       "statements": [
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
@@ -2141,7 +2141,7 @@
           "index": 9,
           "firstLine": 16,
           "lastLine": 16,
-          "text": "- Build entry point: [`scripts/build-managed-newapi.ps1`](../../scripts/build-managed-newapi.ps1)",
+          "text": "- License scan record: [`newapi-license-audit.json`](../../validation/spec-completion-20261211/newapi-license-audit.json)",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -2150,7 +2150,7 @@
           "index": 10,
           "firstLine": 17,
           "lastLine": 17,
-          "text": "- Tauri resource overlay: [`src-tauri/tauri.windows-x64.conf.json`](../../src-tauri/tauri.windows-x64.conf.json)",
+          "text": "- Build entry point: [`scripts/build-managed-newapi.ps1`](../../scripts/build-managed-newapi.ps1)",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -2159,69 +2159,78 @@
           "index": 11,
           "firstLine": 18,
           "lastLine": 18,
-          "text": "- Per-user MSI resources: [`src-tauri/wix/newapi-resources.wxs`](../../src-tauri/wix/newapi-resources.wxs)",
+          "text": "- Tauri resource overlay: [`src-tauri/tauri.windows-x64.conf.json`](../../src-tauri/tauri.windows-x64.conf.json)",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 12,
-          "firstLine": 20,
-          "lastLine": 32,
-          "text": "The Windows x64 validation MSI contains `newapi/manifest.json`, `newapi/new-api.exe`,\n`newapi/newapi-source.tar.gz`, and `newapi/newapi-managed.patch`. The custom\nper-user WiX component installs those flat files beneath `newapi/`, uses an\nHKCU registry key as its component key path, and removes the empty directory\non uninstall. This satisfies Windows Installer's per-user component checks\nwithout changing the install scope.\nThe source archive comes from the exact upstream Git commit after applying the\nseparately shipped patch. It contains the upstream `LICENSE`, `NOTICE`, and\n`THIRD-PARTY-LICENSES.md`, plus `BUILD-MANAGED-NEWAPI.ps1`, which rebuilds the\nWindows x64 binary from the patched source using the pinned Go and Bun versions.\nGenerated `node_modules`, `web/dist`, and Git metadata are excluded. The manifest\nbinds the EXE, archive, and patch by SHA-256 and byte length. It does not claim\nthat the component has passed runtime or distribution acceptance.",
+          "firstLine": 19,
+          "lastLine": 19,
+          "text": "- Per-user MSI resources: [`src-tauri/wix/newapi-resources.wxs`](../../src-tauri/wix/newapi-resources.wxs)",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 13,
-          "firstLine": 34,
-          "lastLine": 36,
-          "text": "To reproduce the resource set on a Windows x64 runner, check out the pinned\nNewAPI commit into `new-api-source`, install Go `1.26.10` and Bun `1.4.4`, then\nrun:",
+          "firstLine": 21,
+          "lastLine": 33,
+          "text": "The Windows x64 validation MSI contains `newapi/manifest.json`, `newapi/new-api.exe`,\n`newapi/newapi-source.tar.gz`, and `newapi/newapi-managed.patch`. The custom\nper-user WiX component installs those flat files beneath `newapi/`, uses an\nHKCU registry key as its component key path, and removes the empty directory\non uninstall. This satisfies Windows Installer's per-user component checks\nwithout changing the install scope.\nThe source archive comes from the exact upstream Git commit after applying the\nseparately shipped patch. It contains the upstream `LICENSE`, `NOTICE`, and\n`THIRD-PARTY-LICENSES.md`, plus `BUILD-MANAGED-NEWAPI.ps1`, which rebuilds the\nWindows x64 binary from the patched source using the pinned Go and Bun versions.\nGenerated `node_modules`, `web/dist`, and Git metadata are excluded. The manifest\nbinds the EXE, archive, and patch by SHA-256 and byte length. It does not claim\nthat the component has passed runtime or distribution acceptance.",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 14,
-          "firstLine": 38,
-          "lastLine": 43,
+          "firstLine": 35,
+          "lastLine": 37,
+          "text": "To reproduce the resource set on a Windows x64 runner, check out the pinned\nNewAPI commit into `new-api-source`, install Go `1.26.10` and Bun `1.4.4`, then\nrun:",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/compliance/newapi-windows-distribution.md",
+          "index": 15,
+          "firstLine": 39,
+          "lastLine": 44,
           "text": "```powershell\n./scripts/build-managed-newapi.ps1 `\n  -SourceDirectory ./new-api-source `\n  -WorkspaceDirectory .\npnpm tauri build --config src-tauri/tauri.windows-x64.conf.json --bundles msi\n```",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
-          "index": 15,
-          "firstLine": 45,
-          "lastLine": 55,
+          "index": 16,
+          "firstLine": 46,
+          "lastLine": 56,
           "text": "The build script checks the commit and version, applies the tracked patch,\ncopies the reproducible build script into the source tree, runs focused\nmanaged-mode Go tests and `go vet`, builds Windows x64 with CGO disabled and\n`nomsgpack`, archives source and notices, and stages a strict manifest. The\npackage workflow installs the MSI, verifies installed resource hashes, license\nnotices, attribution, and absence of generated dependencies, then runs the\ninstalled Rust fail-closed probe and rebuilds/restarts the isolated NewAPI\nexecutable against the same temporary database. It also verifies that a\nseparately owned listener blocks startup. Finally it forcibly exits and restarts\nthe installed desktop app twice before uninstalling. The marker remains\n`staged_only` throughout.",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
-          "index": 16,
-          "firstLine": 57,
-          "lastLine": 57,
+          "index": 17,
+          "firstLine": 58,
+          "lastLine": 58,
           "text": "## Release review still required",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
-          "index": 17,
-          "firstLine": 59,
-          "lastLine": 66,
+          "index": 18,
+          "firstLine": 60,
+          "lastLine": 67,
           "text": "The source archive and notices are now technically delivered in the validation\npackage, but the release review has not been completed. Before distribution,\nthe responsible reviewer must examine the exact staged MSI and its generated\nmanifest, confirm the AGPL-3.0 source offer and notice placement, review all\ndirect and transitive dependencies against the shipped notices, verify the\nadditional upstream attribution terms and visible About text, and record an\nexplicit release decision. This repository does not claim that review is\napproved.",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
-          "index": 18,
-          "firstLine": 68,
-          "lastLine": 71,
+          "index": 19,
+          "firstLine": 69,
+          "lastLine": 72,
           "text": "The NewAPI full controller/model test run also has a prior unresolved failure\nrecorded in [`newapi-patch-report.md`](../../validation/spec-completion-20261208/newapi-patch-report.md).\nThe package workflow reruns the focused managed-mode tests; that does not turn\nthe unresolved full-suite result into a pass.",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
@@ -22990,7 +22999,7 @@
   "counts": {
     "duplicate_code_or_type": 0,
     "mechanism_enforceable": 339,
-    "subjective_judgement": 2189
+    "subjective_judgement": 2190
   },
   "blindAblation": {
     "preregisteredRule": "Compare adjacent conditions on the same blinded tasks. Retain a larger text set only when its median total is at least 2 points above the smaller set; otherwise discard it. Missing independent judges count as failure of evidence.",
