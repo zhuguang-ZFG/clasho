@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "auditedAt": "2026-12-11",
+  "source": {
+    "project": "QuantumNous/new-api",
+    "version": "v1.0.0-rc.52",
+    "commit": "04dfcbb7128982d78b63a2ecb15f6d20c7305f44",
+    "declaredLicense": "AGPL-3.0",
+    "requiredNotices": ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.md"]
+  },
+  "packageEvidence": {
+    "archivePath": "newapi/newapi-source.tar.gz",
+    "archiveExcludes": [".git", "web/node_modules", "electron/node_modules", "web/dist", "electron/dist"],
+    "reproducibleBuildScript": "BUILD-MANAGED-NEWAPI.ps1",
+    "acceptanceState": "staged_only",
+    "runtimeEnabled": false,
+    "packageAccepted": false
+  },
+  "scan": {
+    "tool": "go-licenses v1.6.0",
+    "command": "go-licenses save --ignore=github.com/QuantumNous/new-api/... --save_path <temporary> .",
+    "status": "blocked_on_unknown_transitive_entries",
+    "unknownEntries": [
+      {
+        "module": "github.com/QuantumNous/new-api/{relaykit,pluginkit,tokenkit}",
+        "classification": "in-repository module; covered by the pinned upstream AGPL-3.0 source and NOTICE, but requires maintainer confirmation"
+      },
+      {
+        "module": "github.com/segmentio/asm v1.2.1",
+        "classification": "upstream repository metadata reports MIT-0; vendored module LICENSE exists, but go-licenses did not associate subpackages"
+      },
+      {
+        "module": "modernc.org/mathutil v1.7.1",
+        "classification": "module LICENSE is BSD-3-Clause; go-licenses did not associate the module"
+      }
+    ],
+    "warnings": [
+      "go-licenses cannot inspect assembly-only files for dependency edges"
+    ]
+  },
+  "releaseDecision": {
+    "status": "pending_responsible_review",
+    "requiredActions": [
+      "Confirm the license treatment of the in-repository modules with the upstream maintainer or legal reviewer",
+      "Add or approve notices for the resolved transitive modules and any dependency edges missed by the scanner",
+      "Record an explicit release decision against the exact staged MSI and manifest"
+    ],
+    "distributionAllowed": false
+  }
+}

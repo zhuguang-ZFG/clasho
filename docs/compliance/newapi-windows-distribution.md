@@ -13,6 +13,7 @@ release review below has an approved result.
 - Source commit: `04dfcbb7128982d78b63a2ecb15f6d20c7305f44`
 - Declared license: AGPL-3.0
 - Clasho changes: [`validation/phase0/patches/newapi-managed.patch`](../../validation/phase0/patches/newapi-managed.patch)
+- License scan record: [`newapi-license-audit.json`](../../validation/spec-completion-20261211/newapi-license-audit.json)
 - Build entry point: [`scripts/build-managed-newapi.ps1`](../../scripts/build-managed-newapi.ps1)
 - Tauri resource overlay: [`src-tauri/tauri.windows-x64.conf.json`](../../src-tauri/tauri.windows-x64.conf.json)
 - Per-user MSI resources: [`src-tauri/wix/newapi-resources.wxs`](../../src-tauri/wix/newapi-resources.wxs)
