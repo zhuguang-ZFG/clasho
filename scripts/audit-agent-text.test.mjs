@@ -25,7 +25,10 @@ test("inventory is bounded to repository agent-facing candidate documents", asyn
   assert.equal(report.accessEvidence.conversationTranscriptAvailable, false);
   assert.deepEqual(report.accessEvidence.agentInstructionFilesFound, []);
   assert.equal(report.blindAblation.decision, "retain_all_28_documents");
-  assert.match(report.blindAblation.scorecard, /agent-text-ablation-scorecard\.json$/);
+  assert.match(
+    report.blindAblation.scorecard,
+    /agent-text-ablation-scorecard\.json$/,
+  );
   assert.ok(
     report.documents.every((doc) =>
       doc.statements.every(
@@ -91,7 +94,10 @@ test("checked-in audit card matches the current inventory and classifications", 
 test("incomplete blind ablation cannot authorize document deletion", async () => {
   const scorecard = JSON.parse(
     await readFile(
-      resolve(root, "validation/spec-completion-20261212/agent-text-ablation-scorecard.json"),
+      resolve(
+        root,
+        "validation/spec-completion-20261212/agent-text-ablation-scorecard.json",
+      ),
       "utf8",
     ),
   );
