@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { auditAgentText, collectAgentTextFiles } from "./audit-agent-text.mjs";
+import {
+  archiveManagedNewApiSource,
+  sourceArchiveExcludes,
+} from "./archive-managed-newapi-source.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -147,4 +152,53 @@ test("per-user MSI installs flat NewAPI files with registry key path and folder 
   assert.equal((wix.match(/KeyPath="yes"/g) ?? []).length, 5);
   assert.match(wix, /RegistryKey Root="HKCU"/);
   assert.match(wix, /RemoveFolder[^>]+Directory="NewApiResourceDirectory"/);
+});
+
+test("NewAPI source archives exclude generated dependency and build trees", async (t) => {
+  const fixture = await mkdtemp(join(tmpdir(), "newapi-source-archive-"));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const source = join(fixture, "source");
+  const archive = join(fixture, "newapi-source.tar.gz");
+  const included = [
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-LICENSES.md",
+    "go.mod",
+    "BUILD-MANAGED-NEWAPI.ps1",
+    "main.go",
+  ];
+  const excluded = [
+    ".git/config",
+    "web/node_modules/pkg/index.js",
+    "electron/node_modules/pkg/index.js",
+    "web/dist/index.html",
+    "electron/dist/index.html",
+  ];
+  for (const file of [...included, ...excluded]) {
+    const target = join(source, file);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, file, "utf8");
+  }
+
+  assert.deepEqual(
+    [
+      ...new Set(sourceArchiveExcludes.map((pattern) => pattern.split("/")[1])),
+    ].sort(),
+    [".git", "electron", "web"],
+  );
+  await archiveManagedNewApiSource(source, archive);
+  const entries = execFileSync("tar", ["-tzf", archive], {
+    encoding: "utf8",
+  })
+    .split(/\r?\n/)
+    .filter(Boolean);
+  for (const file of included) {
+    assert.ok(entries.includes(`./${file}`), `archive must include ${file}`);
+  }
+  for (const file of excluded) {
+    assert.ok(
+      !entries.includes(`./${file}`),
+      `archive must exclude generated file ${file}`,
+    );
+  }
 });

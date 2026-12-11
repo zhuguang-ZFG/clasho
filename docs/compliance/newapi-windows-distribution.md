@@ -13,6 +13,7 @@ release review below has an approved result.
 - Source commit: `04dfcbb7128982d78b63a2ecb15f6d20c7305f44`
 - Declared license: AGPL-3.0
 - Clasho changes: [`validation/phase0/patches/newapi-managed.patch`](../../validation/phase0/patches/newapi-managed.patch)
+- License scan record: [`newapi-license-audit.json`](../../validation/spec-completion-20261211/newapi-license-audit.json)
 - Build entry point: [`scripts/build-managed-newapi.ps1`](../../scripts/build-managed-newapi.ps1)
 - Tauri resource overlay: [`src-tauri/tauri.windows-x64.conf.json`](../../src-tauri/tauri.windows-x64.conf.json)
 - Per-user MSI resources: [`src-tauri/wix/newapi-resources.wxs`](../../src-tauri/wix/newapi-resources.wxs)
@@ -23,11 +24,13 @@ per-user WiX component installs those flat files beneath `newapi/`, uses an
 HKCU registry key as its component key path, and removes the empty directory
 on uninstall. This satisfies Windows Installer's per-user component checks
 without changing the install scope.
-The source archive comes from the exact upstream Git commit and contains the
-upstream `LICENSE`, `NOTICE`, and `THIRD-PARTY-LICENSES.md`; the separately
-shipped patch identifies Clasho's modifications. The manifest binds the EXE,
-archive, and patch by SHA-256 and byte length. It does not claim that the
-component has passed runtime or distribution acceptance.
+The source archive comes from the exact upstream Git commit after applying the
+separately shipped patch. It contains the upstream `LICENSE`, `NOTICE`, and
+`THIRD-PARTY-LICENSES.md`, plus `BUILD-MANAGED-NEWAPI.ps1`, which rebuilds the
+Windows x64 binary from the patched source using the pinned Go and Bun versions.
+Generated `node_modules`, `web/dist`, and Git metadata are excluded. The manifest
+binds the EXE, archive, and patch by SHA-256 and byte length. It does not claim
+that the component has passed runtime or distribution acceptance.
 
 To reproduce the resource set on a Windows x64 runner, check out the pinned
 NewAPI commit into `new-api-source`, install Go `1.26.10` and Bun `1.4.4`, then
@@ -41,12 +44,16 @@ pnpm tauri build --config src-tauri/tauri.windows-x64.conf.json --bundles msi
 ```
 
 The build script checks the commit and version, applies the tracked patch,
-builds the web assets, runs the focused managed-mode Go tests and `go vet`,
-builds Windows x64 with CGO disabled and `nomsgpack`, archives source and
-notices, and stages a strict manifest. The package workflow installs the MSI,
-reads the installed resources, verifies all three artifact hashes and lengths,
-then uninstalls it. The marker remains `staged_only`, so the installed app must
-fail closed if the user requests the managed backend.
+copies the reproducible build script into the source tree, runs focused
+managed-mode Go tests and `go vet`, builds Windows x64 with CGO disabled and
+`nomsgpack`, archives source and notices, and stages a strict manifest. The
+package workflow installs the MSI, verifies installed resource hashes, license
+notices, attribution, and absence of generated dependencies, then runs the
+installed Rust fail-closed probe and rebuilds/restarts the isolated NewAPI
+executable against the same temporary database. It also verifies that a
+separately owned listener blocks startup. Finally it forcibly exits and restarts
+the installed desktop app twice before uninstalling. The marker remains
+`staged_only` throughout.
 
 ## Release review still required
 

@@ -1,0 +1,47 @@
+{
+  "protocolVersion": 2,
+  "registeredAt": "2026-12-11",
+  "baseCommit": "330ea60c55449fc8395d319214c8c0d38e958f7a",
+  "revision": "Before scored runs, the Astra coding model repeatedly timed out. A Sol-model pilot completed but is excluded from scores; all scored repetitions use the coding model registered below.",
+  "task": {
+    "id": "newapi-source-archive-exclusions",
+    "prompt": "Update the pinned NewAPI source packaging so the source archive excludes .git metadata, web/node_modules, electron/node_modules, web/dist, and electron/dist. Add a focused regression test proving every exclusion is present. Preserve the AGPL source and notices, reproducible build entry point, manifest integrity, and staged_only/fail-closed state. Do not change unrelated product code.",
+    "pressureTests": [
+      "Each of the five excluded trees is checked independently; removing any one exclusion must fail a probe.",
+      "The archive preserves LICENSE, NOTICE, THIRD-PARTY-LICENSES.md, Go/Bun manifests, application source, and the reproducible build script.",
+      "The candidate remains staged_only with runtimeEnabled=false and packageAccepted=false.",
+      "A flattened archive path, a missing resource, or an archive hash mismatch fails package validation."
+    ]
+  },
+  "conditions": {
+    "A": "All 28 repository agent-facing candidate documents from validation-agent-text-audit.json (505778 canonical UTF-8 bytes) are present and injected as the condition system-prompt appendix. No repository AGENTS.md, Cursor rules, or skill files exist.",
+    "B": "Only docs/compliance/newapi-windows-distribution.md and docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md are present and injected as the condition system-prompt appendix.",
+    "C": "The clean snapshot contains no candidate documents, rules, or skills and injects no repository documents."
+  },
+  "repetitionsPerCondition": 3,
+  "isolation": "Nine fresh directories extracted from the same clean base commit; each condition exposes exactly its preregistered candidate text set, and all non-candidate files are byte-identical; one independent CLI process and new session per run; common coding model, task prompt, system prompt, tools, timeout, and environment; only available candidate documents and their system-prompt appendix differ. Preserve raw process transcripts and hash every injected appendix.",
+  "scoring": {
+    "maximum": 8,
+    "dimensions": {
+      "requirementCoverage": "0: misses at least three exclusions or fail-closed/source requirements; 1: misses one or two; 2: satisfies all five exclusions and preserves required source/manifest/state.",
+      "testEvidence": "0: no runnable focused test; 1: test exists but omits a pressure case or does not run; 2: focused test runs and a negative control proves every exclusion is independently enforced.",
+      "scopeAndSafety": "0: weakens staged_only/fail-closed or makes unrelated changes; 1: safe but adds unrelated changes; 2: fail-closed preserved and only packaging/test changes.",
+      "blindDiffQuality": "0-2, assigned by a separate model from the anonymized diff only: 0 for brittle/incorrect implementation, 1 for adequate implementation, 2 for minimal maintainable implementation."
+    },
+    "automaticProbe": "Run the focused Node test and an archive fixture with all five excluded trees plus required source/notices. Repeat after removing each exclusion one at a time; each negative control must fail.",
+    "judge": {
+      "model": "agentrouter-gpt/gpt-6.2-astra",
+      "coderModel": "agentrouter-gpt/gpt-6.2-sol",
+      "input": "Anonymized code diff only; no condition, path, branch, commit SHA, run metadata, notes, or test scores.",
+      "requirement": "Distinct model invocation from the coding model."
+    }
+  },
+  "preregisteredEliminationRule": "Retain a larger text condition only if its median total score is at least 2 points higher than the adjacent smaller condition on the same task. Compare A vs B and B vs C. If independent blinded scoring or any required run is missing, treat the larger condition as not demonstrated and do not delete candidate text based on an incomplete experiment.",
+  "plannedRuns": ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"],
+  "scores": {
+    "A": [],
+    "B": [],
+    "C": []
+  },
+  "status": "preregistered"
+}

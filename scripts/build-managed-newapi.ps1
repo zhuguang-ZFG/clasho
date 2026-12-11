@@ -37,36 +37,14 @@ if ($LASTEXITCODE -ne 0) { throw 'Managed patch does not apply cleanly.' }
 git -C $source apply $patch
 if ($LASTEXITCODE -ne 0) { throw 'Could not apply the managed NewAPI patch.' }
 
-$env:VITE_REACT_APP_VERSION = $expectedVersion
-Push-Location (Join-Path $source 'web')
-try {
-  bun install --frozen-lockfile
-  if ($LASTEXITCODE -ne 0) { throw 'Bun dependency installation failed.' }
-  bun run build
-  if ($LASTEXITCODE -ne 0) { throw 'NewAPI web frontend build failed.' }
-} finally {
-  Pop-Location
-}
-
-$env:GOOS = 'windows'
-$env:GOARCH = 'amd64'
-$env:CGO_ENABLED = '0'
-$env:GOFLAGS = '-tags=nomsgpack'
-Push-Location $source
-try {
-  go test . ./controller ./model -run 'Test(ReadManagedBootstrap|ManagedListener|ManagedBootstrapRequiresInheritedPipe|ManagedSetup|ManagedModeRejectsAnonymousSetupRoute|ManagedRetryPolicy)' -count=1
-  if ($LASTEXITCODE -ne 0) { throw 'Pinned NewAPI managed regression tests failed.' }
-  go vet . ./controller ./model
-  if ($LASTEXITCODE -ne 0) { throw 'Pinned NewAPI go vet failed.' }
-  go build -trimpath -o $exe .
-  if ($LASTEXITCODE -ne 0) { throw 'Pinned Windows x64 NewAPI build failed.' }
-} finally {
-  Pop-Location
-}
+$sourceBuildScript = Join-Path $source 'BUILD-MANAGED-NEWAPI.ps1'
+Copy-Item -LiteralPath (Join-Path $workspace 'scripts/build-managed-newapi-from-source.ps1') -Destination $sourceBuildScript
+& $sourceBuildScript -OutputPath $exe
+if ($LASTEXITCODE -ne 0) { throw 'Pinned NewAPI source rebuild failed.' }
 
 # Deliver the exact checked-out source and its first-party license notices.
 # The separately shipped patch turns that pinned source into the executable.
-tar.exe -czf $archive --exclude=.git --exclude=web/node_modules -C $source .
+node (Join-Path $workspace 'scripts/archive-managed-newapi-source.mjs') --source $source --output $archive
 if ($LASTEXITCODE -ne 0) { throw 'Could not archive corresponding NewAPI source.' }
 
 node (Join-Path $workspace 'scripts/stage-managed-newapi.mjs') `
