@@ -6,8 +6,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $expectedCommit = '04dfcbb7128982d78b63a2ecb15f6d20c7305f44'
 $expectedVersion = 'v1.0.0-rc.52'
-$source = (Resolve-Path -LiteralPath $SourceDirectory).Path
-$workspace = (Resolve-Path -LiteralPath $WorkspaceDirectory).Path
+$sourcePath = Resolve-Path -LiteralPath $SourceDirectory -ErrorAction Stop
+$workspacePath = Resolve-Path -LiteralPath $WorkspaceDirectory -ErrorAction Stop
+$source = $sourcePath.Path
+$workspace = $workspacePath.Path
 $patch = Join-Path $workspace 'validation/phase0/patches/newapi-managed.patch'
 $output = Join-Path $workspace 'src-tauri/newapi'
 $temp = Join-Path $env:RUNNER_TEMP 'clasho-newapi-build'
@@ -20,10 +22,16 @@ if (-not (Test-Path -LiteralPath $env:RUNNER_TEMP -PathType Container)) {
 if (Test-Path -LiteralPath $output) {
   throw "Refusing to replace existing Tauri resources: $output"
 }
-if ((git -C $source rev-parse HEAD).Trim() -ne $expectedCommit) {
+$actualCommit = (& git -C $source rev-parse HEAD 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $expectedCommit) {
   throw 'NewAPI checkout does not match the pinned source commit.'
 }
-if ((Get-Content -LiteralPath (Join-Path $source 'VERSION') -Raw).Trim() -ne $expectedVersion) {
+$versionFile = Join-Path $source 'VERSION'
+if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
+  throw 'NewAPI checkout is missing its VERSION file.'
+}
+$actualVersion = (Get-Content -LiteralPath $versionFile -Raw | Out-String).Trim()
+if ($actualVersion -ne $expectedVersion) {
   throw 'NewAPI checkout version does not match the pinned version.'
 }
 

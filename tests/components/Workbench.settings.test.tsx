@@ -158,22 +158,28 @@ describe("workbench settings directory", () => {
         name: /workbench.managedBackendStart/,
       }),
     ).toBeDisabled();
-    expect(native.invoke).toHaveBeenCalledTimes(3);
+    expect(native.invoke).toHaveBeenCalledTimes(4);
     expect(native.invoke).toHaveBeenCalledWith("managed_newapi_status");
+    expect(native.invoke).toHaveBeenCalledWith("external_newapi_status");
     expect(native.invoke).toHaveBeenCalledWith("pi_takeover_status", {
       profileId: "default",
     });
   });
 
-  it("keeps external NewAPI unavailable and the managed start disabled without a bundle", async () => {
+  it("shows explicit external NewAPI controls while keeping managed start disabled without a bundle", async () => {
     openSettings();
 
     const backends = screen.getByRole("region", {
       name: "workbench.settingsGroups.backends.title",
     });
     expect(
-      within(backends).getByText("workbench.managedBackendExternalUnavailable"),
+      within(backends).getByText("workbench.externalNewApiNotConnected"),
     ).toBeInTheDocument();
+    expect(
+      within(backends).getByRole("button", {
+        name: "workbench.externalNewApiConnect",
+      }),
+    ).toBeDisabled();
     await waitFor(() =>
       expect(
         within(backends).getByRole("button", {
@@ -182,8 +188,8 @@ describe("workbench settings directory", () => {
       ).toBeDisabled(),
     );
     expect(
-      within(backends).queryByRole("button", { name: /connect|endpoint/i }),
-    ).not.toBeInTheDocument();
+      within(backends).getByLabelText("workbench.externalNewApiUrl"),
+    ).toBeInTheDocument();
   });
 
   it("opens actual compatibility owners and preserves their dirty leave guard", async () => {

@@ -5,7 +5,6 @@ import path from "node:path";
 import picomatch from "picomatch";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { auditAgentText } from "../../scripts/audit-agent-text.mjs";
 
 interface Step {
   id?: string;
@@ -350,8 +349,14 @@ describe("CI platform path coverage", () => {
 });
 
 describe("agent text audit path coverage", () => {
-  it("routes every inventoried agent-facing document through frontend checks", async () => {
-    const report = await auditAgentText();
+  it("routes every inventoried agent-facing document through frontend checks", () => {
+    const report = JSON.parse(
+      execFileSync("node", ["scripts/audit-agent-text.mjs"], {
+        cwd: root,
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+      }),
+    ) as { documents: Array<{ file: string }> };
     const matches = picomatch(filters.frontend, { dot: true });
     const uncovered = report.documents
       .map(({ file }) => file)
