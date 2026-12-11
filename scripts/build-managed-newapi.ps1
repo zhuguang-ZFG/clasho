@@ -26,13 +26,9 @@ $actualCommit = (& git -C $source rev-parse HEAD 2>$null | Out-String).Trim()
 if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $expectedCommit) {
   throw 'NewAPI checkout does not match the pinned source commit.'
 }
-$versionFile = Join-Path $source 'VERSION'
-if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
-  throw 'NewAPI checkout is missing its VERSION file.'
-}
-$actualVersion = (Get-Content -LiteralPath $versionFile -Raw | Out-String).Trim()
-if ($actualVersion -ne $expectedVersion) {
-  throw 'NewAPI checkout version does not match the pinned version.'
+$actualTag = (& git -C $source describe --tags --exact-match HEAD 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $actualTag -ne $expectedVersion) {
+  throw "NewAPI checkout tag '$actualTag' does not match the pinned version '$expectedVersion'."
 }
 
 New-Item -ItemType Directory -Path $temp | Out-Null
