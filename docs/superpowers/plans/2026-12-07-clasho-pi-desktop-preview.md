@@ -1,7 +1,5 @@
 # Clasho 首条 Pi 桌面预览 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 在阶段 0 四项门槛通过之后，用固定 Windows 桌面候选与隔离 Pi 配置档，跑通「建渠道 → 选模型 → 接管反代 → 真实文本／工具流 → 归因 → 恢复原路由」，并证明越权零转发、超时／取消语义与接管冲突拒写。
 
 **Architecture:** 复用阶段 0 已放行的受管 NewAPI 候选与实验观测手段；在 Clasho 桌面工作树上启用首条 Pi 产品链（非 HTML 原型）。Pi 使用独立 `PI_CODING_AGENT_DIR` 与 Clasho 私有活动代际指针；Caller key 只进受管子进程环境。本计划不验收 OMP、系统代理／TUN 联合、旧工具退役或芯舟。

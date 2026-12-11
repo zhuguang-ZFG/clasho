@@ -31,10 +31,10 @@ mod launch;
 #[cfg(windows)]
 #[allow(dead_code)] // consumed by the supervisor launcher
 mod port_owner;
-mod private_dir;
+pub(crate) mod private_dir;
 #[cfg(windows)]
 #[allow(dead_code)] // consumed by the supervisor launcher
-mod secret_store;
+pub(crate) mod secret_store;
 #[cfg(windows)]
 mod supervisor;
 #[cfg(not(windows))]

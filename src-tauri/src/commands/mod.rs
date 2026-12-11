@@ -12,6 +12,7 @@ mod custom_icon;
 mod deeplink;
 mod dsh;
 mod env;
+pub(crate) mod external_newapi;
 mod failover;
 mod global_proxy;
 mod hermes;

@@ -1,7 +1,5 @@
 # Clasho 阶段 0：隔离可行性 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 在不接管现有系统的前提下，证明托管初始化、同域渠道出站、防重放、Windows 网络恢复四项契约可实现。
 
 **Architecture:** 一个可恢复快照的 Windows x64 虚拟机运行固定版本的托管候选与验证程序；同一专用网络上的受控上游负责记录收到的请求、出口及故障阶段。四项分别出具运行证据，所有门槛通过后才开始 Clasho 的 Pi 产品链。

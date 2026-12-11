@@ -5,6 +5,7 @@ import path from "node:path";
 import picomatch from "picomatch";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { auditAgentText } from "../../scripts/audit-agent-text.mjs";
 
 interface Step {
   id?: string;
@@ -342,6 +343,17 @@ describe("CI platform path coverage", () => {
       /target_os\s*=\s*"macos"|target_vendor\s*=\s*"apple"|std::os::macos/;
     const uncovered = sources
       .filter(({ source }) => platform.test(source))
+      .map(({ file }) => file)
+      .filter((file) => !matches(file));
+    expect(uncovered).toEqual([]);
+  });
+});
+
+describe("agent text audit path coverage", () => {
+  it("routes every inventoried agent-facing document through frontend checks", async () => {
+    const report = await auditAgentText();
+    const matches = picomatch(filters.frontend, { dot: true });
+    const uncovered = report.documents
       .map(({ file }) => file)
       .filter((file) => !matches(file));
     expect(uncovered).toEqual([]);

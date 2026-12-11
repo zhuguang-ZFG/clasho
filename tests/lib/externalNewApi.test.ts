@@ -1,0 +1,99 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+
+import {
+  connectExternalNewApi,
+  disconnectExternalNewApi,
+  readExternalNewApiStatus,
+  refreshExternalNewApi,
+  setExternalNewApiChannelEnabled,
+} from "@/lib/api/externalNewApi";
+
+const snapshot = {
+  channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
+  totalChannels: 1,
+  quota: "123",
+  requestsPerMinute: "4",
+  tokensPerMinute: "5",
+};
+
+describe("external NewAPI commands", () => {
+  beforeEach(() => invokeMock.mockReset());
+
+  it("reads connection state without initiating a connection", async () => {
+    const status = { configured: true, baseUrl: "https://newapi.example.test" };
+    invokeMock.mockResolvedValue(status);
+
+    await expect(readExternalNewApiStatus()).resolves.toEqual(status);
+    expect(invokeMock).toHaveBeenCalledWith("external_newapi_status");
+  });
+
+  it("connects explicitly and returns only the typed channel snapshot", async () => {
+    invokeMock.mockResolvedValue(snapshot);
+
+    const result = await connectExternalNewApi(
+      "https://newapi.example.test",
+      "admin-session-token",
+    );
+
+    expect(invokeMock).toHaveBeenCalledWith("external_newapi_connect", {
+      baseUrl: "https://newapi.example.test",
+      accessToken: "admin-session-token",
+    });
+    expect(result.channels[0]).toEqual({
+      id: 7,
+      name: "Primary",
+      status: 1,
+      channelType: 2,
+    });
+    expect(JSON.stringify(result)).not.toContain("key");
+  });
+
+  it("refreshes, changes channel state, and disconnects through explicit commands", async () => {
+    invokeMock.mockResolvedValue(snapshot);
+    await refreshExternalNewApi();
+    expect(invokeMock).toHaveBeenLastCalledWith("external_newapi_refresh");
+
+    await setExternalNewApiChannelEnabled(7, false);
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      "external_newapi_set_channel_enabled",
+      { channelId: 7, enabled: false },
+    );
+
+    const status = { configured: false, baseUrl: null };
+    invokeMock.mockResolvedValue(status);
+    await expect(disconnectExternalNewApi()).resolves.toEqual(status);
+    expect(invokeMock).toHaveBeenLastCalledWith("external_newapi_disconnect");
+  });
+
+  it("rejects malformed status and snapshots", async () => {
+    invokeMock.mockResolvedValue({ configured: true, baseUrl: 9 });
+    await expect(readExternalNewApiStatus()).rejects.toThrow(
+      "external_newapi_status_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      configured: false,
+      baseUrl: null,
+      token: "secret",
+    });
+    await expect(readExternalNewApiStatus()).rejects.toThrow(
+      "external_newapi_status_invalid",
+    );
+
+    invokeMock.mockResolvedValue({ ...snapshot, channels: [{ id: "7" }] });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      extra: "not part of the contract",
+    });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+  });
+});
