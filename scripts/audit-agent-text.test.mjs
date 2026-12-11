@@ -103,12 +103,12 @@ test("inventory includes ignored agent files but skips vendor trees and user gui
   }
 });
 
-test("Tauri preserves the newapi resource directory expected by the runtime", async () => {
+test("Tauri flattens staged NewAPI files into the runtime resource directory", async () => {
   const config = JSON.parse(
     await readFile(
       resolve(root, "src-tauri/tauri.windows-x64.conf.json"),
       "utf8",
     ),
   );
-  assert.deepEqual(config.bundle.resources, { "newapi/": "newapi/" });
+  assert.deepEqual(config.bundle.resources, { "newapi/**/*": "newapi/" });
 });

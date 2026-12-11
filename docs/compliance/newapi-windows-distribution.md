@@ -17,7 +17,9 @@ release review below has an approved result.
 - Tauri resource overlay: [`src-tauri/tauri.windows-x64.conf.json`](../../src-tauri/tauri.windows-x64.conf.json)
 
 The Windows x64 validation MSI contains `newapi/manifest.json`, `newapi/new-api.exe`,
-`newapi/source/newapi-source.tar.gz`, and `newapi/source/newapi-managed.patch`.
+`newapi/newapi-source.tar.gz`, and `newapi/newapi-managed.patch`. The resource
+glob flattens files into the `newapi/` directory, avoiding nested MSI resource
+directories while preserving the runtime root.
 The source archive comes from the exact upstream Git commit and contains the
 upstream `LICENSE`, `NOTICE`, and `THIRD-PARTY-LICENSES.md`; the separately
 shipped patch identifies Clasho's modifications. The manifest binds the EXE,

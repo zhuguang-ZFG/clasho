@@ -149,10 +149,9 @@ export async function stageManagedNewApi({
   let published = false;
   try {
     await mkdir(temporary, { recursive: false, mode: 0o700 });
-    await mkdir(join(temporary, 'source'), { recursive: false, mode: 0o700 });
     await writeExclusive(join(temporary, executableName), executable.bytes, 0o700);
-    await writeExclusive(join(temporary, 'source', sourceArchiveName), source.bytes, 0o600);
-    await writeExclusive(join(temporary, 'source', patchName), patchInput.bytes, 0o600);
+    await writeExclusive(join(temporary, sourceArchiveName), source.bytes, 0o600);
+    await writeExclusive(join(temporary, patchName), patchInput.bytes, 0o600);
 
     const manifest = {
       schemaVersion: 1,
@@ -165,10 +164,10 @@ export async function stageManagedNewApi({
       executableByteLength: executable.bytes.length,
       executableFormat: pe.format,
       architecture: pe.architecture,
-      sourceArchivePath: `source/${sourceArchiveName}`,
+      sourceArchivePath: sourceArchiveName,
       sourceArchiveSha256: sha256(source.bytes),
       sourceArchiveByteLength: source.bytes.length,
-      patchPath: `source/${patchName}`,
+      patchPath: patchName,
       patchSha256: sha256(patchInput.bytes),
       patchByteLength: patchInput.bytes.length,
       acceptance: {
@@ -217,8 +216,8 @@ export async function verifyManagedNewApiStage(directory) {
       !VERSION.test(manifest.version ?? '') || !COMMIT.test(manifest.sourceCommit ?? '') ||
       manifest.license !== requiredLicense || manifest.executablePath !== executableName ||
       manifest.executableFormat !== 'PE32+' || manifest.architecture !== 'x64' ||
-      manifest.sourceArchivePath !== `source/${sourceArchiveName}` ||
-      manifest.patchPath !== `source/${patchName}` ||
+      manifest.sourceArchivePath !== sourceArchiveName ||
+      manifest.patchPath !== patchName ||
       !SHA256.test(manifest.executableSha256 ?? '') ||
       !SHA256.test(manifest.sourceArchiveSha256 ?? '') ||
       !SHA256.test(manifest.patchSha256 ?? '') ||
@@ -236,8 +235,8 @@ export async function verifyManagedNewApiStage(directory) {
   }
 
   const exe = await readRegularInput(join(root, executableName), 'staged executable');
-  const archive = await readRegularInput(join(root, 'source', sourceArchiveName), 'staged source archive');
-  const patchInput = await readRegularInput(join(root, 'source', patchName), 'staged managed patch');
+  const archive = await readRegularInput(join(root, sourceArchiveName), 'staged source archive');
+  const patchInput = await readRegularInput(join(root, patchName), 'staged managed patch');
   const pe = parsePeX64(exe.bytes);
   if (exe.bytes.length !== manifest.executableByteLength || sha256(exe.bytes) !== manifest.executableSha256 ||
       archive.bytes.length !== manifest.sourceArchiveByteLength || sha256(archive.bytes) !== manifest.sourceArchiveSha256 ||
@@ -246,7 +245,7 @@ export async function verifyManagedNewApiStage(directory) {
     fail('staged files do not match the candidate manifest');
   }
   const actualFiles = await listRegularFiles(root);
-  const expectedFiles = [manifestName, executableName, `source/${sourceArchiveName}`, `source/${patchName}`].sort();
+  const expectedFiles = [manifestName, executableName, sourceArchiveName, patchName].sort();
   if (JSON.stringify(actualFiles.sort()) !== JSON.stringify(expectedFiles)) {
     fail('staged directory contains missing or unexpected files');
   }

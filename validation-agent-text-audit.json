@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T09:54:46.448Z",
+  "generatedAt": "2026-12-11T11:10:08.196Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -2060,8 +2060,8 @@
     },
     {
       "file": "docs/compliance/newapi-windows-distribution.md",
-      "bytes": 3252,
-      "lines": 61,
+      "bytes": 3377,
+      "lines": 63,
       "statements": [
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
@@ -2157,16 +2157,16 @@
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 11,
           "firstLine": 19,
-          "lastLine": 25,
-          "text": "The Windows x64 validation MSI contains `newapi/manifest.json`, `newapi/new-api.exe`,\n`newapi/source/newapi-source.tar.gz`, and `newapi/source/newapi-managed.patch`.\nThe source archive comes from the exact upstream Git commit and contains the\nupstream `LICENSE`, `NOTICE`, and `THIRD-PARTY-LICENSES.md`; the separately\nshipped patch identifies Clasho's modifications. The manifest binds the EXE,\narchive, and patch by SHA-256 and byte length. It does not claim that the\ncomponent has passed runtime or distribution acceptance.",
+          "lastLine": 27,
+          "text": "The Windows x64 validation MSI contains `newapi/manifest.json`, `newapi/new-api.exe`,\n`newapi/newapi-source.tar.gz`, and `newapi/newapi-managed.patch`. The resource\nglob flattens files into the `newapi/` directory, avoiding nested MSI resource\ndirectories while preserving the runtime root.\nThe source archive comes from the exact upstream Git commit and contains the\nupstream `LICENSE`, `NOTICE`, and `THIRD-PARTY-LICENSES.md`; the separately\nshipped patch identifies Clasho's modifications. The manifest binds the EXE,\narchive, and patch by SHA-256 and byte length. It does not claim that the\ncomponent has passed runtime or distribution acceptance.",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 12,
-          "firstLine": 27,
-          "lastLine": 29,
+          "firstLine": 29,
+          "lastLine": 31,
           "text": "To reproduce the resource set on a Windows x64 runner, check out the pinned\nNewAPI commit into `new-api-source`, install Go `1.26.10` and Bun `1.4.4`, then\nrun:",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
@@ -2174,8 +2174,8 @@
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 13,
-          "firstLine": 31,
-          "lastLine": 36,
+          "firstLine": 33,
+          "lastLine": 38,
           "text": "```powershell\n./scripts/build-managed-newapi.ps1 `\n  -SourceDirectory ./new-api-source `\n  -WorkspaceDirectory .\npnpm tauri build --config src-tauri/tauri.windows-x64.conf.json --bundles msi\n```",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
@@ -2183,8 +2183,8 @@
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 14,
-          "firstLine": 38,
-          "lastLine": 44,
+          "firstLine": 40,
+          "lastLine": 46,
           "text": "The build script checks the commit and version, applies the tracked patch,\nbuilds the web assets, runs the focused managed-mode Go tests and `go vet`,\nbuilds Windows x64 with CGO disabled and `nomsgpack`, archives source and\nnotices, and stages a strict manifest. The package workflow installs the MSI,\nreads the installed resources, verifies all three artifact hashes and lengths,\nthen uninstalls it. The marker remains `staged_only`, so the installed app must\nfail closed if the user requests the managed backend.",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
@@ -2192,8 +2192,8 @@
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 15,
-          "firstLine": 46,
-          "lastLine": 46,
+          "firstLine": 48,
+          "lastLine": 48,
           "text": "## Release review still required",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
@@ -2201,8 +2201,8 @@
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 16,
-          "firstLine": 48,
-          "lastLine": 55,
+          "firstLine": 50,
+          "lastLine": 57,
           "text": "The source archive and notices are now technically delivered in the validation\npackage, but the release review has not been completed. Before distribution,\nthe responsible reviewer must examine the exact staged MSI and its generated\nmanifest, confirm the AGPL-3.0 source offer and notice placement, review all\ndirect and transitive dependencies against the shipped notices, verify the\nadditional upstream attribution terms and visible About text, and record an\nexplicit release decision. This repository does not claim that review is\napproved.",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
@@ -2210,8 +2210,8 @@
         {
           "file": "docs/compliance/newapi-windows-distribution.md",
           "index": 17,
-          "firstLine": 57,
-          "lastLine": 60,
+          "firstLine": 59,
+          "lastLine": 62,
           "text": "The NewAPI full controller/model test run also has a prior unresolved failure\nrecorded in [`newapi-patch-report.md`](../../validation/spec-completion-20261208/newapi-patch-report.md).\nThe package workflow reruns the focused managed-mode tests; that does not turn\nthe unresolved full-suite result into a pass.",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
