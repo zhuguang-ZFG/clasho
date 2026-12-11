@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/newapi-package-check.yml"
+      - ".gitattributes"
       - "src-tauri/**"
       - "scripts/build-managed-newapi.ps1"
       - "scripts/stage-managed-newapi.mjs"
@@ -16,6 +17,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/newapi-package-check.yml"
+      - ".gitattributes"
       - "src-tauri/**"
       - "scripts/build-managed-newapi.ps1"
       - "scripts/stage-managed-newapi.mjs"
