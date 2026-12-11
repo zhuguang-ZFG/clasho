@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-11T12:26:52.695Z",
+  "generatedAt": "2026-12-11T12:34:20.683Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -17238,7 +17238,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
-      "bytes": 19679,
+      "bytes": 19707,
       "lines": 142,
       "statements": [
         {
@@ -17912,9 +17912,9 @@
           "index": 75,
           "firstLine": 141,
           "lastLine": 141,
-          "text": "未包含：管理 API 客户端（渠道/用量）、外部实例连接 UI。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "text": "已实现：外部 NewAPI 显式连接 UI、操作系统凭据存储、渠道读取与启停、近 7 天 quota/RPM/TPM 展示。Rust 本地 HTTP 集成测试覆盖 Bearer 认证、字段白名单、接口失败与渠道状态写入；前端 API/设置页测试覆盖连接、刷新、断开与状态解析。真实用户实例的手工验收尚未完成。托管发行包仍强制保持 staged_only，许可审查尚未通过。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         }
       ]
     },
@@ -22989,8 +22989,8 @@
   ],
   "counts": {
     "duplicate_code_or_type": 0,
-    "mechanism_enforceable": 341,
-    "subjective_judgement": 2187
+    "mechanism_enforceable": 340,
+    "subjective_judgement": 2188
   },
   "blindAblation": {
     "preregisteredRule": "Compare adjacent conditions on the same blinded tasks. Retain a larger text set only when its median total is at least 2 points above the smaller set; otherwise discard it. Missing independent judges count as failure of evidence.",
