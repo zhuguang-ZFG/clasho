@@ -43,13 +43,14 @@ jobs:
       - name: Checkout Clasho
         uses: actions/checkout@v6
 
+      # Keep this checkout outside the Clasho tree: Rsbuild otherwise discovers
+      # Clasho's parent PostCSS config and runs its Tailwind 3 plugin on NewAPI's Tailwind 4 CSS.
       - name: Checkout pinned NewAPI source
-        uses: actions/checkout@v6
-        with:
-          repository: QuantumNous/new-api
-          ref: v1.0.0-rc.52
-          path: new-api-source
-          persist-credentials: false
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP 'clasho-new-api-source'
+          git clone --depth 1 --branch v1.0.0-rc.52 -- https://github.com/QuantumNous/new-api.git $source
+          if ($LASTEXITCODE -ne 0) { throw 'Could not checkout the pinned NewAPI tag.' }
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -84,7 +85,7 @@ jobs:
 
       - name: Build and stage pinned NewAPI with corresponding source
         shell: pwsh
-        run: ./scripts/build-managed-newapi.ps1 -SourceDirectory ./new-api-source -WorkspaceDirectory .
+        run: ./scripts/build-managed-newapi.ps1 -SourceDirectory (Join-Path $env:RUNNER_TEMP 'clasho-new-api-source') -WorkspaceDirectory .
 
       - name: Build Windows x64 MSI with NewAPI resources
         run: pnpm tauri build --config src-tauri/tauri.windows-x64.conf.json --bundles msi
