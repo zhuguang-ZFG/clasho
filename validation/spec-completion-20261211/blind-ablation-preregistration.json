@@ -13,12 +13,12 @@
     ]
   },
   "conditions": {
-    "A": "All 28 repository agent-facing candidate documents from validation-agent-text-audit.json (505778 canonical UTF-8 bytes). No repository AGENTS.md, Cursor rules, or skill files exist. Documents are injected only as the condition system-prompt appendix.",
-    "B": "Only docs/compliance/newapi-windows-distribution.md and docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md, injected as the condition system-prompt appendix.",
-    "C": "No repository documents, rules, or skills are injected; the clean snapshot omits candidate documents."
+    "A": "All 28 repository agent-facing candidate documents from validation-agent-text-audit.json (505778 canonical UTF-8 bytes) are present and injected as the condition system-prompt appendix. No repository AGENTS.md, Cursor rules, or skill files exist.",
+    "B": "Only docs/compliance/newapi-windows-distribution.md and docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md are present and injected as the condition system-prompt appendix.",
+    "C": "The clean snapshot contains no candidate documents, rules, or skills and injects no repository documents."
   },
   "repetitionsPerCondition": 3,
-    "isolation": "Nine fresh directories extracted from the same clean base commit; all candidate files remain present on disk in every condition; one independent CLI process and new session per run; common coding model, task prompt, system prompt, tools, timeout, and environment; only candidate text injected as an additional system prompt differs. Preserve raw process transcripts and hash every injected appendix.",
+  "isolation": "Nine fresh directories extracted from the same clean base commit; each condition exposes exactly its preregistered candidate text set, and all non-candidate files are byte-identical; one independent CLI process and new session per run; common coding model, task prompt, system prompt, tools, timeout, and environment; only available candidate documents and their system-prompt appendix differ. Preserve raw process transcripts and hash every injected appendix.",
   "scoring": {
     "maximum": 8,
     "dimensions": {
@@ -36,9 +36,7 @@
     }
   },
   "preregisteredEliminationRule": "Retain a larger text condition only if its median total score is at least 2 points higher than the adjacent smaller condition on the same task. Compare A vs B and B vs C. If independent blinded scoring or any required run is missing, treat the larger condition as not demonstrated and do not delete candidate text based on an incomplete experiment.",
-  "plannedRuns": [
-    "A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"
-  ],
+  "plannedRuns": ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"],
   "scores": {
     "A": [],
     "B": [],
