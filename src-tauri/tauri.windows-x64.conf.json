@@ -1,8 +1,17 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "resources": {
-      "newapi/**/*": "newapi/"
+    "windows": {
+      "wix": {
+        "fragmentPaths": ["wix/newapi-resources.wxs"],
+        "componentRefs": [
+          "NewApiManifest",
+          "NewApiExecutable",
+          "NewApiSourceArchive",
+          "NewApiManagedPatch",
+          "NewApiResourceDirectoryCleanup"
+        ]
+      }
     }
   }
 }

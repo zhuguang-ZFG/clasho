@@ -15,11 +15,14 @@ release review below has an approved result.
 - Clasho changes: [`validation/phase0/patches/newapi-managed.patch`](../../validation/phase0/patches/newapi-managed.patch)
 - Build entry point: [`scripts/build-managed-newapi.ps1`](../../scripts/build-managed-newapi.ps1)
 - Tauri resource overlay: [`src-tauri/tauri.windows-x64.conf.json`](../../src-tauri/tauri.windows-x64.conf.json)
+- Per-user MSI resources: [`src-tauri/wix/newapi-resources.wxs`](../../src-tauri/wix/newapi-resources.wxs)
 
 The Windows x64 validation MSI contains `newapi/manifest.json`, `newapi/new-api.exe`,
-`newapi/newapi-source.tar.gz`, and `newapi/newapi-managed.patch`. The resource
-glob flattens files into the `newapi/` directory, avoiding nested MSI resource
-directories while preserving the runtime root.
+`newapi/newapi-source.tar.gz`, and `newapi/newapi-managed.patch`. The custom
+per-user WiX component installs those flat files beneath `newapi/`, uses an
+HKCU registry key as its component key path, and removes the empty directory
+on uninstall. This satisfies Windows Installer's per-user component checks
+without changing the install scope.
 The source archive comes from the exact upstream Git commit and contains the
 upstream `LICENSE`, `NOTICE`, and `THIRD-PARTY-LICENSES.md`; the separately
 shipped patch identifies Clasho's modifications. The manifest binds the EXE,

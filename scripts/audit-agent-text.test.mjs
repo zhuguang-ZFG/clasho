@@ -103,12 +103,34 @@ test("inventory includes ignored agent files but skips vendor trees and user gui
   }
 });
 
-test("Tauri flattens staged NewAPI files into the runtime resource directory", async () => {
+test("per-user MSI installs flat NewAPI files with registry key path and folder cleanup", async () => {
   const config = JSON.parse(
     await readFile(
       resolve(root, "src-tauri/tauri.windows-x64.conf.json"),
       "utf8",
     ),
   );
-  assert.deepEqual(config.bundle.resources, { "newapi/**/*": "newapi/" });
+  assert.equal(config.bundle.resources, undefined);
+  assert.deepEqual(config.bundle.windows.wix.fragmentPaths, [
+    "wix/newapi-resources.wxs",
+  ]);
+  assert.deepEqual(config.bundle.windows.wix.componentRefs, [
+    "NewApiManifest",
+    "NewApiExecutable",
+    "NewApiSourceArchive",
+    "NewApiManagedPatch",
+    "NewApiResourceDirectoryCleanup",
+  ]);
+
+  const wix = await readFile(
+    resolve(root, "src-tauri/wix/newapi-resources.wxs"),
+    "utf8",
+  );
+  assert.equal(
+    (wix.match(/Source="\$\(sys\.SOURCEFILEDIR\)/g) ?? []).length,
+    4,
+  );
+  assert.equal((wix.match(/KeyPath="yes"/g) ?? []).length, 5);
+  assert.match(wix, /RegistryKey Root="HKCU"/);
+  assert.match(wix, /RemoveFolder[^>]+Directory="NewApiResourceDirectory"/);
 });
