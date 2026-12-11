@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "registeredAt": "2026-12-11T17:53:56.850Z",
-  "status": "preregistered",
+  "status": "invalidated_context_leak",
   "purpose": "Fresh replacement for the invalid run set; the previous run prompt did not match its registered task.",
   "supersedes": "validation/spec-completion-20261211/blind-ablation-preregistration.json",
   "baseCommit": "330ea60c55449fc8395d319214c8c0d38e958f7a",
@@ -636,13 +636,15 @@
     "C": []
   },
   "result": {
-    "status": "not_started",
+    "status": "invalidated_context_leak",
     "validRuns": 0,
     "medians": {
       "A": null,
       "B": null,
       "C": null
     },
-    "decision": null
+    "decision": null,
+    "reason": "The common tracked validation-agent-text-audit.json contains every candidate statement verbatim. It was present in all run snapshots, so condition C could recover the candidate text and the intended text-set contrast was not isolated. Nine runs were terminated and none count toward scoring.",
+    "evidence": "Local hashes and session counts: .tmp-ablation-probe/v3/invalidated.json"
   }
 }
