@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: QuantumNous/new-api
-          ref: 04dfcbb7128982d78b63a2ecb15f6d20c7305f44
+          ref: v1.0.0-rc.52
           path: new-api-source
           persist-credentials: false
 
