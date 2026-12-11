@@ -4,15 +4,17 @@
 //! runtime proof, launches the child suspended inside a kill-on-close job,
 //! delivers the one-time administrator secret over the private stdin pipe and
 //! reports `ready` only after identity, port ownership, the pinned TLS
-//! handshake and the authenticated status response all match the generation
+//! handshake and an authenticated administrator probe all match the generation
 //! this launch created.
 //!
-//! Runtime contract with the patched NewAPI binary (see the managed NewAPI
+//! Runtime contract with the pinned NewAPI binary (see the managed NewAPI
 //! integration spec): no arguments; an explicit environment
-//! (`CONVIA_MANAGED`, `CONVIA_INSTANCE_ID`, `CONVIA_DATA_DIR`, `CONVIA_LISTEN`,
-//! `CONVIA_TLS_CERT_FILE`, `CONVIA_TLS_KEY_FILE`); the 32-byte bootstrap secret
-//! on stdin followed by EOF; and `GET /api/convia/status` over the loopback TLS
-//! listener returning `{"instanceId": "<uuid>", "protocolVersion": 1}`.
+//! (`CLASHO_MANAGED_MODE=1`, `HOST=127.0.0.1`, `PORT`, `CLASHO_TLS_CERT`,
+//! `CLASHO_TLS_KEY`, `CLASHO_PRIVATE_ROOT`, a private `TEMP`/`TMP` pair, and
+//! the host `SystemRoot`); one bounded JSON bootstrap
+//! document on stdin followed by EOF (`{"version":1,"username":"convia-root",
+//! "password":"<hex secret>"}`); and over the loopback TLS listener
+//! `GET /api/status` plus `POST /api/user/login` with that credential.
 
 use std::{
     io::{Read, Write},
@@ -25,23 +27,26 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use super::{
-    authorize_start, identity::ProcessIdentity, instance_lock, job::Job, launch, port_owner,
-    prepare_start, private_dir, resolve_bundle, secret_store, tls, BootstrapCredential,
+    authorize_start, generation, identity::ProcessIdentity, instance_lock, job::Job, launch,
+    port_owner, prepare_start, private_dir, resolve_bundle, secret_store, tls, BootstrapCredential,
     BundleError, Lifecycle, LifecycleEvent, RuntimePreflight, StartPlan, StartUnavailable,
     VerifiedBundle,
 };
 
-const READY_DEADLINE: Duration = Duration::from_secs(20);
+const READY_DEADLINE: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(100);
 const EXIT_POLL_MS: u32 = 200;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const PROBE_LIMIT: usize = 8 * 1024;
-const STATUS_PATH: &str = "/api/convia/status";
-const PROTOCOL_VERSION: u64 = 1;
+const STATUS_PATH: &str = "/api/status";
+const LOGIN_PATH: &str = "/api/user/login";
+const MANAGED_USERNAME: &str = "convia-root";
+const BOOTSTRAP_VERSION: u64 = 1;
 const SECRET_FILE: &str = "bootstrap.secret";
 const CERT_FILE: &str = "tls.cert.pem";
 const KEY_FILE: &str = "tls.key.pem";
@@ -61,11 +66,18 @@ pub(crate) struct Snapshot {
 
 struct Running {
     job: Job,
-    /// Retains the single-instance lock for the lifetime of the child.
-    _lock: instance_lock::InstanceLock,
     stop: Arc<AtomicBool>,
     port: u16,
     instance_id: Uuid,
+}
+
+struct WatchContext {
+    identity: ProcessIdentity,
+    port: u16,
+    pin: [u8; 32],
+    password: Zeroizing<String>,
+    locks: Arc<Mutex<(instance_lock::InstanceLock, instance_lock::InstanceLock)>>,
+    stop: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -74,6 +86,7 @@ struct Inner {
     reason: &'static str,
     instance_id: Option<Uuid>,
     running: Option<Running>,
+    watchdog: Option<std::thread::JoinHandle<()>>,
     verified_unix: Option<u64>,
     bundle_checked: bool,
     bundle_version: Option<String>,
@@ -87,6 +100,7 @@ impl Inner {
             reason: "not_started",
             instance_id: None,
             running: None,
+            watchdog: None,
             verified_unix: None,
             bundle_checked: false,
             bundle_version: None,
@@ -116,12 +130,14 @@ impl Inner {
 /// command; read paths call `snapshot`.
 pub(crate) struct ManagedBackend {
     inner: Mutex<Inner>,
+    start_gate: Mutex<()>,
 }
 
 impl Default for ManagedBackend {
     fn default() -> Self {
         Self {
             inner: Mutex::new(Inner::new()),
+            start_gate: Mutex::new(()),
         }
     }
 }
@@ -134,9 +150,37 @@ impl ManagedBackend {
     }
 
     pub(crate) fn start(self: &Arc<Self>, resource_dir: &Path, config_dir: &Path) -> Snapshot {
+        // Two start commands can otherwise both pass the `running` check and
+        // create different instance generations before either stores its job.
+        let _start_gate = self
+            .start_gate
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let previous_watchdog = {
+            let mut inner = lock(&self.inner);
+            if inner.running.is_none() {
+                inner.watchdog.take()
+            } else {
+                None
+            }
+        };
+        if let Some(watchdog) = previous_watchdog {
+            let _ = watchdog.join();
+        }
         {
             let inner = lock(&self.inner);
-            if inner.running.is_some() {
+            if inner.running.is_some()
+                || matches!(
+                    inner.lifecycle(),
+                    Some(
+                        Lifecycle::Starting
+                            | Lifecycle::Ready
+                            | Lifecycle::Stopping
+                            | Lifecycle::Conflict
+                            | Lifecycle::PendingRestore
+                    )
+                )
+            {
                 return snapshot_of(&inner);
             }
         }
@@ -162,29 +206,46 @@ impl ManagedBackend {
     }
 
     pub(crate) fn stop(&self) -> Snapshot {
-        let running = {
+        let _start_gate = self
+            .start_gate
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (running, watchdog) = {
             let mut inner = lock(&self.inner);
             let Some(running) = inner.running.take() else {
                 return snapshot_of(&inner);
             };
             inner.advance(LifecycleEvent::StopRequested);
             inner.reason = "stopping";
-            running
+            (running, inner.watchdog.take())
         };
         running.stop.store(true, Ordering::SeqCst);
         // Dropping the job closes the last handle, which terminates every
         // process in the tree; the watchdog reports the final state.
         drop(running);
+        if let Some(watchdog) = watchdog {
+            let _ = watchdog.join();
+        }
         let inner = lock(&self.inner);
         snapshot_of(&inner)
     }
 
     /// Terminate the managed child, if any. Used on application exit.
     pub(crate) fn shutdown(&self) {
-        let running = lock(&self.inner).running.take();
+        let _start_gate = self
+            .start_gate
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (running, watchdog) = {
+            let mut inner = lock(&self.inner);
+            (inner.running.take(), inner.watchdog.take())
+        };
         if let Some(running) = running {
             running.stop.store(true, Ordering::SeqCst);
             drop(running);
+        }
+        if let Some(watchdog) = watchdog {
+            let _ = watchdog.join();
         }
     }
 
@@ -227,7 +288,20 @@ impl ManagedBackend {
             }
             inner.lifecycle().unwrap_or(Lifecycle::Stopped)
         };
-        let instance_id = Uuid::new_v4();
+        private_dir::ensure_private_dir(bundle.data_root())
+            .map_err(|_| "managed_backend_private_data_unavailable")?;
+        let owner_lock =
+            instance_lock::acquire(bundle.data_root()).map_err(|error| match error {
+                instance_lock::LockError::Busy => "managed_backend_instance_busy",
+                instance_lock::LockError::Unavailable => "managed_backend_private_data_unavailable",
+            })?;
+        let instance_id =
+            generation::load_or_create(bundle.data_root()).map_err(|error| match error {
+                generation::GenerationError::PrivateDataUnavailable => {
+                    "managed_backend_private_data_unavailable"
+                }
+                generation::GenerationError::Invalid => "managed_backend_generation_invalid",
+            })?;
         let instance_dir = bundle.data_root().join(instance_id.to_string());
         let mut preflight = WindowsPreflight {
             instance_dir: instance_dir.clone(),
@@ -237,7 +311,7 @@ impl ManagedBackend {
             authorize_start(bundle, instance_id, &mut preflight).map_err(start_reason)?;
         let plan =
             prepare_start(bundle, lifecycle, instance_id, authorization).map_err(start_reason)?;
-        self.launch_prepared(bundle, instance_id, &instance_dir, plan)
+        self.launch_prepared(bundle, instance_id, &instance_dir, plan, owner_lock)
     }
 
     fn launch_prepared(
@@ -246,6 +320,7 @@ impl ManagedBackend {
         instance_id: Uuid,
         instance_dir: &Path,
         plan: StartPlan<WindowsPreflight>,
+        owner_lock: instance_lock::InstanceLock,
     ) -> Result<(), &'static str> {
         let StartPlan {
             executable,
@@ -255,22 +330,27 @@ impl ManagedBackend {
         } = plan;
         let (instance_guard, job, tls_identity, pin) = authorization.into_parts();
 
+        std::fs::create_dir_all(instance_dir.join("tmp"))
+            .map_err(|_| "managed_backend_private_data_unavailable")?;
         write_tls_material(instance_dir, &tls_identity)
             .map_err(|_| "managed_backend_tls_material_failed")?;
         let credential = store_or_reuse_credential(instance_dir, instance_id, credential)
             .map_err(|_| "managed_backend_credential_failed")?;
 
         let port = pick_port().map_err(|_| "managed_backend_port_unavailable")?;
-        let spec = launch_spec(&executable, instance_dir, instance_id, port);
+        let spec = launch_spec(&executable, instance_dir, port)
+            .map_err(|_| "managed_backend_preflight_failed")?;
         let mut pipe =
             launch::CredentialPipe::new().map_err(|_| "managed_backend_launch_failed")?;
         let suspended = launch::launch_suspended(&spec, &job, Some(pipe.reader()))
             .map_err(|_| "managed_backend_launch_failed")?;
         let identity = ProcessIdentity::capture(suspended.handle())
             .map_err(|_| "managed_backend_launch_failed")?;
-        credential
-            .write_once_to(&mut pipe)
+        let password = Zeroizing::new(credential_password(&credential));
+        let bootstrap = Zeroizing::new(bootstrap_document(&password));
+        pipe.write_all(bootstrap.as_bytes())
             .map_err(|_| "managed_backend_credential_failed")?;
+        drop(bootstrap);
         drop(pipe);
         let child = suspended
             .resume()
@@ -287,43 +367,71 @@ impl ManagedBackend {
             inner.verified_unix = None;
             inner.running = Some(Running {
                 job,
-                _lock: instance_guard,
                 stop: Arc::clone(&stop),
                 port,
                 instance_id,
             });
         }
-        self.spawn_watchdog(child, identity, instance_id, port, pin, stop);
+        self.spawn_watchdog(
+            child,
+            WatchContext {
+                identity,
+                port,
+                pin,
+                password,
+                locks: Arc::new(Mutex::new((instance_guard, owner_lock))),
+                stop,
+            },
+        );
         Ok(())
     }
 
-    fn spawn_watchdog(
-        self: &Arc<Self>,
-        child: launch::RunningChild,
-        identity: ProcessIdentity,
-        instance_id: Uuid,
-        port: u16,
-        pin: [u8; 32],
-        stop: Arc<AtomicBool>,
-    ) {
+    fn spawn_watchdog(self: &Arc<Self>, child: launch::RunningChild, context: WatchContext) {
         let backend = Arc::clone(self);
+        let child = Arc::new(Mutex::new(Some(child)));
+        let watchdog_child = Arc::clone(&child);
         let spawned = std::thread::Builder::new()
             .name("managed-newapi-watch".to_owned())
-            .spawn(move || backend.watch(child, identity, instance_id, port, pin, stop));
-        if spawned.is_err() {
-            self.finish(Lifecycle::Failed, "managed_backend_watchdog_unavailable");
+            .spawn(move || {
+                let Some(child) = watchdog_child
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .take()
+                else {
+                    return;
+                };
+                backend.watch(child, context);
+            });
+        match spawned {
+            Ok(watchdog) => lock(&self.inner).watchdog = Some(watchdog),
+            Err(_) => {
+                self.finish(Lifecycle::Failed, "managed_backend_watchdog_unavailable");
+                if let Some(child) = child
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .take()
+                {
+                    loop {
+                        match child.wait(EXIT_POLL_MS) {
+                            Ok(Some(_)) => break,
+                            Ok(None) => std::thread::sleep(POLL),
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
         }
     }
 
-    fn watch(
-        &self,
-        child: launch::RunningChild,
-        identity: ProcessIdentity,
-        instance_id: Uuid,
-        port: u16,
-        pin: [u8; 32],
-        stop: Arc<AtomicBool>,
-    ) {
+    fn watch(&self, child: launch::RunningChild, context: WatchContext) {
+        let WatchContext {
+            identity,
+            port,
+            pin,
+            password,
+            locks: _locks,
+            stop,
+        } = context;
         let deadline = Instant::now() + READY_DEADLINE;
         let mut ready = false;
         loop {
@@ -342,33 +450,26 @@ impl ManagedBackend {
                 Ok(None) => {}
                 Err(_) => {
                     self.finish(Lifecycle::Failed, "managed_backend_child_lost");
+                    wait_for_child_exit(&child, &identity);
                     return;
                 }
             }
             if !ready {
                 if Instant::now() >= deadline {
                     self.finish(Lifecycle::Failed, "managed_backend_readiness_failed");
+                    wait_for_child_exit(&child, &identity);
                     return;
                 }
-                if readiness_holds(&child, &identity, port, pin, instance_id) {
+                if readiness_holds(&child, &identity, port, pin, &password) {
                     ready = true;
                     self.mark_ready();
                 }
             }
             std::thread::sleep(POLL);
         }
-        // Stop requested: wait for the job teardown to reap the child.
-        loop {
-            match child.wait(EXIT_POLL_MS) {
-                Ok(Some(_)) => break,
-                Ok(None) => {
-                    if !identity.matches(child.handle()) {
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
+        // Stop requested: wait for the job teardown to reap the child before
+        // releasing either lock held by this watchdog.
+        wait_for_child_exit(&child, &identity);
         self.finish(Lifecycle::Stopped, "stopped");
     }
 
@@ -397,7 +498,7 @@ fn readiness_holds(
     identity: &ProcessIdentity,
     port: u16,
     pin: [u8; 32],
-    instance_id: Uuid,
+    password: &str,
 ) -> bool {
     if !identity.matches(child.handle()) {
         return false;
@@ -405,7 +506,19 @@ fn readiness_holds(
     if port_owner::owner_pid(port).ok().flatten() != Some(child.pid) {
         return false;
     }
-    probe(port, pin, instance_id).is_ok()
+    probe(port, pin, password).is_ok()
+}
+
+fn wait_for_child_exit(child: &launch::RunningChild, identity: &ProcessIdentity) {
+    loop {
+        match child.wait(EXIT_POLL_MS) {
+            Ok(Some(_)) => return,
+            Ok(None) if identity.matches(child.handle()) => std::thread::sleep(POLL),
+            Ok(None) => return,
+            Err(_) if identity.matches(child.handle()) => std::thread::sleep(POLL),
+            Err(_) => return,
+        }
+    }
 }
 
 fn lock(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
@@ -525,16 +638,45 @@ fn store_or_reuse_credential(
 ) -> std::io::Result<BootstrapCredential> {
     let path = instance_dir.join(SECRET_FILE);
     let entropy = instance_id.as_bytes();
-    if let Ok(blob) = std::fs::read(&path) {
-        if let Ok(plain) = secret_store::unprotect(&blob, entropy) {
-            if let Ok(bytes) = <[u8; 32]>::try_from(plain.as_slice()) {
-                return Ok(BootstrapCredential::from_raw(bytes));
+    match std::fs::symlink_metadata(&path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "managed credential is not a regular file",
+                ));
             }
+            let blob = std::fs::read(&path)?;
+            let plain = secret_store::unprotect(&blob, entropy)?;
+            let bytes = <[u8; 32]>::try_from(plain.as_slice()).map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "managed credential has an invalid length",
+                )
+            })?;
+            Ok(BootstrapCredential::from_raw(bytes))
         }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let blob = secret_store::protect(generated.as_bytes(), entropy)?;
+            let temporary = instance_dir.join(format!(".bootstrap-secret-{}.tmp", Uuid::new_v4()));
+            let write_result = (|| {
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&temporary)?;
+                file.write_all(&blob)?;
+                file.sync_all()?;
+                drop(file);
+                std::fs::rename(&temporary, &path)
+            })();
+            if write_result.is_err() {
+                let _ = std::fs::remove_file(&temporary);
+            }
+            write_result?;
+            Ok(generated)
+        }
+        Err(error) => Err(error),
     }
-    let blob = secret_store::protect(generated.as_bytes(), entropy)?;
-    std::fs::write(&path, blob)?;
-    Ok(generated)
 }
 
 fn pick_port() -> std::io::Result<u16> {
@@ -547,50 +689,77 @@ fn pick_port() -> std::io::Result<u16> {
 fn launch_spec(
     executable: &Path,
     instance_dir: &Path,
-    instance_id: Uuid,
     port: u16,
-) -> launch::LaunchSpec {
-    launch::LaunchSpec {
+) -> std::io::Result<launch::LaunchSpec> {
+    Ok(launch::LaunchSpec {
         executable: executable.as_os_str().to_owned(),
         arguments: Vec::new(),
         working_dir: instance_dir.as_os_str().to_owned(),
-        environment: runtime_environment(instance_dir, instance_id, port),
-    }
+        environment: runtime_environment(instance_dir, port)?,
+    })
 }
 
 fn runtime_environment(
     instance_dir: &Path,
-    instance_id: Uuid,
     port: u16,
-) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
-    [
-        ("CONVIA_MANAGED", "1".to_owned()),
-        ("CONVIA_INSTANCE_ID", instance_id.to_string()),
-        ("CONVIA_DATA_DIR", path_string(instance_dir)),
-        ("CONVIA_LISTEN", format!("127.0.0.1:{port}")),
+) -> std::io::Result<Vec<(std::ffi::OsString, std::ffi::OsString)>> {
+    runtime_environment_with_system_root(instance_dir, port, std::env::var_os("SystemRoot"))
+}
+
+fn runtime_environment_with_system_root(
+    instance_dir: &Path,
+    port: u16,
+    system_root: Option<std::ffi::OsString>,
+) -> std::io::Result<Vec<(std::ffi::OsString, std::ffi::OsString)>> {
+    let temp_dir = path_string(&instance_dir.join("tmp"));
+    let system_root = system_root
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "SystemRoot is required for the managed Windows process",
+            )
+        })?;
+    let mut environment: Vec<(std::ffi::OsString, std::ffi::OsString)> = [
+        ("CLASHO_MANAGED_MODE", "1".to_owned()),
+        ("HOST", "127.0.0.1".to_owned()),
+        ("PORT", port.to_string()),
         (
-            "CONVIA_TLS_CERT_FILE",
+            "CLASHO_TLS_CERT",
             path_string(&instance_dir.join(CERT_FILE)),
         ),
-        (
-            "CONVIA_TLS_KEY_FILE",
-            path_string(&instance_dir.join(KEY_FILE)),
-        ),
+        ("CLASHO_TLS_KEY", path_string(&instance_dir.join(KEY_FILE))),
+        ("CLASHO_PRIVATE_ROOT", path_string(instance_dir)),
+        ("TEMP", temp_dir.clone()),
+        ("TMP", temp_dir),
     ]
     .into_iter()
     .map(|(key, value)| (key.into(), value.into()))
-    .collect()
+    .collect();
+    // Windows process creation needs the host SystemRoot for loopback socket
+    // setup; fail closed instead of silently launching without it.
+    environment.push(("SystemRoot".into(), system_root));
+    Ok(environment)
 }
 
 fn path_string(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct StatusBody {
-    instance_id: Uuid,
-    protocol_version: u64,
+fn credential_password(credential: &BootstrapCredential) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut password = String::with_capacity(64);
+    for byte in credential.as_bytes() {
+        password.push(HEX[(byte >> 4) as usize] as char);
+        password.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    password
+}
+
+fn bootstrap_document(password: &str) -> String {
+    format!(
+        r#"{{"version":{BOOTSTRAP_VERSION},"username":"{MANAGED_USERNAME}","password":"{password}"}}"#
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -598,10 +767,45 @@ enum ProbeError {
     Connect,
     Handshake,
     Response,
-    ForeignInstance,
+    Authentication,
 }
 
-fn probe(port: u16, pin: [u8; 32], instance_id: Uuid) -> Result<(), ProbeError> {
+#[derive(serde::Deserialize)]
+struct LoginResponse<'a> {
+    success: bool,
+    #[serde(borrow)]
+    data: Option<LoginResponseData<'a>>,
+}
+
+#[derive(serde::Deserialize)]
+struct LoginResponseData<'a> {
+    #[serde(borrow)]
+    access_token: Option<&'a str>,
+}
+
+fn probe(port: u16, pin: [u8; 32], password: &str) -> Result<(), ProbeError> {
+    require_ok(&exchange(
+        port,
+        pin,
+        b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+    )?)?;
+    login(port, pin, password)
+}
+
+fn login(port: u16, pin: [u8; 32], password: &str) -> Result<(), ProbeError> {
+    let body = Zeroizing::new(format!(
+        r#"{{"username":"{MANAGED_USERNAME}","password":"{password}"}}"#
+    ));
+    let request = Zeroizing::new(format!(
+        "POST {LOGIN_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body.as_str()
+    ));
+    let response = exchange(port, pin, request.as_bytes())?;
+    require_ok(&response).and_then(|()| require_login_success(&response))
+}
+
+fn exchange(port: u16, pin: [u8; 32], request: &[u8]) -> Result<Zeroizing<Vec<u8>>, ProbeError> {
     let config = tls::client_config(pin).map_err(|_| ProbeError::Handshake)?;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let socket =
@@ -616,29 +820,32 @@ fn probe(port: u16, pin: [u8; 32], instance_id: Uuid) -> Result<(), ProbeError> 
     let connection =
         rustls::ClientConnection::new(Arc::new(config), name).map_err(|_| ProbeError::Handshake)?;
     let mut stream = rustls::StreamOwned::new(connection, socket);
-    let request =
-        format!("GET {STATUS_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
     stream
-        .write_all(request.as_bytes())
+        .write_all(request)
         .map_err(|_| ProbeError::Response)?;
-    let mut response = Vec::new();
-    let mut block = [0_u8; 1024];
+    let mut response = Zeroizing::new(Vec::new());
+    let mut block = Zeroizing::new([0_u8; 1024]);
     loop {
-        match stream.read(&mut block) {
+        match stream.read(&mut block[..]) {
             Ok(0) => break,
             Ok(count) => {
-                response.extend_from_slice(&block[..count]);
-                if response.len() > PROBE_LIMIT {
-                    return Err(ProbeError::Response);
-                }
+                append_probe_response(&mut response, &block[..count])?;
             }
             Err(_) => break,
         }
     }
-    parse_status(&response, instance_id)
+    Ok(response)
 }
 
-fn parse_status(response: &[u8], instance_id: Uuid) -> Result<(), ProbeError> {
+fn append_probe_response(response: &mut Vec<u8>, chunk: &[u8]) -> Result<(), ProbeError> {
+    if response.len().saturating_add(chunk.len()) > PROBE_LIMIT {
+        return Err(ProbeError::Response);
+    }
+    response.extend_from_slice(chunk);
+    Ok(())
+}
+
+fn require_ok(response: &[u8]) -> Result<(), ProbeError> {
     let separator = response
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -655,12 +862,26 @@ fn parse_status(response: &[u8], instance_id: Uuid) -> Result<(), ProbeError> {
     if !version.starts_with("HTTP/1.") || code != "200" {
         return Err(ProbeError::Response);
     }
-    let body: StatusBody =
-        serde_json::from_slice(&response[separator + 4..]).map_err(|_| ProbeError::Response)?;
-    if body.instance_id != instance_id || body.protocol_version != PROTOCOL_VERSION {
-        return Err(ProbeError::ForeignInstance);
-    }
     Ok(())
+}
+
+fn require_login_success(response: &[u8]) -> Result<(), ProbeError> {
+    let separator = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .ok_or(ProbeError::Authentication)?;
+    let envelope: LoginResponse<'_> = serde_json::from_slice(&response[separator + 4..])
+        .map_err(|_| ProbeError::Authentication)?;
+    let has_access_token = envelope
+        .data
+        .as_ref()
+        .and_then(|data| data.access_token)
+        .is_some_and(|token| !token.trim().is_empty());
+    if envelope.success && has_access_token {
+        Ok(())
+    } else {
+        Err(ProbeError::Authentication)
+    }
 }
 
 fn now_unix() -> u64 {
@@ -672,11 +893,19 @@ fn now_unix() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::managed_newapi::{
+        resolve_manifest_path, sha256_file, verify_manifest_artifact, BundleManifest,
+    };
 
     #[test]
     fn runtime_environment_names_the_contract_exactly() {
         let instance = Path::new("C:/data/instance");
-        let environment = runtime_environment(instance, Uuid::nil(), 49152);
+        let environment = runtime_environment_with_system_root(
+            instance,
+            49152,
+            Some(std::ffi::OsString::from("C:/Windows")),
+        )
+        .unwrap();
         let pairs: Vec<(String, String)> = environment
             .into_iter()
             .map(|(key, value)| {
@@ -686,61 +915,111 @@ mod tests {
                 )
             })
             .collect();
+        let temp = instance.join("tmp").to_string_lossy().into_owned();
         assert_eq!(
             pairs,
             vec![
-                ("CONVIA_MANAGED".to_owned(), "1".to_owned()),
+                ("CLASHO_MANAGED_MODE".to_owned(), "1".to_owned()),
+                ("HOST".to_owned(), "127.0.0.1".to_owned()),
+                ("PORT".to_owned(), "49152".to_owned()),
                 (
-                    "CONVIA_INSTANCE_ID".to_owned(),
-                    "00000000-0000-0000-0000-000000000000".to_owned()
-                ),
-                ("CONVIA_DATA_DIR".to_owned(), "C:/data/instance".to_owned()),
-                ("CONVIA_LISTEN".to_owned(), "127.0.0.1:49152".to_owned()),
-                (
-                    "CONVIA_TLS_CERT_FILE".to_owned(),
+                    "CLASHO_TLS_CERT".to_owned(),
                     instance.join("tls.cert.pem").to_string_lossy().into_owned()
                 ),
                 (
-                    "CONVIA_TLS_KEY_FILE".to_owned(),
+                    "CLASHO_TLS_KEY".to_owned(),
                     instance.join("tls.key.pem").to_string_lossy().into_owned()
                 ),
+                (
+                    "CLASHO_PRIVATE_ROOT".to_owned(),
+                    "C:/data/instance".to_owned()
+                ),
+                ("TEMP".to_owned(), temp.clone()),
+                ("TMP".to_owned(), temp),
+                ("SystemRoot".to_owned(), "C:/Windows".to_owned()),
             ]
         );
     }
 
-    fn status_response(body: &str) -> Vec<u8> {
-        format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{body}").into_bytes()
+    #[test]
+    fn runtime_environment_rejects_a_missing_system_root() {
+        let error =
+            runtime_environment_with_system_root(Path::new("C:/data/instance"), 49152, None)
+                .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 
     #[test]
-    fn status_requires_the_launched_instance_and_protocol() {
-        let id = Uuid::nil();
-        let good = format!(r#"{{"instanceId":"{id}","protocolVersion":1}}"#);
-        assert_eq!(parse_status(&status_response(&good), id), Ok(()));
-        let other = Uuid::from_u128(1);
+    fn bootstrap_document_carries_the_managed_username_and_hex_secret() {
+        let credential = BootstrapCredential::from_raw([0xab; 32]);
+        let password = credential_password(&credential);
+        assert_eq!(password.len(), 64);
+        assert!(password.bytes().all(|byte| byte.is_ascii_hexdigit()));
         assert_eq!(
-            parse_status(&status_response(&good), other),
-            Err(ProbeError::ForeignInstance)
-        );
-        let wrong_protocol = format!(r#"{{"instanceId":"{id}","protocolVersion":2}}"#);
-        assert_eq!(
-            parse_status(&status_response(&wrong_protocol), id),
-            Err(ProbeError::ForeignInstance)
+            bootstrap_document(&password),
+            format!(
+                r#"{{"version":1,"username":"convia-root","password":"{}"}}"#,
+                "ab".repeat(32)
+            )
         );
     }
 
     #[test]
-    fn status_rejects_non_200_and_truncated_payloads() {
-        let id = Uuid::nil();
+    fn probe_response_requires_a_complete_200() {
+        let good = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{}".to_vec();
+        assert_eq!(require_ok(&good), Ok(()));
         assert_eq!(
-            parse_status(b"HTTP/1.1 404 Not Found\r\n\r\n", id),
+            require_ok(b"HTTP/1.1 404 Not Found\r\n\r\n"),
             Err(ProbeError::Response)
         );
         assert_eq!(
-            parse_status(b"HTTP/1.1 200 OK\r\n", id),
+            require_ok(b"HTTP/1.1 200 OK\r\n"),
             Err(ProbeError::Response)
         );
-        assert_eq!(parse_status(b"", id), Err(ProbeError::Response));
+        assert_eq!(require_ok(b""), Err(ProbeError::Response));
+    }
+
+    #[test]
+    fn login_response_requires_success_and_a_nonempty_access_token() {
+        let response = |body: &str| {
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .into_bytes()
+        };
+
+        assert_eq!(
+            require_login_success(&response(
+                r#"{"success":true,"data":{"access_token":"test-token"}}"#
+            )),
+            Ok(())
+        );
+        for body in [
+            r#"{"success":false,"message":"invalid credentials"}"#,
+            r#"{"success":true,"data":{}}"#,
+            r#"{"success":true,"data":{"access_token":""}}"#,
+            r#"{"success":true,"data":{"access_token":"  "}}"#,
+            "{}",
+            "not-json",
+        ] {
+            assert_eq!(
+                require_login_success(&response(body)),
+                Err(ProbeError::Authentication),
+                "accepted invalid login envelope: {body}"
+            );
+        }
+    }
+
+    #[test]
+    fn probe_response_limit_is_enforced_before_appending() {
+        let mut response = vec![b'x'; PROBE_LIMIT];
+        assert_eq!(
+            append_probe_response(&mut response, b"x"),
+            Err(ProbeError::Response)
+        );
+        assert_eq!(response.len(), PROBE_LIMIT);
+        assert_eq!(append_probe_response(&mut response, b""), Ok(()));
     }
 
     #[test]
@@ -829,6 +1108,235 @@ mod tests {
         assert_eq!(snapshot.state, "unavailable");
         assert_eq!(snapshot.reason, "managed_backend_candidate_unaccepted");
         assert!(snapshot.instance_id.is_none());
+        assert!(!config.join("managed/newapi/active-instance-id").exists());
+    }
+
+    #[test]
+    #[ignore = "local Windows smoke test for the staged NewAPI candidate"]
+    fn local_staged_candidate_probe_keeps_product_gate_closed() {
+        let temp = tempfile::tempdir().unwrap();
+        let resource_root = std::env::var_os("CLASHO_LOCAL_NEWAPI_RESOURCE_ROOT")
+            .map(PathBuf::from)
+            .expect("set CLASHO_LOCAL_NEWAPI_RESOURCE_ROOT to a staged resource root");
+        let config_root = temp.path().join("application-config");
+        std::fs::create_dir_all(&config_root).unwrap();
+
+        let manifest_path = resource_root.join("newapi/manifest.json");
+        let manifest: BundleManifest =
+            serde_json::from_slice(&std::fs::read(manifest_path).unwrap()).unwrap();
+        assert_eq!(manifest.acceptance.state, "staged_only");
+        assert!(!manifest.acceptance.runtime_enabled);
+        assert!(!manifest.acceptance.package_accepted);
+
+        let resource_root = std::fs::canonicalize(resource_root).unwrap();
+        let executable = resolve_manifest_path(&resource_root, &manifest.executable_path).unwrap();
+        let source_archive =
+            resolve_manifest_path(&resource_root, &manifest.source_archive_path).unwrap();
+        let patch = resolve_manifest_path(&resource_root, &manifest.patch_path).unwrap();
+        let executable_metadata = std::fs::symlink_metadata(&executable).unwrap();
+        assert!(executable_metadata.file_type().is_file());
+        assert_eq!(
+            sha256_file(&executable).unwrap(),
+            manifest.executable_sha256
+        );
+        assert_eq!(executable_metadata.len(), manifest.executable_byte_length);
+        verify_manifest_artifact(
+            &resource_root,
+            &source_archive,
+            &manifest.source_archive_sha256,
+            manifest.source_archive_byte_length,
+        )
+        .unwrap();
+        verify_manifest_artifact(
+            &resource_root,
+            &patch,
+            &manifest.patch_sha256,
+            manifest.patch_byte_length,
+        )
+        .unwrap();
+
+        // Exercise the same application backend entry point against the real
+        // local resource. The unaccepted manifest must remain unavailable.
+        let backend = Arc::new(ManagedBackend::default());
+        let gated = backend.start(&resource_root, &config_root);
+        assert_eq!(gated.state, "unavailable");
+        assert_eq!(gated.reason, "managed_backend_candidate_unaccepted");
+        assert!(gated.instance_id.is_none());
+        assert!(!config_root
+            .join("managed/newapi/active-instance-id")
+            .exists());
+
+        // Separately smoke-test the pinned executable itself with a fresh,
+        // private, disposable data root. This deliberately does not change the
+        // package acceptance marker or use the user's application data.
+        let data_root = temp.path().join("isolated-runtime/managed/newapi");
+        private_dir::ensure_private_dir(&data_root).unwrap();
+        let owner_lock = instance_lock::acquire(&data_root).unwrap();
+        let instance_id = generation::load_or_create(&data_root).unwrap();
+        let instance_dir = data_root.join(instance_id.to_string());
+        private_dir::ensure_private_dir(&instance_dir).unwrap();
+        let temp_dir = instance_dir.join("tmp");
+        private_dir::ensure_private_dir(&temp_dir).unwrap();
+        let instance_guard = instance_lock::acquire(&instance_dir).unwrap();
+        let tls_identity = tls::generate_loopback_identity().unwrap();
+        write_tls_material(&instance_dir, &tls_identity).unwrap();
+
+        let credential = store_or_reuse_credential(
+            &instance_dir,
+            instance_id,
+            BootstrapCredential::generate().unwrap(),
+        )
+        .unwrap();
+        let password = Zeroizing::new(credential_password(&credential));
+        drop(credential);
+        let bootstrap = Zeroizing::new(bootstrap_document(&password));
+        let port = pick_port().unwrap();
+        let spec = launch_spec(&executable, &instance_dir, port).unwrap();
+        let mut pipe = launch::CredentialPipe::new().unwrap();
+        let job = Job::new().unwrap();
+        let suspended = launch::launch_suspended(&spec, &job, Some(pipe.reader())).unwrap();
+        let identity = ProcessIdentity::capture(suspended.handle()).unwrap();
+        pipe.write_all(bootstrap.as_bytes()).unwrap();
+        drop(pipe);
+        let child = suspended.resume().unwrap();
+
+        let deadline = Instant::now() + READY_DEADLINE;
+        let mut ready = false;
+        let mut failure = "candidate did not become ready before the deadline".to_owned();
+        loop {
+            match child.wait(0) {
+                Ok(Some(code)) => {
+                    failure = format!("candidate exited before readiness with code {code}");
+                    break;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    failure = format!("candidate process wait failed: {error}");
+                    break;
+                }
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            if readiness_holds(&child, &identity, port, tls_identity.cert_sha256, &password) {
+                ready = true;
+                break;
+            }
+            std::thread::sleep(POLL);
+        }
+
+        if ready {
+            let invalid_password = Zeroizing::new(format!("{}-invalid", password.as_str()));
+            assert_eq!(
+                login(port, tls_identity.cert_sha256, &invalid_password),
+                Err(ProbeError::Authentication),
+                "the real candidate must reject a wrong administrator password"
+            );
+            assert_eq!(
+                login(port, tls_identity.cert_sha256, &password),
+                Ok(()),
+                "a failed login must not invalidate the persisted administrator credential"
+            );
+        }
+
+        drop(job);
+        wait_for_child_exit(&child, &identity);
+        assert_eq!(port_owner::owner_pid(port).unwrap(), None);
+        drop(instance_guard);
+        drop(owner_lock);
+        assert!(ready, "{failure}");
+        println!(
+            "locally verified {} ({}) on 127.0.0.1:{} with an isolated test directory; invalid login rejected",
+            manifest.version, manifest.executable_sha256, port
+        );
+    }
+
+    #[test]
+    fn corrupt_generation_marker_is_not_replaced_or_started() {
+        let temp = tempfile::tempdir().unwrap();
+        let resource = temp.path().join("resource");
+        let config = temp.path().join("config");
+        write_bundle(&resource, &config, &whoami_executable(), true);
+        let data_root = config.join("managed/newapi");
+        private_dir::ensure_private_dir(&data_root).unwrap();
+        let marker = data_root.join(generation::GENERATION_FILE);
+        std::fs::write(&marker, "invalid-generation").unwrap();
+
+        let backend = Arc::new(ManagedBackend::default());
+        let snapshot = backend.start(&resource, &config);
+
+        assert_eq!(snapshot.state, "failed");
+        assert_eq!(snapshot.reason, "managed_backend_generation_invalid");
+        assert!(snapshot.instance_id.is_none());
+        assert_eq!(
+            std::fs::read_to_string(marker).unwrap(),
+            "invalid-generation"
+        );
+    }
+
+    #[test]
+    fn generation_and_credential_recover_across_process_restart() {
+        const ROOT_ENV: &str = "CLASHO_TEST_GENERATION_RECOVERY_ROOT";
+        const INSTANCE_ENV: &str = "CLASHO_TEST_GENERATION_RECOVERY_INSTANCE";
+
+        if let Some(root) = std::env::var_os(ROOT_ENV) {
+            let data_root = PathBuf::from(root);
+            private_dir::ensure_private_dir(&data_root).unwrap();
+            let instance_id = generation::load_or_create(&data_root).unwrap();
+            assert_eq!(
+                std::env::var(INSTANCE_ENV).unwrap(),
+                instance_id.to_string()
+            );
+            let instance_dir = data_root.join(instance_id.to_string());
+            private_dir::ensure_private_dir(&instance_dir).unwrap();
+
+            let recovered = store_or_reuse_credential(
+                &instance_dir,
+                instance_id,
+                BootstrapCredential::from_raw([0x22; 32]),
+            )
+            .unwrap();
+            assert_eq!(recovered.as_bytes(), &[0x11; 32]);
+            return;
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let data_root = temp.path().join("managed/newapi");
+        private_dir::ensure_private_dir(&data_root).unwrap();
+        let instance_id = generation::load_or_create(&data_root).unwrap();
+        let instance_dir = data_root.join(instance_id.to_string());
+        private_dir::ensure_private_dir(&instance_dir).unwrap();
+        drop(
+            store_or_reuse_credential(
+                &instance_dir,
+                instance_id,
+                BootstrapCredential::from_raw([0x11; 32]),
+            )
+            .unwrap(),
+        );
+
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "managed_newapi::supervisor::tests::generation_and_credential_recover_across_process_restart",
+            ])
+            .env(ROOT_ENV, &data_root)
+            .env(INSTANCE_ENV, instance_id.to_string())
+            .status()
+            .expect("spawn recovery test process");
+        assert!(status.success(), "recovery test process failed: {status}");
+
+        let recovered = store_or_reuse_credential(
+            &instance_dir,
+            instance_id,
+            BootstrapCredential::from_raw([0x33; 32]),
+        )
+        .unwrap();
+        assert_eq!(recovered.as_bytes(), &[0x11; 32]);
+        assert_eq!(
+            std::fs::read_to_string(data_root.join(generation::GENERATION_FILE)).unwrap(),
+            instance_id.to_string()
+        );
     }
 
     #[test]
@@ -843,6 +1351,11 @@ mod tests {
         assert_eq!(started.state, "starting");
         assert!(started.instance_id.is_some());
         assert!(started.port.is_some());
+        let generation_marker = config.join("managed/newapi/active-instance-id");
+        assert_eq!(
+            std::fs::read_to_string(&generation_marker).unwrap(),
+            started.instance_id.unwrap().to_string()
+        );
 
         let deadline = Instant::now() + Duration::from_secs(20);
         let terminal = loop {
@@ -864,5 +1377,97 @@ mod tests {
             terminal.reason
         );
         assert_eq!(backend.stop().state, terminal.state);
+
+        // A new supervisor instance must recover the same database generation
+        // and therefore the same DPAPI-protected bootstrap credential.
+        let restarted_backend = Arc::new(ManagedBackend::default());
+        let restarted = restarted_backend.start(&resource, &config);
+        assert_eq!(restarted.state, "starting");
+        assert_eq!(restarted.instance_id, started.instance_id);
+
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let snapshot = restarted_backend.snapshot(&resource, &config);
+            if snapshot.state == "failed" {
+                break;
+            }
+            assert!(Instant::now() < deadline, "restarted child did not exit");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    #[test]
+    fn credential_is_reused_for_a_generation_and_corruption_fails_closed() {
+        let temp = tempfile::tempdir().unwrap();
+        let instance_id = Uuid::new_v4();
+        private_dir::ensure_private_dir(temp.path()).unwrap();
+
+        let first = store_or_reuse_credential(
+            temp.path(),
+            instance_id,
+            BootstrapCredential::from_raw([0x11; 32]),
+        )
+        .unwrap();
+        assert_eq!(first.as_bytes(), &[0x11; 32]);
+        drop(first);
+
+        let reused = store_or_reuse_credential(
+            temp.path(),
+            instance_id,
+            BootstrapCredential::from_raw([0x22; 32]),
+        )
+        .unwrap();
+        assert_eq!(reused.as_bytes(), &[0x11; 32]);
+        drop(reused);
+
+        let secret_path = temp.path().join(SECRET_FILE);
+        let mut corrupt = std::fs::read(&secret_path).unwrap();
+        corrupt[0] ^= 0x01;
+        std::fs::write(&secret_path, &corrupt).unwrap();
+        assert!(store_or_reuse_credential(
+            temp.path(),
+            instance_id,
+            BootstrapCredential::from_raw([0x33; 32]),
+        )
+        .is_err());
+        assert_eq!(std::fs::read(secret_path).unwrap(), corrupt);
+    }
+
+    #[test]
+    fn conflict_and_pending_restore_cannot_be_overwritten_by_start() {
+        for lifecycle in [Lifecycle::Conflict, Lifecycle::PendingRestore] {
+            let temp = tempfile::tempdir().unwrap();
+            let backend = Arc::new(ManagedBackend::default());
+            {
+                let mut inner = lock(&backend.inner);
+                inner.lifecycle = Some(lifecycle);
+                inner.reason = "recovery_required";
+            }
+
+            let snapshot = backend.start(temp.path(), temp.path());
+
+            assert_eq!(snapshot.state, state_str(lifecycle));
+            assert_eq!(snapshot.reason, "recovery_required");
+            assert!(snapshot.instance_id.is_none());
+        }
+    }
+
+    #[test]
+    fn duplicate_start_during_startup_returns_the_existing_generation() {
+        let temp = tempfile::tempdir().unwrap();
+        let backend = Arc::new(ManagedBackend::default());
+        let instance_id = Uuid::new_v4();
+        {
+            let mut inner = lock(&backend.inner);
+            inner.lifecycle = Some(Lifecycle::Starting);
+            inner.reason = "starting";
+            inner.instance_id = Some(instance_id);
+        }
+
+        let snapshot = backend.start(temp.path(), temp.path());
+
+        assert_eq!(snapshot.state, "starting");
+        assert_eq!(snapshot.instance_id, Some(instance_id));
+        assert_eq!(snapshot.reason, "starting");
     }
 }

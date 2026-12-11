@@ -46,8 +46,8 @@ pub mod live;
 #[cfg(target_os = "macos")]
 mod macos_tray_window;
 mod main_window;
-// The managed runtime contract is staged ahead of its supervisor; its public
-// surface is exercised by tests and the specs.
+// The managed NewAPI backend is controlled only through explicit Tauri
+// status/start/stop commands; platform-specific supervision lives in the module.
 #[allow(dead_code)]
 mod managed_newapi;
 mod mcode_config;

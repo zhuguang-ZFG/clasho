@@ -5943,6 +5943,21 @@
     "managedBackendConflict": "Bağlantı noktası çakışması",
     "managedBackendPendingRestore": "Kurtarma bekleniyor",
     "managedBackendExternalUnavailable": "Harici bir NewAPI örneğine bağlanılamıyor. Bu derleme harici hizmetleri okumaz, değiştirmez veya durdurmaz.",
+    "backendReason": {
+      "notAvailable": "Bu derleme kabul edilmiş yönetilen arka uç içermiyor.",
+      "integrityFailed": "Paketlenmiş arka uç bütünlük denetimini geçemedi.",
+      "privateDataUnavailable": "Uygulama özel veri klasörünü koruyamıyor.",
+      "instanceBusy": "Başka bir uygulama işlemi bu arka ucu zaten yönetiyor.",
+      "generationInvalid": "Kaydedilen arka uç nesli başlatılmadan önce kurtarılmalıdır.",
+      "unsupportedPlatform": "Yönetilen arka uç bu platformda kullanılamıyor.",
+      "portUnavailable": "Arka uç için kullanılabilir yerel bağlantı noktası yok.",
+      "stateInvalid": "Yeniden başlatmadan önce çalışan arka ucu durdurun.",
+      "startupFailed": "Arka uç güvenli şekilde başlatılamadı.",
+      "readinessFailed": "Arka uç başladı ancak doğrulamayı zamanında geçemedi.",
+      "childExited": "Arka uç başlatma sırasında çıktı.",
+      "childLost": "Arka uç beklenmedik şekilde durdu.",
+      "monitorUnavailable": "Uygulama arka uç izleyicisini başlatamadı."
+    },
     "piTakeover": {
       "title": "Pi profili devralma",
       "intro": "Yönetilen Pi profilini önizleyin, uygulayın veya geri yükleyin. Bu dilim yerel yapılandırmayı yazar ve denetler; doğrulama yine de gerçek bir Pi isteği gerektirir.",

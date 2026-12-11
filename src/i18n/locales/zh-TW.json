@@ -5943,6 +5943,21 @@
     "managedBackendConflict": "連接埠衝突",
     "managedBackendPendingRestore": "等待復原",
     "managedBackendExternalUnavailable": "目前無法連線至外部 NewAPI。此版本不會讀取、修改或停止外部服務。",
+    "backendReason": {
+      "notAvailable": "此版本未包含通過驗收的託管後端。",
+      "integrityFailed": "內建後端未通過完整性校驗。",
+      "privateDataUnavailable": "應用程式無法保護其私有資料目錄。",
+      "instanceBusy": "另一個應用程式處理序正在管理此後端。",
+      "generationInvalid": "已儲存的後端代際需要先復原才能啟動。",
+      "unsupportedPlatform": "此平台不支援託管後端。",
+      "portUnavailable": "沒有可用的本機連接埠。",
+      "stateInvalid": "請先停止正在執行的後端，再重新啟動。",
+      "startupFailed": "後端未能安全啟動。",
+      "readinessFailed": "後端已啟動，但未在時限內通過驗證。",
+      "childExited": "後端在啟動過程中結束。",
+      "childLost": "後端意外停止。",
+      "monitorUnavailable": "應用程式無法啟動後端監控。"
+    },
     "piTakeover": {
       "title": "Pi 設定接管",
       "intro": "預覽、套用或還原受管的 Pi 設定。此切片會寫入並檢查本機設定；驗證仍需發出真實 Pi 請求。",

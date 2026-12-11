@@ -145,6 +145,65 @@ mod tests {
     }
 
     #[test]
+    fn cross_process_lock_blocks_overlap_and_releases_when_owner_exits() {
+        const ROOT_ENV: &str = "CLASHO_TEST_INSTANCE_LOCK_ROOT";
+        const MODE_ENV: &str = "CLASHO_TEST_INSTANCE_LOCK_MODE";
+
+        if let (Some(root), Some(mode)) = (
+            std::env::var_os(ROOT_ENV),
+            std::env::var_os(MODE_ENV).and_then(|mode| mode.into_string().ok()),
+        ) {
+            let acquired = acquire(Path::new(&root));
+            match mode.as_str() {
+                "busy" => assert_eq!(acquired.err(), Some(LockError::Busy)),
+                "hold-and-exit" => {
+                    let _guard = acquired.expect("child process should acquire the lock");
+                    // Exercise kernel handle cleanup on application termination,
+                    // without relying on Rust's normal guard drop path.
+                    std::process::exit(0);
+                }
+                _ => panic!("unexpected lock test mode"),
+            }
+            return;
+        }
+
+        let temp = tempdir().unwrap();
+        let guard = acquire(temp.path()).unwrap();
+        let busy_status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "managed_newapi::instance_lock::tests::cross_process_lock_blocks_overlap_and_releases_when_owner_exits",
+            ])
+            .env(ROOT_ENV, temp.path())
+            .env(MODE_ENV, "busy")
+            .status()
+            .expect("spawn competing lock process");
+        assert!(
+            busy_status.success(),
+            "competing process did not observe the lock"
+        );
+        drop(guard);
+
+        let owner_status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "managed_newapi::instance_lock::tests::cross_process_lock_blocks_overlap_and_releases_when_owner_exits",
+            ])
+            .env(ROOT_ENV, temp.path())
+            .env(MODE_ENV, "hold-and-exit")
+            .status()
+            .expect("spawn lock owner process");
+        assert!(
+            owner_status.success(),
+            "lock owner process did not exit cleanly"
+        );
+        assert!(
+            acquire(temp.path()).is_ok(),
+            "process exit did not release the lock"
+        );
+    }
+
+    #[test]
     fn missing_directory_is_unavailable() {
         let temp = tempdir().unwrap();
         let missing = temp.path().join("missing");

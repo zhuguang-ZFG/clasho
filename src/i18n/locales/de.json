@@ -5943,6 +5943,21 @@
     "managedBackendConflict": "Portkonflikt",
     "managedBackendPendingRestore": "Warten auf Wiederherstellung",
     "managedBackendExternalUnavailable": "Die Verbindung zu einer externen NewAPI-Instanz ist nicht verfügbar. Dieser Build liest, ändert oder beendet keine externen Dienste.",
+    "backendReason": {
+      "notAvailable": "Dieser Build enthält kein akzeptiertes verwaltetes Backend.",
+      "integrityFailed": "Das gebündelte Backend hat seine Integritätsprüfung nicht bestanden.",
+      "privateDataUnavailable": "Die App kann ihren privaten Datenordner nicht schützen.",
+      "instanceBusy": "Ein anderer App-Prozess verwaltet dieses Backend bereits.",
+      "generationInvalid": "Die gespeicherte Backend-Generation muss vor dem Start wiederhergestellt werden.",
+      "unsupportedPlatform": "Das verwaltete Backend ist auf dieser Plattform nicht verfügbar.",
+      "portUnavailable": "Für das Backend ist kein lokaler Port verfügbar.",
+      "stateInvalid": "Beende das laufende Backend, bevor du es erneut startest.",
+      "startupFailed": "Das Backend konnte nicht sicher gestartet werden.",
+      "readinessFailed": "Das Backend wurde gestartet, hat die Prüfung aber nicht rechtzeitig bestanden.",
+      "childExited": "Das Backend wurde während des Starts beendet.",
+      "childLost": "Das Backend wurde unerwartet beendet.",
+      "monitorUnavailable": "Die App konnte die Backend-Überwachung nicht starten."
+    },
     "piTakeover": {
       "title": "Pi-Profilübernahme",
       "intro": "Vorschau, Anwendung oder Wiederherstellung des verwalteten Pi-Profils. Dieser Abschnitt schreibt und prüft lokale Konfiguration; die Verifikation erfordert weiterhin eine echte Pi-Anfrage.",
