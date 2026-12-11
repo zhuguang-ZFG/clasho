@@ -21,7 +21,9 @@ pub(crate) struct Snapshot {
 }
 
 #[derive(Default)]
-pub(crate) struct ManagedBackend;
+pub(crate) struct ManagedBackend {
+    _private: (),
+}
 
 impl ManagedBackend {
     pub(crate) fn snapshot(&self, resource_dir: &Path, config_dir: &Path) -> Snapshot {

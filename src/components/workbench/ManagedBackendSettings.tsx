@@ -58,7 +58,8 @@ export function ManagedBackendSettings({
     void refresh();
   }, [refresh]);
 
-  const transient = status?.state === "starting" || status?.state === "stopping";
+  const transient =
+    status?.state === "starting" || status?.state === "stopping";
   useEffect(() => {
     if (!desktop || !transient) return;
     const timer = setInterval(() => void refresh(), 1000);
