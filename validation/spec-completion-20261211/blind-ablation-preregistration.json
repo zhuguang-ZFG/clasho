@@ -37,11 +37,41 @@
     }
   },
   "preregisteredEliminationRule": "Retain a larger text condition only if its median total score is at least 2 points higher than the adjacent smaller condition on the same task. Compare A vs B and B vs C. If independent blinded scoring or any required run is missing, treat the larger condition as not demonstrated and do not delete candidate text based on an incomplete experiment.",
-  "plannedRuns": ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"],
+  "plannedRuns": [
+    "A1",
+    "A2",
+    "A3",
+    "B1",
+    "B2",
+    "B3",
+    "C1",
+    "C2",
+    "C3"
+  ],
   "scores": {
     "A": [],
     "B": [],
     "C": []
   },
-  "status": "preregistered"
+  "status": "invalidated_task_mismatch",
+  "result": {
+    "status": "invalidated_task_mismatch",
+    "repetitionsCompleted": {
+      "A": 3,
+      "B": 3,
+      "C": 3
+    },
+    "scores": {
+      "A": [],
+      "B": [],
+      "C": []
+    },
+    "medians": {
+      "A": null,
+      "B": null,
+      "C": null
+    },
+    "reason": "All nine raw coder prompts request NewAPI source-archive exclusions. The registered task array instead names the external management API client and Windows Tauri resource overlay. The scored 8/8 source-archive results are exploratory only and cannot support document removal.",
+    "evidence": "Local raw transcripts in .tmp-ablation-probe/sessions-*; run-prompt audit in the final scorecard."
+  }
 }
