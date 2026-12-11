@@ -48,6 +48,7 @@ mod macos_tray_window;
 mod main_window;
 // The managed NewAPI backend is controlled only through explicit Tauri
 // status/start/stop commands; platform-specific supervision lives in the module.
+mod external_newapi;
 #[allow(dead_code)]
 mod managed_newapi;
 mod mcode_config;
@@ -1829,6 +1830,11 @@ pub fn run() {
             commands::managed_newapi::managed_newapi_status,
             commands::managed_newapi::managed_newapi_start,
             commands::managed_newapi::managed_newapi_stop,
+            commands::external_newapi::external_newapi_status,
+            commands::external_newapi::external_newapi_connect,
+            commands::external_newapi::external_newapi_refresh,
+            commands::external_newapi::external_newapi_set_channel_enabled,
+            commands::external_newapi::external_newapi_disconnect,
             #[cfg(target_os = "windows")]
             agent_workbench::agent_workbench_snapshot,
             #[cfg(target_os = "windows")]

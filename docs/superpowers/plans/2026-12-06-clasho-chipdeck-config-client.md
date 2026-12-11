@@ -1,7 +1,5 @@
 # Clasho 芯舟配置接入 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 在 Clasho 的「外部配置 → 芯舟」完成一个隔离工作区的直连模型配置、验证、角色绑定和回滚，并以芯舟读回证明生效。
 
 **Architecture:** Clasho 的设置页使用单独的客户端适配器调用选定的芯舟公开 CLI。芯舟仍负责配置、凭据、权限、预算和操作账本；Clasho 只保留非秘密的连接身份、编辑草稿和原操作引用。

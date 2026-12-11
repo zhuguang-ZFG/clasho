@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Fragment>
+        <DirectoryRef Id="INSTALLDIR">
+            <Directory Id="NewApiResourceDirectory" Name="newapi">
+                <Component Id="NewApiManifest" Guid="2DEA9183-0B87-4ABB-BEFB-194A9982C28B" Win64="yes">
+                    <File Id="NewApiManifestFile" Source="$(sys.SOURCEFILEDIR)..\newapi\manifest.json" />
+                    <RegistryKey Root="HKCU" Key="Software\Convia\Convia\ManagedNewAPI" Action="createAndRemoveOnUninstall">
+                        <RegistryValue Name="Manifest" Type="integer" Value="1" KeyPath="yes" />
+                    </RegistryKey>
+                </Component>
+                <Component Id="NewApiExecutable" Guid="A735CCF6-B12C-4B15-8B97-257655851E20" Win64="yes">
+                    <File Id="NewApiExecutableFile" Source="$(sys.SOURCEFILEDIR)..\newapi\new-api.exe" />
+                    <RegistryKey Root="HKCU" Key="Software\Convia\Convia\ManagedNewAPI" Action="createAndRemoveOnUninstall">
+                        <RegistryValue Name="Executable" Type="integer" Value="1" KeyPath="yes" />
+                    </RegistryKey>
+                </Component>
+                <Component Id="NewApiSourceArchive" Guid="B183EA47-B612-499D-BA69-F7D6C0B074CE" Win64="yes">
+                    <File Id="NewApiSourceArchiveFile" Source="$(sys.SOURCEFILEDIR)..\newapi\newapi-source.tar.gz" />
+                    <RegistryKey Root="HKCU" Key="Software\Convia\Convia\ManagedNewAPI" Action="createAndRemoveOnUninstall">
+                        <RegistryValue Name="SourceArchive" Type="integer" Value="1" KeyPath="yes" />
+                    </RegistryKey>
+                </Component>
+                <Component Id="NewApiManagedPatch" Guid="0D63A88B-8E5E-4DEA-88B3-8D18CD3A5F56" Win64="yes">
+                    <File Id="NewApiManagedPatchFile" Source="$(sys.SOURCEFILEDIR)..\newapi\newapi-managed.patch" />
+                    <RegistryKey Root="HKCU" Key="Software\Convia\Convia\ManagedNewAPI" Action="createAndRemoveOnUninstall">
+                        <RegistryValue Name="ManagedPatch" Type="integer" Value="1" KeyPath="yes" />
+                    </RegistryKey>
+                </Component>
+                <Component Id="NewApiResourceDirectoryCleanup" Guid="813E68D6-14BE-4F89-9CA1-7A93756E19CE" Win64="yes">
+                    <RemoveFolder Id="RemoveNewApiResourceDirectory" Directory="NewApiResourceDirectory" On="uninstall" />
+                    <RegistryKey Root="HKCU" Key="Software\Convia\Convia\ManagedNewAPI" Action="createAndRemoveOnUninstall">
+                        <RegistryValue Name="ResourceDirectory" Type="integer" Value="1" KeyPath="yes" />
+                    </RegistryKey>
+                </Component>
+            </Directory>
+        </DirectoryRef>
+    </Fragment>
+</Wix>

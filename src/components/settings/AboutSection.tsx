@@ -107,6 +107,13 @@ export function AboutSection({
               </Badge>
             )}
           </div>
+          <p className="mt-2 max-w-3xl text-caption text-fg-2">
+            Windows x64 managed-backend builds may include NewAPI, licensed
+            under AGPL-3.0. Frontend design and development by New API
+            contributors. The matching source archive, managed patch, LICENSE,
+            NOTICE, and third-party notices are included in the installer under
+            <code>newapi/source/</code>.
+          </p>
         </div>
         {updates.updateChannelConfigured && !isPortable && (
           <Button

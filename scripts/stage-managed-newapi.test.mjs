@@ -64,8 +64,10 @@ test('stages pinned PE x64 plus source and patch with reproducible hashes', asyn
     syntheticPeX64().toString('hex'));
   assert.equal(JSON.parse(await readFile(join(paths.outputDirectory, manifestName), 'utf8')).executableSha256,
     manifest.executableSha256);
-  assert.ok((await readFile(join(paths.outputDirectory, 'source', sourceArchiveName))).length > 0);
-  assert.ok((await readFile(join(paths.outputDirectory, 'source', patchName))).length > 0);
+  assert.ok((await readFile(join(paths.outputDirectory, sourceArchiveName))).length > 0);
+  assert.ok((await readFile(join(paths.outputDirectory, patchName))).length > 0);
+  assert.equal(manifest.sourceArchivePath, sourceArchiveName);
+  assert.equal(manifest.patchPath, patchName);
 });
 
 test('stage verification detects changed bytes, extra files, and false acceptance metadata', async t => {

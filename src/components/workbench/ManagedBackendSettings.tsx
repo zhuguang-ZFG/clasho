@@ -8,6 +8,15 @@ import {
   type ManagedNewApiState,
   type ManagedNewApiStatus,
 } from "@/lib/api/managedNewApi";
+import {
+  connectExternalNewApi,
+  disconnectExternalNewApi,
+  readExternalNewApiStatus,
+  refreshExternalNewApi,
+  setExternalNewApiChannelEnabled,
+  type ExternalNewApiSnapshot,
+  type ExternalNewApiStatus,
+} from "@/lib/api/externalNewApi";
 
 const STATE_KEY: Record<ManagedNewApiState, string> = {
   unavailable: "workbench.unavailable",
@@ -81,6 +90,13 @@ export function ManagedBackendSettings({
   const [status, setStatus] = useState<ManagedNewApiStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [external, setExternal] = useState<ExternalNewApiStatus | null>(null);
+  const [externalSnapshot, setExternalSnapshot] =
+    useState<ExternalNewApiSnapshot | null>(null);
+  const [externalUrl, setExternalUrl] = useState("");
+  const [externalToken, setExternalToken] = useState("");
+  const [externalBusy, setExternalBusy] = useState(false);
+  const [externalFailed, setExternalFailed] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!desktop) return;
@@ -95,6 +111,74 @@ export function ManagedBackendSettings({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    void readExternalNewApiStatus()
+      .then((next) => {
+        setExternal(next);
+        if (next.baseUrl) setExternalUrl(next.baseUrl);
+      })
+      .catch(() => setExternalFailed(true));
+  }, [desktop]);
+
+  const connectExternal = useCallback(async () => {
+    if (!desktop || externalBusy) return;
+    setExternalBusy(true);
+    setExternalFailed(false);
+    try {
+      setExternalSnapshot(
+        await connectExternalNewApi(externalUrl, externalToken),
+      );
+      setExternalToken("");
+      setExternal(await readExternalNewApiStatus());
+    } catch {
+      setExternalFailed(true);
+    } finally {
+      setExternalBusy(false);
+    }
+  }, [desktop, externalBusy, externalToken, externalUrl]);
+
+  const refreshExternal = useCallback(async () => {
+    setExternalBusy(true);
+    setExternalFailed(false);
+    try {
+      setExternalSnapshot(await refreshExternalNewApi());
+    } catch {
+      setExternalFailed(true);
+    } finally {
+      setExternalBusy(false);
+    }
+  }, []);
+
+  const disconnectExternal = useCallback(async () => {
+    setExternalBusy(true);
+    setExternalFailed(false);
+    try {
+      setExternal(await disconnectExternalNewApi());
+      setExternalSnapshot(null);
+      setExternalToken("");
+    } catch {
+      setExternalFailed(true);
+    } finally {
+      setExternalBusy(false);
+    }
+  }, []);
+
+  const toggleExternalChannel = useCallback(
+    async (id: number, enabled: boolean) => {
+      setExternalBusy(true);
+      setExternalFailed(false);
+      try {
+        setExternalSnapshot(await setExternalNewApiChannelEnabled(id, enabled));
+      } catch {
+        setExternalFailed(true);
+      } finally {
+        setExternalBusy(false);
+      }
+    },
+    [],
+  );
 
   const transient =
     status?.state === "starting" || status?.state === "stopping";
@@ -174,11 +258,120 @@ export function ManagedBackendSettings({
           <h3 id="external-newapi-title">
             {t("workbench.settingsGroups.external.title")}
           </h3>
-          <p className="wb-settings-unavailable">
-            <CircleMinus aria-hidden="true" /> {t("workbench.unavailable")}
-          </p>
-          <p>{t("workbench.managedBackendExternalUnavailable")}</p>
-          <p>{t("workbench.settingsGroups.backends.reason")}</p>
+          {!desktop ? (
+            <p className="wb-settings-unavailable">
+              <CircleMinus aria-hidden="true" /> {t("workbench.unavailable")}
+            </p>
+          ) : (
+            <>
+              <p role={externalFailed ? "alert" : "status"}>
+                {externalFailed
+                  ? t("workbench.externalNewApiFailed")
+                  : externalBusy
+                    ? t("common.loading")
+                    : external?.configured
+                      ? t("workbench.externalNewApiConnected")
+                      : t("workbench.externalNewApiNotConnected")}
+              </p>
+              {external?.baseUrl && <p>{external.baseUrl}</p>}
+              <label>
+                {t("workbench.externalNewApiUrl")}
+                <input
+                  type="url"
+                  autoComplete="url"
+                  value={externalUrl}
+                  onChange={(event) => setExternalUrl(event.target.value)}
+                  disabled={externalBusy}
+                />
+              </label>
+              <label>
+                {t("workbench.externalNewApiAccessToken")}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={externalToken}
+                  onChange={(event) => setExternalToken(event.target.value)}
+                  disabled={externalBusy}
+                />
+              </label>
+              <div className="wb-actions">
+                <button
+                  type="button"
+                  className="wb-action"
+                  disabled={
+                    externalBusy || !externalUrl.trim() || !externalToken.trim()
+                  }
+                  onClick={() => void connectExternal()}
+                >
+                  {t("workbench.externalNewApiConnect")}
+                </button>
+                {external?.configured && (
+                  <>
+                    <button
+                      type="button"
+                      className="wb-action"
+                      disabled={externalBusy}
+                      onClick={() => void refreshExternal()}
+                    >
+                      {t("workbench.externalNewApiRefresh")}
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-action"
+                      disabled={externalBusy}
+                      onClick={() => void disconnectExternal()}
+                    >
+                      {t("workbench.externalNewApiDisconnect")}
+                    </button>
+                  </>
+                )}
+              </div>
+              <p>{t("workbench.externalNewApiCredentialNote")}</p>
+              {externalSnapshot && (
+                <div aria-live="polite">
+                  <p>
+                    {t("workbench.externalNewApiUsage", {
+                      quota: externalSnapshot.quota,
+                      rpm: externalSnapshot.requestsPerMinute,
+                      tpm: externalSnapshot.tokensPerMinute,
+                    })}
+                  </p>
+                  <p>
+                    {t("workbench.externalNewApiChannelCount", {
+                      count: externalSnapshot.totalChannels,
+                    })}
+                  </p>
+                  <ul>
+                    {externalSnapshot.channels.map((channel) => (
+                      <li key={channel.id}>
+                        <span>{channel.name}</span>{" "}
+                        <span>
+                          {channel.status === 1
+                            ? t("workbench.externalNewApiChannelEnabled")
+                            : t("workbench.externalNewApiChannelDisabled")}
+                        </span>{" "}
+                        <button
+                          type="button"
+                          className="wb-action"
+                          disabled={externalBusy}
+                          onClick={() =>
+                            void toggleExternalChannel(
+                              channel.id,
+                              channel.status !== 1,
+                            )
+                          }
+                        >
+                          {channel.status === 1
+                            ? t("workbench.externalNewApiDisableChannel")
+                            : t("workbench.externalNewApiEnableChannel")}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
       <button type="button" className="wb-action" onClick={onNavigateToAgent}>

@@ -4,8 +4,6 @@
 >
 > 2026-12-09 修订（已被上条取代）：用户确认采用 Zotero 式 PDF 精读，原 PDF 只读、批注／笔记独立本地保存，不引入完整文献库或云同步。本轮仅修订规格；新增任务与 R1–R5 均未实现、未验证。12 月 8 日勾选项只记录旧候选，不能继承为移植完成。
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 在同一主窗口完成「授权 PDF → 高亮／评论 → 插入笔记 → 摘录整理与搜索 → 回原文 → 本地导出」，原 PDF 零写入，已保存内容重启不丢，源文件变化不串批注；保留既有 PDF 基础阅读与 Markdown 回归。
 
 **Architecture（已作废，见顶部终止说明）:** 以 Zotero Reader 的阅读／批注组件替代现有简化 PDF UI，保留低权限子 WebView、固定私有源和原生只读文件层。Convia 原生层是精读数据的唯一写者，阅读器内管理笔记摘录与保存状态，主工作台只处理挂载。不运行独立 Zotero 客户端、本地 HTTP 服务或同步服务。

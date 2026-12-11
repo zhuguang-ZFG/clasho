@@ -10,8 +10,11 @@
     "dev:renderer": "vite",
     "build:renderer": "vite build",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css,json}\" \"tests/**/*.{ts,tsx}\"",
-    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css,json}\" \"tests/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css,json}\" \"tests/**/*.{ts,tsx}\" scripts/audit-agent-text.mjs scripts/audit-agent-text.test.mjs",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css,json}\" \"tests/**/*.{ts,tsx}\" scripts/audit-agent-text.mjs scripts/audit-agent-text.test.mjs",
+    "audit:agent-text": "node scripts/audit-agent-text.mjs",
+    "test:audit": "node --test scripts/audit-agent-text.test.mjs",
+    "rust:bootstrap": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap-rust.ps1",
     "knip": "knip",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest watch"

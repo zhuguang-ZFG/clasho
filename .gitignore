@@ -34,6 +34,8 @@ mainWindow.js
 /.clasho/
 /.superpowers/
 /.gitnexus/
+/.rust-local/
+.tmp-newapi-api-audit/
 *.msi
 
 # Validation scratch: staged binaries and browser profiles are inputs, not source.

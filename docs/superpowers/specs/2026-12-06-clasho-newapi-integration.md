@@ -138,4 +138,4 @@ Rust 侧已有：受管资源 manifest/哈希校验、数据根及实例目录 A
 
 `ready` 目前是启动时的点时核验；转为就绪后 watchdog 监测子进程退出和显式停止，不持续重做 HTTP/TLS 健康探测。设置页在 `starting`/`stopping` 时每秒重读，Agent 状态卡提供手动重读；若运行进程意外退出，已打开的界面可能保持上次快照，直到再次读取。2026-12-11 本机 smoke 使用同一固定 EXE 哈希，在临时私有目录通过子进程身份、端口归属、TLS pin、`/api/status` 和管理员登录探测；应用入口对 `staged_only` 清单仍返回 `unavailable`，且不生成活动代际。原暂存目录的补丁文件与 manifest 长度/哈希不符；本次 smoke 使用暂存脚本从同一 EXE、源码归档和固定补丁生成的临时副本，未修改接受标记。产品级验证仍须在隔离 Windows VM 对正式资源包、应用强制终止/重启、数据库身份和端口负对照执行。
 
-未包含：管理 API 客户端（渠道/用量）、外部实例连接 UI。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。
+已实现：外部 NewAPI 显式连接 UI、操作系统凭据存储、渠道读取与启停、近 7 天 quota/RPM/TPM 展示。Rust 本地 HTTP 集成测试覆盖 Bearer 认证、字段白名单、接口失败与渠道状态写入；前端 API/设置页测试覆盖连接、刷新、断开与状态解析。真实用户实例的手工验收尚未完成。托管发行包仍强制保持 staged_only，许可审查尚未通过。

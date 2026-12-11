@@ -30,20 +30,69 @@ function status(overrides: Record<string, unknown> = {}) {
 beforeEach(() => invokeMock.mockReset());
 
 describe("managed NewAPI settings", () => {
-  it("keeps external configuration unavailable and explains the boundary", async () => {
-    invokeMock.mockResolvedValue(status());
+  it("keeps external credentials separate from the managed instance controls", async () => {
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status")
+        return Promise.resolve({ configured: false, baseUrl: null });
+      return Promise.resolve();
+    });
     render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
 
     await screen.findByText("workbench.managedBackendStopped");
     expect(
-      screen.getByText("workbench.managedBackendExternalUnavailable"),
+      await screen.findByText("workbench.externalNewApiNotConnected"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("workbench.settingsGroups.backends.reason"),
-    ).toBeInTheDocument();
+      screen.getByLabelText("workbench.externalNewApiAccessToken"),
+    ).toHaveAttribute("type", "password");
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "external_newapi_connect",
+      expect.anything(),
+    );
+  });
+
+  it("connects only after explicit input and clears the token field on success", async () => {
+    const snapshot = {
+      channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
+      totalChannels: 1,
+      quota: "123",
+      requestsPerMinute: "4",
+      tokensPerMinute: "5",
+    };
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status")
+        return Promise.resolve({
+          configured: true,
+          baseUrl: "https://newapi.example.test",
+        });
+      if (command === "external_newapi_connect")
+        return Promise.resolve(snapshot);
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    const url = await screen.findByLabelText("workbench.externalNewApiUrl");
+    const token = screen.getByLabelText("workbench.externalNewApiAccessToken");
+    fireEvent.change(url, { target: { value: "https://newapi.example.test" } });
+    fireEvent.change(token, { target: { value: "admin-access-token" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "workbench.externalNewApiConnect" }),
+    );
+
+    await screen.findByText("workbench.externalNewApiConnected");
+    expect(invokeMock).toHaveBeenCalledWith("external_newapi_connect", {
+      baseUrl: "https://newapi.example.test",
+      accessToken: "admin-access-token",
+    });
+    expect(token).toHaveValue("");
+    expect(await screen.findByText("Primary")).toBeInTheDocument();
     expect(
-      screen.queryByLabelText(/password|token|api.?key|credential/i),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", {
+        name: "workbench.externalNewApiDisableChannel",
+      }),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -101,7 +150,9 @@ describe("managed NewAPI settings", () => {
   });
 
   it("starts the managed backend only after an explicit click", async () => {
-    invokeMock.mockResolvedValueOnce(status());
+    invokeMock
+      .mockResolvedValueOnce(status())
+      .mockResolvedValueOnce({ configured: false, baseUrl: null });
     invokeMock.mockResolvedValueOnce(
       status({
         state: "starting",
@@ -177,6 +228,7 @@ describe("managed NewAPI settings", () => {
           reason: "managed_backend_readiness_failed",
         }),
       )
+      .mockResolvedValueOnce({ configured: false, baseUrl: null })
       .mockResolvedValueOnce(
         status({
           state: "starting",
@@ -200,6 +252,7 @@ describe("managed NewAPI settings", () => {
     try {
       invokeMock
         .mockResolvedValueOnce(status())
+        .mockResolvedValueOnce({ configured: false, baseUrl: null })
         .mockResolvedValueOnce(
           status({
             state: "starting",

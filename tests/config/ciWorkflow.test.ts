@@ -347,3 +347,20 @@ describe("CI platform path coverage", () => {
     expect(uncovered).toEqual([]);
   });
 });
+
+describe("agent text audit path coverage", () => {
+  it("routes every inventoried agent-facing document through frontend checks", () => {
+    const report = JSON.parse(
+      execFileSync("node", ["scripts/audit-agent-text.mjs"], {
+        cwd: root,
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+      }),
+    ) as { documents: Array<{ file: string }> };
+    const matches = picomatch(filters.frontend, { dot: true });
+    const uncovered = report.documents
+      .map(({ file }) => file)
+      .filter((file) => !matches(file));
+    expect(uncovered).toEqual([]);
+  });
+});

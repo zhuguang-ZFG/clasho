@@ -1,0 +1,129 @@
+name: NewAPI Windows package check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/newapi-package-check.yml"
+      - ".gitattributes"
+      - "src-tauri/**"
+      - "scripts/build-managed-newapi.ps1"
+      - "scripts/stage-managed-newapi.mjs"
+      - "validation/phase0/patches/newapi-managed.patch"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "rust-toolchain.toml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/newapi-package-check.yml"
+      - ".gitattributes"
+      - "src-tauri/**"
+      - "scripts/build-managed-newapi.ps1"
+      - "scripts/stage-managed-newapi.mjs"
+      - "validation/phase0/patches/newapi-managed.patch"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "rust-toolchain.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newapi-package-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64-msi:
+    name: Build and inspect staged NewAPI MSI
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: Checkout Clasho
+        uses: actions/checkout@v6
+
+      # Keep this checkout outside the Clasho tree: Rsbuild otherwise discovers
+      # Clasho's parent PostCSS config and runs its Tailwind 3 plugin on NewAPI's Tailwind 4 CSS.
+      - name: Checkout pinned NewAPI source
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP 'clasho-new-api-source'
+          git clone --depth 1 --branch v1.0.0-rc.52 -- https://github.com/QuantumNous/new-api.git $source
+          if ($LASTEXITCODE -ne 0) { throw 'Could not checkout the pinned NewAPI tag.' }
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.95"
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.10"
+          cache: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install Clasho frontend and reader dependencies
+        run: |
+          corepack enable
+          corepack install
+          pnpm install --frozen-lockfile
+          npm --prefix modules/document-reader ci
+
+      - name: Build and stage pinned NewAPI with corresponding source
+        shell: pwsh
+        run: ./scripts/build-managed-newapi.ps1 -SourceDirectory (Join-Path $env:RUNNER_TEMP 'clasho-new-api-source') -WorkspaceDirectory .
+
+      - name: Build Windows x64 MSI with NewAPI resources
+        run: pnpm tauri build --config src-tauri/tauri.windows-x64.conf.json --bundles msi
+
+      - name: Install MSI and verify packaged resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = Get-ChildItem -LiteralPath 'src-tauri/target/release/bundle/msi' -Filter '*.msi' -File | Select-Object -First 1
+          if (-not $msi) { throw 'Tauri did not produce a Windows x64 MSI.' }
+          $installRoot = Join-Path $env:RUNNER_TEMP 'clasho-newapi-msi-install'
+          $log = Join-Path $env:RUNNER_TEMP 'clasho-newapi-msi-install.log'
+          $install = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$($msi.FullName)`"", '/qn', '/norestart', "INSTALLDIR=`"$installRoot`"", '/l*v', "`"$log`"") -Wait -PassThru -WindowStyle Hidden
+          if ($install.ExitCode -ne 0) { Get-Content -LiteralPath $log -Tail 80; throw "MSI install failed with exit $($install.ExitCode)." }
+          try {
+            $exePath = Join-Path $installRoot 'clasho.exe'
+            if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw 'Installed Clasho executable is missing.' }
+            $resourceRoot = Join-Path $installRoot 'newapi'
+            $manifestPath = Join-Path $resourceRoot 'manifest.json'
+            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw 'Installed MSI is missing resource newapi/manifest.json at the runtime resource path.' }
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            if ($manifest.acceptance.state -ne 'staged_only' -or $manifest.acceptance.runtimeEnabled -ne $false -or $manifest.acceptance.packageAccepted -ne $false) {
+              throw 'The package must preserve the staged_only fail-closed acceptance marker.'
+            }
+            $artifacts = @(
+              @{ Path = $manifest.executablePath; Hash = $manifest.executableSha256; Length = $manifest.executableByteLength },
+              @{ Path = $manifest.sourceArchivePath; Hash = $manifest.sourceArchiveSha256; Length = $manifest.sourceArchiveByteLength },
+              @{ Path = $manifest.patchPath; Hash = $manifest.patchSha256; Length = $manifest.patchByteLength }
+            )
+            foreach ($artifact in $artifacts) {
+              $path = Join-Path $resourceRoot $artifact.Path
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Installed MSI is missing resource $($artifact.Path)." }
+              $file = Get-Item -LiteralPath $path
+              $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($file.Length -ne $artifact.Length -or $hash -ne $artifact.Hash) { throw "Installed MSI resource integrity mismatch: $($artifact.Path)." }
+            }
+            Write-Output "Installed MSI contains verified NewAPI resources; runtime remains fail closed ($($manifest.acceptance.state))."
+          } finally {
+            $uninstall = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', "`"$($msi.FullName)`"", '/qn', '/norestart') -Wait -PassThru -WindowStyle Hidden
+            if ($uninstall.ExitCode -ne 0) { throw "MSI uninstall failed with exit $($uninstall.ExitCode)." }
+          }

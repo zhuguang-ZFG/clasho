@@ -31,10 +31,10 @@ mod launch;
 #[cfg(windows)]
 #[allow(dead_code)] // consumed by the supervisor launcher
 mod port_owner;
-mod private_dir;
+pub(crate) mod private_dir;
 #[cfg(windows)]
 #[allow(dead_code)] // consumed by the supervisor launcher
-mod secret_store;
+pub(crate) mod secret_store;
 #[cfg(windows)]
 mod supervisor;
 #[cfg(not(windows))]
@@ -50,6 +50,8 @@ pub(crate) use supervisor_stub::{ManagedBackend, Snapshot};
 const BUNDLE_SUBDIR: &str = "newapi";
 const EXECUTABLE_NAME: &str = "new-api.exe";
 const MANIFEST_NAME: &str = "manifest.json";
+const SOURCE_ARCHIVE_NAME: &str = "newapi-source.tar.gz";
+const PATCH_NAME: &str = "newapi-managed.patch";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BundleError {
@@ -165,6 +167,8 @@ pub(crate) fn resolve_bundle(
         || manifest.license != "AGPL-3.0"
         || !is_git_commit(&manifest.source_commit)
         || manifest.executable_path != EXECUTABLE_NAME
+        || manifest.source_archive_path != SOURCE_ARCHIVE_NAME
+        || manifest.patch_path != PATCH_NAME
         || manifest.executable_format != "PE32+"
         || manifest.architecture != "x64"
         || !is_sha256(&manifest.executable_sha256)
@@ -540,12 +544,10 @@ mod tests {
         let executable = bundle.join(EXECUTABLE_NAME);
         fs::write(&executable, bytes).unwrap();
         let digest = format!("{:x}", Sha256::digest(bytes));
-        let source_dir = bundle.join("source");
-        fs::create_dir_all(&source_dir).unwrap();
         let source = b"synthetic source archive";
         let patch = b"synthetic source patch";
-        fs::write(source_dir.join("newapi-source.tar.gz"), source).unwrap();
-        fs::write(source_dir.join("newapi-managed.patch"), patch).unwrap();
+        fs::write(bundle.join(SOURCE_ARCHIVE_NAME), source).unwrap();
+        fs::write(bundle.join(PATCH_NAME), patch).unwrap();
         let manifest = serde_json::json!({
             "schemaVersion": 1,
             "component": "newapi",
@@ -557,10 +559,10 @@ mod tests {
             "executableByteLength": bytes.len(),
             "executableFormat": "PE32+",
             "architecture": "x64",
-            "sourceArchivePath": "source/newapi-source.tar.gz",
+            "sourceArchivePath": SOURCE_ARCHIVE_NAME,
             "sourceArchiveSha256": format!("{:x}", Sha256::digest(source)),
             "sourceArchiveByteLength": source.len(),
-            "patchPath": "source/newapi-managed.patch",
+            "patchPath": PATCH_NAME,
             "patchSha256": format!("{:x}", Sha256::digest(patch)),
             "patchByteLength": patch.len(),
             "acceptance": {
@@ -597,6 +599,25 @@ mod tests {
             &config.canonicalize().unwrap().join("managed/newapi")
         );
         assert_eq!(verified.version(), "1.0.0-test");
+    }
+
+    #[test]
+    fn bundle_rejects_nested_source_resources() {
+        let temp = tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        let config = temp.path().join("user-config");
+        write_bundle(&resources, &config, b"synthetic executable bytes", true);
+
+        let manifest_path = resources.join(BUNDLE_SUBDIR).join(MANIFEST_NAME);
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        manifest["sourceArchivePath"] = "source/newapi-source.tar.gz".into();
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+
+        assert_eq!(
+            resolve_bundle(&resources, &config),
+            Err(BundleError::UnsupportedManifest)
+        );
     }
 
     #[test]
