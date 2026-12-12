@@ -143,6 +143,14 @@ export function ChannelsPane({
                           count: snapshot.totalChannels,
                         })}
                       </p>
+                      {snapshot.channels.length < snapshot.totalChannels && (
+                        <p>
+                          {t("workbench.externalNewApiChannelShown", {
+                            shown: snapshot.channels.length,
+                            count: snapshot.totalChannels,
+                          })}
+                        </p>
+                      )}
                       <ExternalChannelList channels={snapshot.channels} />
                     </>
                   ) : (

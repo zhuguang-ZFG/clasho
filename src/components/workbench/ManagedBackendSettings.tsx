@@ -371,6 +371,15 @@ export function ManagedBackendSettings({
                           count: externalSnapshot.totalChannels,
                         })}
                       </p>
+                      {externalSnapshot.channels.length <
+                        externalSnapshot.totalChannels && (
+                        <p>
+                          {t("workbench.externalNewApiChannelShown", {
+                            shown: externalSnapshot.channels.length,
+                            count: externalSnapshot.totalChannels,
+                          })}
+                        </p>
+                      )}
                       <ExternalChannelList
                         channels={externalSnapshot.channels}
                       />

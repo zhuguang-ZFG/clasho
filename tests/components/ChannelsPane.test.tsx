@@ -96,6 +96,7 @@ describe("read-only channels page", () => {
       if (command === "external_newapi_refresh")
         return Promise.resolve({
           ...managementSnapshot,
+          totalChannels: 3,
           channels: [
             {
               id: 8,
@@ -125,6 +126,9 @@ describe("read-only channels page", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("workbench.externalNewApiChannelDisabled"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("workbench.externalNewApiChannelShown"),
     ).toBeInTheDocument();
     expect(screen.getAllByText("workbench.externalNewApiUnknown")).toHaveLength(
       4,

@@ -21,6 +21,8 @@ use crate::managed_newapi::private_dir;
 const PROFILE_NAME: &str = "connection.json";
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CREDENTIAL_BYTES: usize = 16 * 1024;
+const CHANNEL_PAGE_SIZE: usize = 100;
+const MAX_CHANNELS: usize = 1000;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -470,28 +472,50 @@ fn parse_channel(item: &Value) -> Result<ExternalChannel, ExternalError> {
 async fn fetch_management(base_url: &str, token: &str) -> Result<ManagementData, ExternalError> {
     let client = api_client()?;
     let channels_url = api_url(base_url, "/api/channel/")?;
-    let channels_response = client
-        .get(channels_url)
-        .query(&[("p", "1"), ("page_size", "100"), ("id_sort", "true")])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|_| ExternalError::Network)?;
-    let channels = response_json(channels_response).await?;
-    let data = checked_data(&channels)?;
-    let items = data
-        .get("items")
-        .and_then(Value::as_array)
-        .ok_or(ExternalError::ResponseInvalid)?;
-    let mut sanitized = Vec::with_capacity(items.len());
-    for item in items {
-        sanitized.push(parse_channel(item)?);
+    let mut sanitized = Vec::new();
+    let mut total = None;
+    let max_pages = MAX_CHANNELS / CHANNEL_PAGE_SIZE;
+    for page in 1..=max_pages {
+        let channels_response = client
+            .get(channels_url.clone())
+            .query(&[
+                ("p", page.to_string()),
+                ("page_size", CHANNEL_PAGE_SIZE.to_string()),
+                ("id_sort", "true".to_owned()),
+            ])
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|_| ExternalError::Network)?;
+        let channels = response_json(channels_response).await?;
+        let data = checked_data(&channels)?;
+        let items = data
+            .get("items")
+            .and_then(Value::as_array)
+            .ok_or(ExternalError::ResponseInvalid)?;
+        let page_total = data
+            .get("total")
+            .and_then(Value::as_u64)
+            .filter(|page_total| *page_total >= sanitized.len() as u64)
+            .ok_or(ExternalError::ResponseInvalid)?;
+        if total.is_some_and(|total| total != page_total) {
+            return Err(ExternalError::ResponseInvalid);
+        }
+        total = Some(page_total);
+        for item in items.iter() {
+            if sanitized.len() >= MAX_CHANNELS {
+                break;
+            }
+            sanitized.push(parse_channel(item)?);
+        }
+        if items.is_empty()
+            || sanitized.len() as u64 >= page_total
+            || sanitized.len() >= MAX_CHANNELS
+        {
+            break;
+        }
     }
-    let total = data
-        .get("total")
-        .and_then(Value::as_u64)
-        .filter(|total| *total >= sanitized.len() as u64)
-        .ok_or(ExternalError::ResponseInvalid)?;
+    let total = total.ok_or(ExternalError::ResponseInvalid)?;
 
     let usage_url = api_url(base_url, "/api/log/stat")?;
     let end = chrono::Utc::now().timestamp();
@@ -855,6 +879,64 @@ mod tests {
     fn appends_api_paths_under_a_configured_prefix() {
         let url = api_url("https://example.test/gateway", "/api/channel/").unwrap();
         assert_eq!(url.as_str(), "https://example.test/gateway/api/channel/");
+    }
+
+    #[tokio::test]
+    async fn reads_all_management_channel_pages() {
+        use axum::{
+            extract::Query,
+            http::{HeaderMap, HeaderValue},
+            routing::get,
+            Json, Router,
+        };
+        use std::collections::HashMap;
+
+        async fn channels(
+            Query(params): Query<HashMap<String, String>>,
+            headers: HeaderMap,
+        ) -> Json<Value> {
+            assert_eq!(
+                headers.get("authorization"),
+                Some(&HeaderValue::from_static("Bearer test-admin-token"))
+            );
+            let page = params
+                .get("p")
+                .and_then(|page| page.parse::<usize>().ok())
+                .unwrap();
+            let item = if page == 1 {
+                serde_json::json!({"id": 1, "name": "First", "status": 1, "type": 2})
+            } else {
+                serde_json::json!({"id": 2, "name": "Second", "status": 1, "type": 2})
+            };
+            Json(serde_json::json!({
+                "success": true,
+                "data": {"total": 2, "items": [item]}
+            }))
+        }
+        async fn usage(headers: HeaderMap) -> Json<Value> {
+            assert_eq!(
+                headers.get("authorization"),
+                Some(&HeaderValue::from_static("Bearer test-admin-token"))
+            );
+            Json(serde_json::json!({"success": true, "data": {"quota": 1, "rpm": 2, "tpm": 3}}))
+        }
+
+        let app = Router::new()
+            .route("/api/channel/", get(channels))
+            .route("/api/log/stat", get(usage));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address: std::net::SocketAddr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let snapshot = fetch_management(&format!("http://{address}"), "test-admin-token")
+            .await
+            .unwrap();
+
+        server.abort();
+        assert_eq!(snapshot.total_channels, 2);
+        assert_eq!(snapshot.channels.len(), 2);
+        assert_eq!(snapshot.channels[0].id, 1);
+        assert_eq!(snapshot.channels[1].id, 2);
     }
 
     #[test]
