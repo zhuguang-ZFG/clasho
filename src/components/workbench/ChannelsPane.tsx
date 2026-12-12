@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, CircleMinus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
+  externalNewApiFailureKey,
   readExternalNewApiStatus,
   refreshExternalNewApi,
   type ExternalNewApiSnapshot,
@@ -28,13 +29,13 @@ export function ChannelsPane({
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<ExternalNewApiSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failureKey, setFailureKey] = useState<string | null>(null);
 
   const load = useCallback(
     async (refresh: boolean) => {
       if (!desktop) return;
       setBusy(true);
-      setFailed(false);
+      setFailureKey(null);
       let statusRead = false;
       try {
         const status = await readExternalNewApiStatus();
@@ -46,8 +47,8 @@ export function ChannelsPane({
         } else {
           setSnapshot(null);
         }
-      } catch {
-        setFailed(true);
+      } catch (error) {
+        setFailureKey(externalNewApiFailureKey(error));
         if (!statusRead) setBaseUrl(null);
         setSnapshot(null);
       } finally {
@@ -71,16 +72,16 @@ export function ChannelsPane({
         <p>{t("workbench.desktopRequired")}</p>
       ) : (
         <>
-          <p role={failed ? "alert" : "status"}>
-            {failed
-              ? t("workbench.externalNewApiFailed")
+          <p role={failureKey ? "alert" : "status"}>
+            {failureKey
+              ? t(failureKey)
               : busy
                 ? t("common.loading")
                 : configured
                   ? t("workbench.externalNewApiConnected")
                   : t("workbench.channelsConnectHint")}
           </p>
-          {failed && (
+          {failureKey && (
             <button
               type="button"
               className="wb-action"

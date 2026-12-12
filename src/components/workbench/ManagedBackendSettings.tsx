@@ -11,6 +11,7 @@ import {
 import {
   connectExternalNewApi,
   disconnectExternalNewApi,
+  externalNewApiFailureKey,
   readExternalNewApiStatus,
   refreshExternalNewApi,
   type ExternalNewApiSnapshot,
@@ -18,6 +19,8 @@ import {
 } from "@/lib/api/externalNewApi";
 import { ExternalChannelList } from "@/components/workbench/ExternalChannelList";
 import { ExternalModelList } from "@/components/workbench/ExternalModelList";
+
+type ExternalFailure = { key: string; source: "operation" | "status" };
 
 const STATE_KEY: Record<ManagedNewApiState, string> = {
   unavailable: "workbench.unavailable",
@@ -99,8 +102,8 @@ export function ManagedBackendSettings({
   const [externalToken, setExternalToken] = useState("");
   const [externalModelToken, setExternalModelToken] = useState("");
   const [externalBusy, setExternalBusy] = useState(false);
-  const [externalFailed, setExternalFailed] = useState(false);
-  const [externalStatusFailed, setExternalStatusFailed] = useState(false);
+  const [externalFailure, setExternalFailure] =
+    useState<ExternalFailure | null>(null);
 
   const refresh = useCallback(async () => {
     if (!desktop) return;
@@ -128,13 +131,18 @@ export function ManagedBackendSettings({
   const loadExternalStatus = useCallback(async () => {
     if (!desktop) return;
     setExternalBusy(true);
-    setExternalStatusFailed(false);
+    setExternalFailure((current) =>
+      current?.source === "status" ? null : current,
+    );
     try {
       const next = await readExternalNewApiStatus();
       setExternal(next);
       if (next.baseUrl) setExternalUrl(next.baseUrl);
-    } catch {
-      setExternalStatusFailed(true);
+    } catch (error) {
+      setExternalFailure({
+        key: externalNewApiFailureKey(error),
+        source: "status",
+      });
     } finally {
       setExternalBusy(false);
     }
@@ -147,7 +155,7 @@ export function ManagedBackendSettings({
   const connectExternal = useCallback(async () => {
     if (!desktop || externalBusy) return;
     setExternalBusy(true);
-    setExternalFailed(false);
+    setExternalFailure(null);
     try {
       setExternalSnapshot(
         await connectExternalNewApi(
@@ -159,9 +167,12 @@ export function ManagedBackendSettings({
       setExternalToken("");
       setExternalModelToken("");
       setExternal(await readExternalNewApiStatus());
-      setExternalStatusFailed(false);
-    } catch {
-      setExternalFailed(true);
+      setExternalFailure(null);
+    } catch (error) {
+      setExternalFailure({
+        key: externalNewApiFailureKey(error),
+        source: "operation",
+      });
       setExternalSnapshot(null);
     } finally {
       setExternalBusy(false);
@@ -170,11 +181,14 @@ export function ManagedBackendSettings({
 
   const refreshExternal = useCallback(async () => {
     setExternalBusy(true);
-    setExternalFailed(false);
+    setExternalFailure(null);
     try {
       setExternalSnapshot(await refreshExternalNewApi());
-    } catch {
-      setExternalFailed(true);
+    } catch (error) {
+      setExternalFailure({
+        key: externalNewApiFailureKey(error),
+        source: "operation",
+      });
       setExternalSnapshot(null);
     } finally {
       setExternalBusy(false);
@@ -183,14 +197,17 @@ export function ManagedBackendSettings({
 
   const disconnectExternal = useCallback(async () => {
     setExternalBusy(true);
-    setExternalFailed(false);
+    setExternalFailure(null);
     try {
       setExternal(await disconnectExternalNewApi());
       setExternalSnapshot(null);
       setExternalToken("");
       setExternalModelToken("");
-    } catch {
-      setExternalFailed(true);
+    } catch (error) {
+      setExternalFailure({
+        key: externalNewApiFailureKey(error),
+        source: "operation",
+      });
     } finally {
       setExternalBusy(false);
     }
@@ -293,20 +310,16 @@ export function ManagedBackendSettings({
             </p>
           ) : (
             <>
-              <p
-                role={
-                  externalFailed || externalStatusFailed ? "alert" : "status"
-                }
-              >
-                {externalFailed || externalStatusFailed
-                  ? t("workbench.externalNewApiFailed")
+              <p role={externalFailure ? "alert" : "status"}>
+                {externalFailure
+                  ? t(externalFailure.key)
                   : externalBusy
                     ? t("common.loading")
                     : external?.configured
                       ? t("workbench.externalNewApiConnected")
                       : t("workbench.externalNewApiNotConnected")}
               </p>
-              {externalStatusFailed && (
+              {externalFailure?.source === "status" && (
                 <button
                   type="button"
                   className="wb-action"

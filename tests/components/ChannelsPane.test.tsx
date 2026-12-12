@@ -178,13 +178,13 @@ describe("read-only channels page", () => {
       if (command !== "external_newapi_status") return Promise.resolve();
       attempts += 1;
       return attempts === 1
-        ? Promise.reject(new Error("status unavailable"))
+        ? Promise.reject("external_newapi_network_failed")
         : Promise.resolve({ configured: false, baseUrl: null });
     });
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "workbench.externalNewApiFailed",
+      "workbench.externalNewApiErrorNetwork",
     );
     expect(
       screen.queryByText("https://newapi.example.test"),

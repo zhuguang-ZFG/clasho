@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 import {
   connectExternalNewApi,
   disconnectExternalNewApi,
+  externalNewApiFailureKey,
   readExternalNewApiStatus,
   refreshExternalNewApi,
 } from "@/lib/api/externalNewApi";
@@ -32,6 +33,24 @@ const snapshot = {
 
 describe("external NewAPI commands", () => {
   beforeEach(() => invokeMock.mockReset());
+
+  it("maps stable failure codes and falls back for unknown errors", () => {
+    expect(
+      externalNewApiFailureKey("external_newapi_authentication_failed"),
+    ).toBe("workbench.externalNewApiErrorAuthentication");
+    expect(externalNewApiFailureKey("external_newapi_network_failed")).toBe(
+      "workbench.externalNewApiErrorNetwork",
+    );
+    expect(externalNewApiFailureKey("external_newapi_url_invalid")).toBe(
+      "workbench.externalNewApiErrorUrl",
+    );
+    expect(externalNewApiFailureKey(new Error("boom"))).toBe(
+      "workbench.externalNewApiFailed",
+    );
+    expect(externalNewApiFailureKey("toString")).toBe(
+      "workbench.externalNewApiFailed",
+    );
+  });
 
   it("reads connection state without initiating a connection", async () => {
     const status = { configured: true, baseUrl: "https://newapi.example.test" };
