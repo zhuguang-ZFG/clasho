@@ -74,6 +74,16 @@ export function ChannelsPane({
                   ? t("workbench.externalNewApiConnected")
                   : t("workbench.channelsConnectHint")}
           </p>
+          {failed && (
+            <button
+              type="button"
+              className="wb-action"
+              disabled={busy}
+              onClick={() => void load(true)}
+            >
+              {t("common.retry")}
+            </button>
+          )}
           {configured === false && (
             <button
               type="button"

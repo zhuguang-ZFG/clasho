@@ -165,11 +165,14 @@ describe("read-only channels page", () => {
   });
 
   it("does not offer settings when the status command itself fails", async () => {
-    invokeMock.mockImplementation((command: string) =>
-      command === "external_newapi_status"
+    let attempts = 0;
+    invokeMock.mockImplementation((command: string) => {
+      if (command !== "external_newapi_status") return Promise.resolve();
+      attempts += 1;
+      return attempts === 1
         ? Promise.reject(new Error("status unavailable"))
-        : Promise.resolve(),
-    );
+        : Promise.resolve({ configured: false, baseUrl: null });
+    });
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -180,6 +183,16 @@ describe("read-only channels page", () => {
         name: /workbench.channelsOpenSettings/,
       }),
     ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    expect(
+      await screen.findByText("workbench.channelsConnectHint"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: /workbench.channelsOpenSettings/,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("clears previously loaded channels when a later refresh fails", async () => {
