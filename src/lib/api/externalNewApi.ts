@@ -10,11 +10,14 @@ export interface ExternalNewApiChannel {
   name: string;
   status: 1 | 2 | 3;
   channelType: number;
+  models: string[] | null;
+  group: string | null;
 }
 
 export interface ExternalNewApiSnapshot {
   management: boolean;
   model: boolean;
+  models: string[] | null;
   channels: ExternalNewApiChannel[];
   totalChannels: number;
   quota: string | null;
@@ -56,6 +59,7 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
     !hasExactKeys(value, [
       "management",
       "model",
+      "models",
       "channels",
       "totalChannels",
       "quota",
@@ -64,6 +68,10 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
     ]) ||
     typeof value.management !== "boolean" ||
     typeof value.model !== "boolean" ||
+    !(value.model
+      ? Array.isArray(value.models) &&
+        value.models.every((model) => typeof model === "string")
+      : value.models === null) ||
     !Array.isArray(value.channels) ||
     !Number.isSafeInteger(value.totalChannels) ||
     (value.totalChannels as number) < 0 ||
@@ -78,13 +86,26 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
   const channels = value.channels.map((channel) => {
     if (
       !isRecord(channel) ||
-      !hasExactKeys(channel, ["id", "name", "status", "channelType"]) ||
+      !hasExactKeys(channel, [
+        "id",
+        "name",
+        "status",
+        "channelType",
+        "models",
+        "group",
+      ]) ||
       !Number.isSafeInteger(channel.id) ||
       (channel.id as number) <= 0 ||
       typeof channel.name !== "string" ||
       typeof channel.status !== "number" ||
       ![1, 2, 3].includes(channel.status) ||
-      !Number.isSafeInteger(channel.channelType)
+      !Number.isSafeInteger(channel.channelType) ||
+      !(
+        channel.models === null ||
+        (Array.isArray(channel.models) &&
+          channel.models.every((model) => typeof model === "string"))
+      ) ||
+      !(channel.group === null || typeof channel.group === "string")
     ) {
       throw new Error("external_newapi_snapshot_invalid");
     }
@@ -93,11 +114,14 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
       name: channel.name,
       status: channel.status as 1 | 2 | 3,
       channelType: channel.channelType as number,
+      models: channel.models as string[] | null,
+      group: channel.group as string | null,
     };
   });
   return {
     management: value.management as boolean,
     model: value.model as boolean,
+    models: value.models as string[] | null,
     channels,
     totalChannels: value.totalChannels as number,
     quota: value.quota as string | null,
