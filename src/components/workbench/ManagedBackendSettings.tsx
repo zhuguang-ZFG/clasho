@@ -16,6 +16,8 @@ import {
   type ExternalNewApiSnapshot,
   type ExternalNewApiStatus,
 } from "@/lib/api/externalNewApi";
+import { ExternalChannelList } from "@/components/workbench/ExternalChannelList";
+import { ExternalModelList } from "@/components/workbench/ExternalModelList";
 
 const STATE_KEY: Record<ManagedNewApiState, string> = {
   unavailable: "workbench.unavailable",
@@ -139,6 +141,7 @@ export function ManagedBackendSettings({
       setExternal(await readExternalNewApiStatus());
     } catch {
       setExternalFailed(true);
+      setExternalSnapshot(null);
     } finally {
       setExternalBusy(false);
     }
@@ -151,6 +154,7 @@ export function ManagedBackendSettings({
       setExternalSnapshot(await refreshExternalNewApi());
     } catch {
       setExternalFailed(true);
+      setExternalSnapshot(null);
     } finally {
       setExternalBusy(false);
     }
@@ -348,13 +352,22 @@ export function ManagedBackendSettings({
                         : t("workbench.unavailable"),
                     })}
                   </p>
+                  {externalSnapshot.model && externalSnapshot.models && (
+                    <ExternalModelList models={externalSnapshot.models} />
+                  )}
                   {externalSnapshot.management && (
                     <>
                       <p>
                         {t("workbench.externalNewApiUsage", {
-                          quota: externalSnapshot.quota ?? "0",
-                          rpm: externalSnapshot.requestsPerMinute ?? "0",
-                          tpm: externalSnapshot.tokensPerMinute ?? "0",
+                          quota:
+                            externalSnapshot.quota ??
+                            t("workbench.externalNewApiUnknown"),
+                          rpm:
+                            externalSnapshot.requestsPerMinute ??
+                            t("workbench.externalNewApiUnknown"),
+                          tpm:
+                            externalSnapshot.tokensPerMinute ??
+                            t("workbench.externalNewApiUnknown"),
                         })}
                       </p>
                       <p>
@@ -362,18 +375,18 @@ export function ManagedBackendSettings({
                           count: externalSnapshot.totalChannels,
                         })}
                       </p>
-                      <ul>
-                        {externalSnapshot.channels.map((channel) => (
-                          <li key={channel.id}>
-                            <span>{channel.name}</span>{" "}
-                            <span>
-                              {channel.status === 1
-                                ? t("workbench.externalNewApiChannelEnabled")
-                                : t("workbench.externalNewApiChannelDisabled")}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      {externalSnapshot.channels.length <
+                        externalSnapshot.totalChannels && (
+                        <p>
+                          {t("workbench.externalNewApiChannelShown", {
+                            shown: externalSnapshot.channels.length,
+                            count: externalSnapshot.totalChannels,
+                          })}
+                        </p>
+                      )}
+                      <ExternalChannelList
+                        channels={externalSnapshot.channels}
+                      />
                     </>
                   )}
                 </div>

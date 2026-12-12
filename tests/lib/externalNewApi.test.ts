@@ -13,7 +13,17 @@ import {
 const snapshot = {
   management: true,
   model: false,
-  channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
+  models: null,
+  channels: [
+    {
+      id: 7,
+      name: "Primary",
+      status: 1,
+      channelType: 2,
+      models: ["gpt-4", "gpt-4o"],
+      group: "default",
+    },
+  ],
   totalChannels: 1,
   quota: "123",
   requestsPerMinute: "4",
@@ -50,6 +60,8 @@ describe("external NewAPI commands", () => {
       name: "Primary",
       status: 1,
       channelType: 2,
+      models: ["gpt-4", "gpt-4o"],
+      group: "default",
     });
     expect(JSON.stringify(result)).not.toContain("key");
   });
@@ -87,6 +99,38 @@ describe("external NewAPI commands", () => {
 
     invokeMock.mockResolvedValue({
       ...snapshot,
+      channels: [{ ...snapshot.channels[0], models: "gpt-4" }],
+    });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      channels: [{ ...snapshot.channels[0], group: 7 }],
+    });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      channels: [{ ...snapshot.channels[0], key: "secret" }],
+    });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      channels: [{ ...snapshot.channels[0], models: null, group: null }],
+    });
+    await expect(refreshExternalNewApi()).resolves.toMatchObject({
+      channels: [{ models: null, group: null }],
+    });
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
       extra: "not part of the contract",
     });
     await expect(refreshExternalNewApi()).rejects.toThrow(
@@ -94,6 +138,16 @@ describe("external NewAPI commands", () => {
     );
 
     invokeMock.mockResolvedValue({ ...snapshot, management: undefined });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({ ...snapshot, model: true, models: null });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({ ...snapshot, models: ["gpt-4"] });
     await expect(refreshExternalNewApi()).rejects.toThrow(
       "external_newapi_snapshot_invalid",
     );

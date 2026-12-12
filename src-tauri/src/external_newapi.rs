@@ -5,6 +5,7 @@
 //! handle; external processes are never started or stopped here.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     time::Duration,
@@ -21,6 +22,9 @@ use crate::managed_newapi::private_dir;
 const PROFILE_NAME: &str = "connection.json";
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CREDENTIAL_BYTES: usize = 16 * 1024;
+const CHANNEL_PAGE_SIZE: usize = 100;
+const MAX_CHANNELS: usize = 1000;
+const MAX_AUTHORIZED_MODELS: usize = 100;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +40,8 @@ pub(crate) struct ExternalChannel {
     name: String,
     status: i64,
     channel_type: i64,
+    models: Option<Vec<String>>,
+    group: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -43,6 +49,7 @@ pub(crate) struct ExternalChannel {
 pub(crate) struct ExternalSnapshot {
     management: bool,
     model: bool,
+    models: Option<Vec<String>>,
     channels: Vec<ExternalChannel>,
     total_channels: u64,
     quota: Option<String>,
@@ -341,7 +348,7 @@ fn parse_credential_bundle(bytes: &[u8]) -> Result<CredentialBundle, ExternalErr
 
 fn snapshot_from_probes(
     management: Option<Result<ManagementData, ExternalError>>,
-    model: Option<Result<(), ExternalError>>,
+    model: Option<Result<Vec<String>, ExternalError>>,
 ) -> Result<ExternalSnapshot, ExternalError> {
     let mut first_error = None;
     let management_data = match management {
@@ -353,8 +360,12 @@ fn snapshot_from_probes(
         None => None,
     };
     let mut model_available = false;
+    let mut models = None;
     match model {
-        Some(Ok(())) => model_available = true,
+        Some(Ok(list)) => {
+            model_available = true;
+            models = Some(list);
+        }
         Some(Err(error)) => {
             first_error.get_or_insert(error);
         }
@@ -377,6 +388,7 @@ fn snapshot_from_probes(
     Ok(ExternalSnapshot {
         management: quota.is_some(),
         model: model_available,
+        models,
         channels,
         total_channels,
         quota,
@@ -385,7 +397,31 @@ fn snapshot_from_probes(
     })
 }
 
-async fn probe_model(base_url: &str, key: &str) -> Result<(), ExternalError> {
+fn parse_authorized_models(body: &Value) -> Result<Vec<String>, ExternalError> {
+    let items = body
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or(ExternalError::ResponseInvalid)?;
+    let mut seen = HashSet::new();
+    let mut models = Vec::new();
+    for item in items {
+        let raw_id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or(ExternalError::ResponseInvalid)?
+            .trim();
+        if raw_id.is_empty() {
+            return Err(ExternalError::ResponseInvalid);
+        }
+        let id: String = raw_id.chars().take(120).collect();
+        if seen.insert(id.clone()) && models.len() < MAX_AUTHORIZED_MODELS {
+            models.push(id);
+        }
+    }
+    Ok(models)
+}
+
+async fn probe_model(base_url: &str, key: &str) -> Result<Vec<String>, ExternalError> {
     let client = api_client()?;
     let url = api_url(base_url, "/v1/models")?;
     let response = client
@@ -395,10 +431,7 @@ async fn probe_model(base_url: &str, key: &str) -> Result<(), ExternalError> {
         .await
         .map_err(|_| ExternalError::Network)?;
     let body = response_json(response).await?;
-    body.get("data")
-        .and_then(Value::as_array)
-        .map(|_| ())
-        .ok_or(ExternalError::ResponseInvalid)
+    parse_authorized_models(&body)
 }
 
 pub(crate) async fn disconnect(config_dir: &Path) -> Result<(), ExternalError> {
@@ -416,54 +449,116 @@ pub(crate) async fn disconnect(config_dir: &Path) -> Result<(), ExternalError> {
     Ok(())
 }
 
+fn append_channel_page(
+    channels: &mut Vec<ExternalChannel>,
+    seen: &mut HashSet<i64>,
+    items: &[Value],
+    page_total: u64,
+) -> Result<(), ExternalError> {
+    for item in items {
+        if channels.len() >= MAX_CHANNELS {
+            break;
+        }
+        let channel = parse_channel(item)?;
+        if !seen.insert(channel.id) {
+            return Err(ExternalError::ResponseInvalid);
+        }
+        channels.push(channel);
+    }
+    if channels.len() as u64 > page_total {
+        return Err(ExternalError::ResponseInvalid);
+    }
+    Ok(())
+}
+
+fn parse_channel(item: &Value) -> Result<ExternalChannel, ExternalError> {
+    let id = item
+        .get("id")
+        .and_then(Value::as_i64)
+        .filter(|id| *id > 0)
+        .ok_or(ExternalError::ResponseInvalid)?;
+    let name = item
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or(ExternalError::ResponseInvalid)?;
+    let status = item
+        .get("status")
+        .and_then(Value::as_i64)
+        .ok_or(ExternalError::ResponseInvalid)?;
+    if !matches!(status, 1..=3) {
+        return Err(ExternalError::ResponseInvalid);
+    }
+    let channel_type = item
+        .get("type")
+        .and_then(Value::as_i64)
+        .ok_or(ExternalError::ResponseInvalid)?;
+    let models = match item.get("models") {
+        Some(Value::String(value)) => Some(
+            value
+                .split(',')
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .map(|model| model.chars().take(120).collect())
+                .take(100)
+                .collect(),
+        ),
+        None => None,
+        Some(_) => return Err(ExternalError::ResponseInvalid),
+    };
+    let group = match item.get("group") {
+        Some(Value::String(value)) => Some(value.chars().take(120).collect()),
+        None => None,
+        Some(_) => return Err(ExternalError::ResponseInvalid),
+    };
+    Ok(ExternalChannel {
+        id,
+        name: name.chars().take(160).collect(),
+        status,
+        channel_type,
+        models,
+        group,
+    })
+}
+
 async fn fetch_management(base_url: &str, token: &str) -> Result<ManagementData, ExternalError> {
     let client = api_client()?;
     let channels_url = api_url(base_url, "/api/channel/")?;
-    let channels_response = client
-        .get(channels_url)
-        .query(&[("p", "1"), ("page_size", "100"), ("id_sort", "true")])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|_| ExternalError::Network)?;
-    let channels = response_json(channels_response).await?;
-    let data = checked_data(&channels)?;
-    let items = data
-        .get("items")
-        .and_then(Value::as_array)
-        .ok_or(ExternalError::ResponseInvalid)?;
-    let mut sanitized = Vec::with_capacity(items.len());
-    for item in items {
-        let Some(id) = item.get("id").and_then(Value::as_i64).filter(|id| *id > 0) else {
-            return Err(ExternalError::ResponseInvalid);
-        };
-        let name = item
-            .get("name")
-            .and_then(Value::as_str)
+    let mut sanitized = Vec::new();
+    let mut seen = HashSet::new();
+    let mut total = None;
+    let max_pages = MAX_CHANNELS / CHANNEL_PAGE_SIZE;
+    for page in 1..=max_pages {
+        let channels_response = client
+            .get(channels_url.clone())
+            .query(&[
+                ("p", page.to_string()),
+                ("page_size", CHANNEL_PAGE_SIZE.to_string()),
+                ("id_sort", "true".to_owned()),
+            ])
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|_| ExternalError::Network)?;
+        let channels = response_json(channels_response).await?;
+        let data = checked_data(&channels)?;
+        let items = data
+            .get("items")
+            .and_then(Value::as_array)
             .ok_or(ExternalError::ResponseInvalid)?;
-        let status = item
-            .get("status")
-            .and_then(Value::as_i64)
+        let page_total = data
+            .get("total")
+            .and_then(Value::as_u64)
             .ok_or(ExternalError::ResponseInvalid)?;
-        if !matches!(status, 1..=3) {
+        if total.is_some_and(|total| total != page_total) {
             return Err(ExternalError::ResponseInvalid);
         }
-        let channel_type = item
-            .get("type")
-            .and_then(Value::as_i64)
-            .ok_or(ExternalError::ResponseInvalid)?;
-        sanitized.push(ExternalChannel {
-            id,
-            name: name.chars().take(160).collect(),
-            status,
-            channel_type,
-        });
+        total = Some(page_total);
+        append_channel_page(&mut sanitized, &mut seen, items, page_total)?;
+        if items.is_empty() || sanitized.len() as u64 >= page_total {
+            break;
+        }
     }
-    let total = data
-        .get("total")
-        .and_then(Value::as_u64)
-        .filter(|total| *total >= sanitized.len() as u64)
-        .ok_or(ExternalError::ResponseInvalid)?;
+    let total = total.ok_or(ExternalError::ResponseInvalid)?;
 
     let usage_url = api_url(base_url, "/api/log/stat")?;
     let end = chrono::Utc::now().timestamp();
@@ -829,20 +924,168 @@ mod tests {
         assert_eq!(url.as_str(), "https://example.test/gateway/api/channel/");
     }
 
-    #[test]
-    fn returns_only_allowlisted_channel_fields() {
-        let response = serde_json::json!({"success":true,"data":{"total":1,"items":[{"id":7,"name":"Primary","status":1,"type":2,"key":"secret","base_url":"private"}]}});
-        let data = checked_data(&response).unwrap();
-        let item = &data["items"][0];
-        let channel = ExternalChannel {
-            id: item["id"].as_i64().unwrap(),
-            name: item["name"].as_str().unwrap().to_owned(),
-            status: item["status"].as_i64().unwrap(),
-            channel_type: item["type"].as_i64().unwrap(),
+    #[tokio::test]
+    async fn reads_all_management_channel_pages() {
+        use axum::{
+            extract::Query,
+            http::{HeaderMap, HeaderValue},
+            routing::get,
+            Json, Router,
         };
+        use std::collections::HashMap;
+
+        async fn channels(
+            Query(params): Query<HashMap<String, String>>,
+            headers: HeaderMap,
+        ) -> Json<Value> {
+            assert_eq!(
+                headers.get("authorization"),
+                Some(&HeaderValue::from_static("Bearer test-admin-token"))
+            );
+            let page = params
+                .get("p")
+                .and_then(|page| page.parse::<usize>().ok())
+                .unwrap();
+            let item = if page == 1 {
+                serde_json::json!({"id": 1, "name": "First", "status": 1, "type": 2})
+            } else {
+                serde_json::json!({"id": 2, "name": "Second", "status": 1, "type": 2})
+            };
+            Json(serde_json::json!({
+                "success": true,
+                "data": {"total": 2, "items": [item]}
+            }))
+        }
+        async fn usage(headers: HeaderMap) -> Json<Value> {
+            assert_eq!(
+                headers.get("authorization"),
+                Some(&HeaderValue::from_static("Bearer test-admin-token"))
+            );
+            Json(serde_json::json!({"success": true, "data": {"quota": 1, "rpm": 2, "tpm": 3}}))
+        }
+
+        let app = Router::new()
+            .route("/api/channel/", get(channels))
+            .route("/api/log/stat", get(usage));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address: std::net::SocketAddr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let snapshot = fetch_management(&format!("http://{address}"), "test-admin-token")
+            .await
+            .unwrap();
+
+        server.abort();
+        assert_eq!(snapshot.total_channels, 2);
+        assert_eq!(snapshot.channels.len(), 2);
+        assert_eq!(snapshot.channels[0].id, 1);
+        assert_eq!(snapshot.channels[1].id, 2);
+    }
+
+    #[test]
+    fn parses_allowlisted_channel_metadata_only() {
+        let item = serde_json::json!({"id":7,"name":"Primary","status":3,"type":2,"models":"gpt-4, gpt-4o ","group":"default","key":"secret","base_url":"private"});
+        let channel = parse_channel(&item).unwrap();
+        assert_eq!(channel.id, 7);
+        assert_eq!(channel.name, "Primary");
+        assert_eq!(channel.status, 3);
+        assert_eq!(channel.channel_type, 2);
+        assert_eq!(
+            channel.models,
+            Some(vec!["gpt-4".to_owned(), "gpt-4o".to_owned()])
+        );
+        assert_eq!(channel.group.as_deref(), Some("default"));
         let serialized = serde_json::to_string(&channel).unwrap();
         assert!(!serialized.contains("secret"));
         assert!(!serialized.contains("base_url"));
+    }
+
+    #[test]
+    fn rejects_malformed_optional_channel_metadata() {
+        let bad_models =
+            serde_json::json!({"id":7,"name":"Primary","status":1,"type":2,"models":3});
+        assert!(matches!(
+            parse_channel(&bad_models),
+            Err(ExternalError::ResponseInvalid)
+        ));
+        let bad_group = serde_json::json!({"id":7,"name":"Primary","status":1,"type":2,"group":3});
+        assert!(matches!(
+            parse_channel(&bad_group),
+            Err(ExternalError::ResponseInvalid)
+        ));
+        let missing = serde_json::json!({"id":7,"name":"Primary","status":1,"type":2});
+        let channel = parse_channel(&missing).unwrap();
+        assert_eq!(channel.models, None);
+        assert_eq!(channel.group, None);
+    }
+
+    #[test]
+    fn rejects_repeated_channel_ids_and_totals_below_collected_rows() {
+        let item = |id| {
+            serde_json::json!({
+                "id": id,
+                "name": format!("Channel {id}"),
+                "status": 1,
+                "type": 2,
+            })
+        };
+        let mut channels = Vec::new();
+        let mut seen = HashSet::new();
+        append_channel_page(&mut channels, &mut seen, &[item(1)], 2).unwrap();
+        assert!(matches!(
+            append_channel_page(&mut channels, &mut seen, &[item(1)], 2),
+            Err(ExternalError::ResponseInvalid)
+        ));
+
+        let mut channels = Vec::new();
+        let mut seen = HashSet::new();
+        assert!(matches!(
+            append_channel_page(&mut channels, &mut seen, &[item(1)], 0),
+            Err(ExternalError::ResponseInvalid)
+        ));
+    }
+
+    #[test]
+    fn rejects_malformed_authorized_model_lists_and_caps_results() {
+        for body in [
+            serde_json::json!({"data": {}}),
+            serde_json::json!({"data": [{"name": "missing-id"}]}),
+            serde_json::json!({"data": [{"id": "  "}]}),
+            serde_json::json!({"data": [{"id": 7}]}),
+        ] {
+            assert!(matches!(
+                parse_authorized_models(&body),
+                Err(ExternalError::ResponseInvalid)
+            ));
+        }
+
+        let items: Vec<Value> = (0..101)
+            .map(|index| serde_json::json!({"id": format!("model-{index}")}))
+            .collect();
+        let body = serde_json::json!({"data": items});
+        assert_eq!(parse_authorized_models(&body).unwrap().len(), 100);
+    }
+
+    #[test]
+    fn caps_channel_metadata_lengths_and_counts() {
+        let long_model = "m".repeat(200);
+        let models = std::iter::once(long_model)
+            .chain((0..100).map(|index| format!("model-{index}")))
+            .collect::<Vec<_>>()
+            .join(",");
+        let item = serde_json::json!({
+            "id": 7,
+            "name": "Primary",
+            "status": 1,
+            "type": 2,
+            "models": models,
+            "group": "g".repeat(200),
+        });
+        let channel = parse_channel(&item).unwrap();
+        let models = channel.models.unwrap();
+        assert_eq!(models.len(), 100);
+        assert_eq!(models[0].chars().count(), 120);
+        assert_eq!(channel.group.unwrap().chars().count(), 120);
     }
 
     #[test]
@@ -908,11 +1151,12 @@ mod tests {
     fn partial_capabilities_keep_only_the_verified_data() {
         let model_only = snapshot_from_probes(
             Some(Err(ExternalError::AuthenticationRejected)),
-            Some(Ok(())),
+            Some(Ok(vec!["gpt-4".to_owned()])),
         )
         .unwrap();
         assert!(!model_only.management);
         assert!(model_only.model);
+        assert_eq!(model_only.models, Some(vec!["gpt-4".to_owned()]));
         assert!(model_only.channels.is_empty());
         assert_eq!(model_only.total_channels, 0);
         assert!(model_only.quota.is_none());
@@ -930,6 +1174,7 @@ mod tests {
         .unwrap();
         assert!(management_only.management);
         assert!(!management_only.model);
+        assert_eq!(management_only.models, None);
         assert_eq!(management_only.quota.as_deref(), Some("123"));
 
         let failed = snapshot_from_probes(
@@ -952,7 +1197,9 @@ mod tests {
             if headers.get("authorization") == Some(&HeaderValue::from_static("Bearer model-key")) {
                 (
                     StatusCode::OK,
-                    Json(serde_json::json!({"object": "list", "data": []})),
+                    Json(
+                        serde_json::json!({"object": "list", "data": [{"id": " gpt-4 "}, {"id": "gpt-4"}, {"id": "gpt-4o"}]}),
+                    ),
                 )
             } else {
                 (
@@ -967,9 +1214,12 @@ mod tests {
         let address: SocketAddr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-        probe_model(&format!("http://{address}"), "model-key")
-            .await
-            .unwrap();
+        assert_eq!(
+            probe_model(&format!("http://{address}"), "model-key")
+                .await
+                .unwrap(),
+            vec!["gpt-4".to_owned(), "gpt-4o".to_owned()]
+        );
         assert_eq!(
             probe_model(&format!("http://{address}"), "wrong-key").await,
             Err(ExternalError::AuthenticationRejected)
@@ -1037,7 +1287,9 @@ mod tests {
                 {
                     (
                         StatusCode::OK,
-                        Json(serde_json::json!({"object": "list", "data": []})),
+                        Json(
+                            serde_json::json!({"object": "list", "data": [{"id": " gpt-4 "}, {"id": "gpt-4"}, {"id": "gpt-4o"}]}),
+                        ),
                     )
                 } else {
                     (
@@ -1126,7 +1378,7 @@ mod tests {
             );
             Json(serde_json::json!({
                 "success": true,
-                "data": {"total": 1, "items": [{"id": 7, "name": "Primary", "status": 1, "type": 2, "key": "must-not-escape"}]}
+                "data": {"total": 1, "items": [{"id": 7, "name": "Primary", "status": 1, "type": 2, "models": "gpt-4, gpt-4o", "group": "default", "key": "must-not-escape"}]}
             }))
         }
         async fn usage(headers: HeaderMap) -> Json<Value> {
@@ -1151,6 +1403,11 @@ mod tests {
         server.abort();
         assert_eq!(snapshot.total_channels, 1);
         assert_eq!(snapshot.channels[0].name, "Primary");
+        assert_eq!(
+            snapshot.channels[0].models,
+            Some(vec!["gpt-4".to_owned(), "gpt-4o".to_owned()])
+        );
+        assert_eq!(snapshot.channels[0].group.as_deref(), Some("default"));
         assert_eq!(snapshot.quota, "123");
         let serialized = serde_json::to_string(&snapshot.channels).unwrap();
         assert!(!serialized.contains("must-not-escape"));
