@@ -895,6 +895,28 @@ mod tests {
     }
 
     #[test]
+    fn caps_channel_metadata_lengths_and_counts() {
+        let long_model = "m".repeat(200);
+        let models = std::iter::once(long_model)
+            .chain((0..100).map(|index| format!("model-{index}")))
+            .collect::<Vec<_>>()
+            .join(",");
+        let item = serde_json::json!({
+            "id": 7,
+            "name": "Primary",
+            "status": 1,
+            "type": 2,
+            "models": models,
+            "group": "g".repeat(200),
+        });
+        let channel = parse_channel(&item).unwrap();
+        let models = channel.models.unwrap();
+        assert_eq!(models.len(), 100);
+        assert_eq!(models[0].chars().count(), 120);
+        assert_eq!(channel.group.unwrap().chars().count(), 120);
+    }
+
+    #[test]
     fn rejects_unsuccessful_envelopes_and_missing_or_negative_usage() {
         let rejected = serde_json::json!({"success": false, "message": "denied"});
         assert_eq!(

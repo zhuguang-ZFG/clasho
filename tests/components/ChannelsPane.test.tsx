@@ -86,7 +86,7 @@ describe("read-only channels page", () => {
     );
   });
 
-  it("reports auto-disabled channels and unconfirmed metadata", async () => {
+  it("reports auto-disabled and disabled channels with unconfirmed metadata", async () => {
     invokeMock.mockImplementation((command: string) => {
       if (command === "external_newapi_status")
         return Promise.resolve({
@@ -105,6 +105,14 @@ describe("read-only channels page", () => {
               models: null,
               group: null,
             },
+            {
+              id: 9,
+              name: "Paused",
+              status: 2,
+              channelType: 2,
+              models: [],
+              group: " ",
+            },
           ],
         });
       return Promise.resolve();
@@ -115,8 +123,11 @@ describe("read-only channels page", () => {
     expect(
       screen.getByText("workbench.externalNewApiChannelAutoDisabled"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("workbench.externalNewApiChannelDisabled"),
+    ).toBeInTheDocument();
     expect(screen.getAllByText("workbench.externalNewApiUnknown")).toHaveLength(
-      2,
+      4,
     );
   });
 

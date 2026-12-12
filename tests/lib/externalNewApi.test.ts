@@ -106,6 +106,30 @@ describe("external NewAPI commands", () => {
 
     invokeMock.mockResolvedValue({
       ...snapshot,
+      channels: [{ ...snapshot.channels[0], group: 7 }],
+    });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      channels: [{ ...snapshot.channels[0], key: "secret" }],
+    });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      channels: [{ ...snapshot.channels[0], models: null, group: null }],
+    });
+    await expect(refreshExternalNewApi()).resolves.toMatchObject({
+      channels: [{ models: null, group: null }],
+    });
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
       extra: "not part of the contract",
     });
     await expect(refreshExternalNewApi()).rejects.toThrow(
