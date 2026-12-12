@@ -38,8 +38,9 @@ Agent 只连接 Clasho 唯一的本地反代入口。Caller key 由 Clasho 绑�
 - **命令与工作目录。** 不传参数；工作目录为实例私有数据目录。
 - **环境（仅显式提供，不继承父进程）：** `CLASHO_MANAGED_MODE=1`、`HOST=127.0.0.1`、`PORT=<端口>`、`CLASHO_TLS_CERT=<实例目录>/tls.cert.pem`、`CLASHO_TLS_KEY=<实例目录>/tls.key.pem`、`CLASHO_PRIVATE_ROOT=<实例目录>`、`TEMP/TMP=<实例目录>/tmp`、`SystemRoot=<宿主系统目录>`。`SystemRoot` 与私有临时目录是 Windows 套接字和 SQLite 打开临时文件的硬性依赖；缺失 `SystemRoot` 时启动须以 `managed_backend_preflight_failed` 拒绝，除此之外不继承父进程环境。
 - **实例代际记录。** 活动 UUID 保存在 `<应用配置目录>/managed/newapi/active-instance-id`，数据根 ACL 经读回验证。文件内容为无换行的小写标准 UUID；首次创建写同目录独占临时文件、flush 后原子 rename。缺文件时生成一次；链接、非普通文件或格式错误时拒绝启动并保留原文件，不静默换代。进程持有数据根的 `instance.lock` 到受管进程退出，以跨应用进程互斥；实例目录内仍持有独立锁。停止或应用重启不删除 UUID、数据库或 DPAPI 凭据。
+- **NewAPI 持久认证密钥。** 在首次数据库迁移前，子进程在实例私有目录生成一个 32 字节随机密钥并以 64 位小写十六进制形式保存到 `session.secret`；实例目录 ACL 保护该文件。每次启动先读取并校验该文件，再设置进程内 `SESSION_SECRET`/`CRYPTO_SECRET` 等效值，供 JWT、刷新令牌、认证流程和 HMAC 验证跨重启稳定。不得从父进程继承或接受这两个环境变量，不得输出密钥。密钥缺失但数据库文件已存在、文件链接/非普通文件、格式损坏、读写或持久化失败时必须拒绝启动，不得静默生成替代密钥或改写损坏文件。停止或应用重启不得删除该密钥。
 - **一次性管理员凭据。** 先写入受 DPAPI 保护的 `bootstrap.secret`，再由私有 stdin 管道传递一个有界 JSON 引导文档并关闭写端：`{"version":1,"username":"convia-root","password":"<64 位十六进制密钥>"}`。该值不出现在命令行、环境、普通 HTTP 路由或日志。同一实例代际重启复用同一凭据，不重置已有管理员。
-- **就绪探测。** 子进程在 `127.0.0.1:<端口>` 上监听 TLS；`GET /api/status` 返回 200，且 `POST /api/user/login` 用上述凭据返回 200。`ready` 同时要求进程身份（PID、创建时间、镜像路径）、端口归属等于本次子进程、证书 pin 通过的握手和这两个响应全部成立，缺一即不成立。固定候选（`v1.0.0-rc.52`，sourceCommit `04dfcbb7…`）没有 `GET /api/convia/status` 的实例回显；登录成功已把凭据与本次实例绑定，因此不再要求 `instanceId` 回显。
+- **就绪探测。** 子进程在 `127.0.0.1:<端口>` 上监听 TLS；`GET /api/status` 返回 200，且 `POST /api/convia/probe` 用上述凭据返回 200 且响应体 `{"success":true}`。该探测是受管模式专用路由，只校验根用户凭据，不创建登录会话、不写 `user_sessions`、不返回令牌，因此重复启动不会耗尽账户的活跃会话上限；非受管模式返回 404。监督器请求不携带 `Authorization`，探测本身不产生访问令牌审计记录；只有其他调用方自行携带有效个人访问令牌时，`/api` 组既有的访问令牌审计中间件才会记录该请求。`ready` 同时要求进程身份（PID、创建时间、镜像路径）、端口归属等于本次子进程、证书 pin 通过的握手和这两个响应全部成立，缺一即不成立。固定候选（`v1.0.0-rc.52`，sourceCommit `04dfcbb7…`）没有 `GET /api/convia/status` 的实例回显；凭据探测成功已证明本次实例接受同一份持久密钥与凭据，因此不再要求 `instanceId` 回显。
 - **生命周期归属。** 子进程创建为挂起态并先加入 kill-on-close 作业对象，再恢复执行；停止/应用退出时只关闭该作业对象，不按端口结束无关进程。跨应用数据根锁和实例锁由 watchdog 持有，直至它观察到子进程退出后释放；关闭作业对象开始清理但尚未观察到子进程退出时，不能提前准入另一启动者。
 
 ## Windows 托管后端可执行代码契约
@@ -74,8 +75,8 @@ interface ManagedNewApiStatus {
 - 多个并发 `managed_newapi_start` 调用必须由启动门串行化；首个调用存入本次运行对象后，后续调用返回同一快照，不能因不同 UUID 创建多个进程。`stopped` 可以启动；`failed` 只有在本次子进程已被回收后才允许显式重试；`conflict` 与 `pending_restore` 必须先完成冲突清理/恢复核验，不能直接提供启动操作或覆盖原状态。`starting` 与 `ready` 可停止，其他状态不可停止。
 - 启动前必须通过固定资源清单、候选接受标记、哈希/字节长度、私有目录 ACL、单实例锁、作业对象和 TLS pin 检查。工作目录是该实例私有目录；仅传入上一节列出的环境键，不继承父环境。创建 `<实例目录>/tmp`。缺少父进程 `SystemRoot` 时必须在创建子进程前失败关闭。
 - 引导文档的唯一 schema 为 `{"version":1,"username":"convia-root","password":"<64 位小写十六进制>"}`。密码是 32 字节随机凭据的十六进制编码；先将原始凭据按实例 UUID entropy 使用 DPAPI 保护并原子写入该代际 `bootstrap.secret`，再经仅传给该子进程的 stdin 管道发送 JSON，关闭写端表示 EOF。凭据不得进入 argv、环境、日志或普通初始化 HTTP 路由。同一 UUID 代际已存在有效 DPAPI 凭据时必须复用，不得重置管理员；文件链接、DPAPI 解密失败或明文长度错误时拒绝启动且不覆盖原文件。
-- 选择的端口必须由本次子进程拥有。启动就绪窗口为 30 秒；监督器在探测间隔 100 毫秒时检查窗口，已开始的 TLS/HTTP 探测对可跨过窗口边界完成。每个 HTTP 请求的连接、读写超时为 3 秒，每个响应读取上限为 8 KiB。就绪探测核对 PID、进程创建时间和镜像路径、端口所有者、证书 pin；随后分别通过该 TLS 连接请求 `GET /api/status` 和携带管理员用户名/密码 JSON 的 `POST /api/user/login`。两个响应状态码都必须为 200；登录响应还必须是可解析的 JSON，包含 `success=true` 和非空 `data.access_token`。HTTP 200 的失败 envelope、缺少 token、空 token 或无效 JSON 均表示认证失败，不能发布 `ready`。NewAPI 候选不回显实例 UUID；没有上述全部证据不得发布 `ready`。到达 `ready` 后 watchdog 监测子进程退出和显式停止，不持续重做 HTTP/TLS 健康检查；`lastVerifiedUnix` 表示启动核验时间，不是健康租约。
-- `stop` 和应用退出只能关闭本进程持有的作业对象；不能按端口、镜像名或 PID 搜索并结束其他进程。两层锁由 watchdog 保留，直至其观察到子进程退出。快照永不包含管理员密码、bootstrap 内容、TLS 私钥或登录响应正文。
+- 选择的端口必须由本次子进程拥有。启动就绪窗口为 30 秒；监督器在探测间隔 100 毫秒时检查窗口，已开始的 TLS/HTTP 探测对可跨过窗口边界完成。每个 HTTP 请求的连接、读写超时为 3 秒，每个响应读取上限为 8 KiB。就绪探测核对 PID、进程创建时间和镜像路径、端口所有者、证书 pin；随后分别通过该 TLS 连接请求 `GET /api/status` 和携带管理员用户名/密码 JSON 的 `POST /api/convia/probe`，两个响应的 HTTP 状态码都必须为 200，且探测响应体必须为 `{"success":true}`。NewAPI 候选不回显实例 UUID；没有上述全部证据不得发布 `ready`。到达 `ready` 后 watchdog 监测子进程退出和显式停止，不持续重做 HTTP/TLS 健康检查；`lastVerifiedUnix` 表示启动核验时间，不是健康租约。
+- `stop` 和应用退出只能关闭本进程持有的作业对象；不能按端口、镜像名或 PID 搜索并结束其他进程。两层锁由 watchdog 保留，直至其观察到子进程退出。快照永不包含管理员密码、bootstrap 内容、TLS 私钥或凭据探测响应正文。
 
 ### 4. 校验与错误矩阵
 
@@ -89,7 +90,7 @@ interface ManagedNewApiStatus {
 | 可执行文件、源码归档或补丁哈希/长度不匹配 | `unavailable / managed_backend_digest_mismatch` | 禁用启动，显示完整性错误 |
 | manifest、资源根或路径无效 | `unavailable`，使用对应资源原因或 `managed_backend_bundle_invalid` | 禁用启动；不显示原始未知原因 |
 | 私有 ACL、凭据、TLS、端口、作业或进程启动失败 | `failed`，使用 `managed_backend_private_data_unavailable`、`managed_backend_credential_failed`、`managed_backend_tls_material_failed`、`managed_backend_port_unavailable`、`managed_backend_preflight_failed` 或 `managed_backend_launch_failed`；监控线程无法创建时为 `managed_backend_watchdog_unavailable` | 保留状态并展示已知原因的本地化文案；不得提示已启动 |
-| PID/创建时间/镜像、端口所有者、TLS pin 或任一探测不符；登录 HTTP 200 但失败 envelope、缺失/空 access token 或 JSON 无效；30 秒内未就绪 | `failed / managed_backend_readiness_failed`，子进程退出则为 `managed_backend_child_exited` 或 `managed_backend_child_lost` | 不显示就绪；只回收归属于本次作业的进程 |
+| PID/创建时间/镜像、端口所有者、TLS pin 或任一探测不符；30 秒内未就绪 | `failed / managed_backend_readiness_failed`，子进程退出则为 `managed_backend_child_exited` 或 `managed_backend_child_lost` | 不显示就绪；只回收归属于本次作业的进程 |
 | 快照字段缺失、额外、类型错误或状态约束不满足 | 前端拒绝为 `managed_newapi_status_invalid` | 显示读取失败，不沿用旧快照冒充当前状态 |
 | Tauri 调用来自非 `main` WebView | invoke 拒绝 `workbench_access_denied` | 不执行状态/启停命令 |
 
@@ -97,13 +98,14 @@ interface ManagedNewApiStatus {
 
 ### 5. Good / Base / Bad 用例
 
-- **Good：** 发行清单已接受且全部制品校验通过；私有 ACL 与凭据写入成功；本次子进程通过身份、端口、TLS pin、状态和管理员登录核验。快照只有在此后才是带 UUID、端口和核验时间的 `ready`。
+- **Good：** 发行清单已接受且全部制品校验通过；私有 ACL 与凭据写入成功；本次子进程通过身份、端口、TLS pin、状态和管理员根凭据探测核验。快照只有在此后才是带 UUID、端口和核验时间的 `ready`。
 - **Base：** 当前候选清单是 `staged_only`、`runtimeEnabled=false`、`packageAccepted=false`。状态必须是 `unavailable`，原因是 `managed_backend_candidate_unaccepted`，用户不能通过设置页启动它。
-- **Bad：** 另一个进程占用端口、TLS 证书不匹配、登录失败（包括 HTTP 200 的失败 envelope）、缺少 access token、子进程提前退出或响应无效。不得因端口可连接、单个 200、资源哈希有效或启动按钮点击而显示 `ready`，也不得结束无关占用者。
+- **Bad：** 另一个进程占用端口、TLS 证书不匹配、凭据探测不是 200 或未返回 `success`、子进程提前退出或响应无效。不得因端口可连接、单个 200、资源哈希有效或启动按钮点击而显示 `ready`，也不得结束无关占用者。
 
 ### 6. 必需测试与断言点
 
-- Rust：`cargo test --manifest-path src-tauri/Cargo.toml managed_newapi --lib`。断言环境键/私有临时目录准确、缺失 `SystemRoot` 时启动规格构建失败、引导 JSON 固定且密钥为 64 位十六进制、HTTP 非 200/超限响应被拒、登录 envelope 必须成功且包含非空 access token、真实候选拒绝错误密码、资源错误映射稳定、`staged_only` 不会创建活动代际或启动进程、代际标记原子落盘并在新 supervisor 对象中复用、无效标记/DPAPI 凭据不被覆盖、同代际凭据被复用、跨进程锁阻止并行实例、冲突/恢复状态不能被启动覆盖、启动后立即退出不会进入 `ready`。
+- Rust：`cargo test managed_newapi --lib`。断言环境键/私有临时目录准确、缺失 `SystemRoot` 时启动规格构建失败、引导 JSON 固定且密钥为 64 位十六进制、HTTP 非 200/超限响应被拒、资源错误映射稳定、`staged_only` 不会创建活动代际或启动进程、代际标记原子落盘并在新 supervisor 对象中复用、无效标记/DPAPI 凭据不被覆盖、同代际凭据被复用、跨进程锁阻止并行实例、冲突/恢复状态不能被启动覆盖、启动后立即退出不会进入 `ready`、就绪只接受 `{"success":true}` 的凭据探测响应。
+- 受管候选：`POST /api/convia/probe` 仅在受管模式注册生效，只校验根用户凭据并返回 `{"success":true}`，不创建登录会话、不写 `user_sessions`、不返回令牌；非受管模式返回 404。Go 测试覆盖错误密码、缺失字段、非根用户和受管/非受管模式；真实候选冒烟在插入 50 个活跃会话后仍必须通过就绪探测，证明重复启动不会耗尽会话上限。候选构建脚本在打包前必须运行上述 Go 回归（含 `./router` 的路由范围测试）与 `go vet`，任一失败即终止构建。
 - 前端：`pnpm test:unit tests/components/ManagedBackendSettings.test.tsx tests/lib/managedNewApi.test.ts`。断言挂载只调用 status、只有点击才调用 start、`failed` 可显式重试、`conflict`/`pending_restore` 禁用启动、仅 `ready`/`starting` 可停止、过渡态重读、`unavailable` 禁用启动、外部实例不出现凭据表单、普通状态不暴露原始 reason；状态 API 验证器拒绝额外键、错误摘要/UUID/端口/时间以及不完整的 `ready`。
 - 前端类型：`pnpm typecheck`。断言快照字段和状态联合与 Rust camelCase 序列化一致。
 - 以上本机单元/组件测试不替代真实候选启动、真实 Windows 端口归属负对照、数据库目录读回或许可/分发审核；没有独立证据时相应门槛保持 `unverified`。
@@ -134,8 +136,8 @@ useEffect(() => {
 
 ## 当前实现与验收
 
-Rust 侧已有：受管资源 manifest/哈希校验、数据根及实例目录 ACL、活动 UUID 原子持久化、数据根/代际双层互斥、DPAPI 凭据复用与损坏时 fail closed、作业对象、回环 TLS 与 pin、生命周期状态机，以及 Windows supervisor（`managed_newapi/supervisor.rs`）。Tauri 暴露 `managed_newapi_status`（只读）、`managed_newapi_start` 与 `managed_newapi_stop`；设置页提供显式启停、已知错误原因的本地化文案和过渡态重读；同一应用内启动串行化，跨应用进程由数据根锁串行化。应用退出关闭子进程但保留活动 UUID、数据库和凭据，下一次明确启动复用同一代际。源码按上一节执行身份/端口/TLS pin/状态与登录探测；本机验证包含跨进程代际/凭据恢复、锁竞争/进程退出恢复，以及固定 NewAPI EXE 的隔离启动探测（见[本机验证记录](../../../validation/spec-completion-20261211/newapi-local-runtime-smoke.md)），但不等同于 Tauri 安装包验收或发行许可审核。
+Rust 侧已有：受管资源 manifest/哈希校验、数据根及实例目录 ACL、活动 UUID 原子持久化、数据根/代际双层互斥、DPAPI 凭据复用与损坏时 fail closed、作业对象、回环 TLS 与 pin、生命周期状态机，以及 Windows supervisor（`managed_newapi/supervisor.rs`）。Tauri 暴露 `managed_newapi_status`（只读）、`managed_newapi_start` 与 `managed_newapi_stop`；设置页提供显式启停、已知错误原因的本地化文案和过渡态重读；同一应用内启动串行化，跨应用进程由数据根锁串行化。应用退出关闭子进程但保留活动 UUID、数据库和凭据，下一次明确启动复用同一代际。源码按上一节执行身份/端口/TLS pin/状态与根凭据探测；本机验证包含代际及凭据恢复测试，但不等同于受管 NewAPI 的真实运行或发行许可验收。
 
-`ready` 目前是启动时的点时核验；转为就绪后 watchdog 监测子进程退出和显式停止，不持续重做 HTTP/TLS 健康探测。设置页在 `starting`/`stopping` 时每秒重读，Agent 状态卡提供手动重读；若运行进程意外退出，已打开的界面可能保持上次快照，直到再次读取。2026-12-11 本机 smoke 使用同一固定 EXE 哈希，在临时私有目录通过子进程身份、端口归属、TLS pin、`/api/status` 和管理员登录探测；应用入口对 `staged_only` 清单仍返回 `unavailable`，且不生成活动代际。原暂存目录的补丁文件与 manifest 长度/哈希不符；本次 smoke 使用暂存脚本从同一 EXE、源码归档和固定补丁生成的临时副本，未修改接受标记。产品级验证仍须在隔离 Windows VM 对正式资源包、应用强制终止/重启、数据库身份和端口负对照执行。
+`ready` 目前是启动时的点时核验；转为就绪后 watchdog 监测子进程退出和显式停止，不持续重做 HTTP/TLS 健康探测。设置页在 `starting`/`stopping` 时每秒重读，Agent 状态卡提供手动重读；若运行进程意外退出，已打开的界面可能保持上次快照，直到再次读取。跨应用进程互斥、代际标记和凭据复用有本机 Windows supervisor 单测覆盖；仍须在隔离 Windows VM 对实际 NewAPI 候选、强制终止/重启、数据库身份和端口负对照执行产品级验证。
 
-已实现：外部 NewAPI 显式连接 UI、操作系统凭据存储、渠道读取与启停、近 7 天 quota/RPM/TPM 展示。Rust 本地 HTTP 集成测试覆盖 Bearer 认证、字段白名单、接口失败与渠道状态写入；前端 API/设置页测试覆盖连接、刷新、断开与状态解析。真实用户实例的手工验收尚未完成。托管发行包仍强制保持 staged_only，许可审查尚未通过。
+未包含：管理 API 客户端（渠道/用量）、外部实例连接 UI。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。

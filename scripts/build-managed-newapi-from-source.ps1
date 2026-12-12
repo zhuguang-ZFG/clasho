@@ -32,9 +32,9 @@ $env:CGO_ENABLED = '0'
 $env:GOFLAGS = '-tags=nomsgpack'
 Push-Location $PSScriptRoot
 try {
-  & go test . ./controller ./model -run 'Test(ReadManagedBootstrap|ManagedListener|ManagedBootstrapRequiresInheritedPipe|ManagedSetup|ManagedModeRejectsAnonymousSetupRoute|ManagedRetryPolicy)' -count=1
+  & go test . ./controller ./model ./router -run 'Test(ReadManagedBootstrap|ManagedListener|ManagedBootstrapRequiresInheritedPipe|ManagedSetup|ManagedModeRejectsAnonymousSetupRoute|ManagedProbe|ManagedRetryPolicy|AccessTokenRouteRulesCoverEveryDashboardRoute)' -count=1
   if ($LASTEXITCODE -ne 0) { throw 'Pinned NewAPI managed regression tests failed.' }
-  & go vet . ./controller ./model
+  & go vet . ./controller ./model ./router
   if ($LASTEXITCODE -ne 0) { throw 'Pinned NewAPI go vet failed.' }
   & go build -trimpath -o $OutputPath .
   if ($LASTEXITCODE -ne 0) { throw 'Pinned Windows x64 NewAPI build failed.' }
