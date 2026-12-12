@@ -26,6 +26,26 @@ export interface ExternalNewApiSnapshot {
   tokensPerMinute: string | null;
 }
 
+const failureKeys: Record<string, string> = {
+  external_newapi_url_invalid: "workbench.externalNewApiErrorUrl",
+  external_newapi_not_configured: "workbench.externalNewApiErrorNotConfigured",
+  external_newapi_secure_storage_unavailable:
+    "workbench.externalNewApiErrorStorage",
+  external_newapi_authentication_failed:
+    "workbench.externalNewApiErrorAuthentication",
+  external_newapi_api_rejected: "workbench.externalNewApiErrorApi",
+  external_newapi_response_invalid: "workbench.externalNewApiErrorResponse",
+  external_newapi_network_failed: "workbench.externalNewApiErrorNetwork",
+};
+
+/** Stable public failure code to a user-facing locale key. */
+export function externalNewApiFailureKey(error: unknown): string {
+  return typeof error === "string" &&
+    Object.prototype.hasOwnProperty.call(failureKeys, error)
+    ? failureKeys[error]
+    : "workbench.externalNewApiFailed";
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

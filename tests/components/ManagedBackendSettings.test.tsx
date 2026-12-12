@@ -125,6 +125,75 @@ describe("managed NewAPI settings", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the latest status retry failure", async () => {
+    let attempts = 0;
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status") {
+        attempts += 1;
+        return attempts === 1
+          ? Promise.reject("external_newapi_network_failed")
+          : Promise.reject("external_newapi_secure_storage_unavailable");
+      }
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "workbench.externalNewApiErrorNetwork",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "workbench.externalNewApiErrorStorage",
+    );
+    expect(
+      screen.queryByText("workbench.externalNewApiErrorNetwork"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "common.retry" }),
+    ).toBeInTheDocument();
+  });
+
+  it("replaces a status failure with a newer operation failure", async () => {
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status")
+        return Promise.reject("external_newapi_network_failed");
+      if (command === "external_newapi_connect")
+        return Promise.reject("external_newapi_authentication_failed");
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "workbench.externalNewApiErrorNetwork",
+    );
+    fireEvent.change(
+      await screen.findByLabelText("workbench.externalNewApiUrl"),
+      {
+        target: { value: "https://newapi.example.test" },
+      },
+    );
+    fireEvent.change(
+      screen.getByLabelText("workbench.externalNewApiAccessToken"),
+      { target: { value: "admin-token" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "workbench.externalNewApiConnect" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "workbench.externalNewApiErrorAuthentication",
+    );
+    expect(
+      screen.queryByText("workbench.externalNewApiErrorNetwork"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "common.retry" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("clears a failed status read after a successful connect", async () => {
     let statusAttempts = 0;
     invokeMock.mockImplementation((command: string) => {
