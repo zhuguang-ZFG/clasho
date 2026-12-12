@@ -140,6 +140,7 @@ export function ManagedBackendSettings({
       setExternal(await readExternalNewApiStatus());
     } catch {
       setExternalFailed(true);
+      setExternalSnapshot(null);
     } finally {
       setExternalBusy(false);
     }
@@ -152,6 +153,7 @@ export function ManagedBackendSettings({
       setExternalSnapshot(await refreshExternalNewApi());
     } catch {
       setExternalFailed(true);
+      setExternalSnapshot(null);
     } finally {
       setExternalBusy(false);
     }

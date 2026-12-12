@@ -122,6 +122,58 @@ describe("managed NewAPI settings", () => {
     );
   });
 
+  it("clears a loaded external snapshot when refresh fails", async () => {
+    let refreshes = 0;
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status")
+        return Promise.resolve({
+          configured: true,
+          baseUrl: "https://newapi.example.test",
+        });
+      if (command === "external_newapi_refresh") {
+        refreshes += 1;
+        return refreshes === 1
+          ? Promise.resolve({
+              management: true,
+              model: true,
+              channels: [
+                {
+                  id: 7,
+                  name: "Primary",
+                  status: 1,
+                  channelType: 2,
+                  models: ["gpt-4"],
+                  group: "default",
+                },
+              ],
+              totalChannels: 1,
+              quota: "1",
+              requestsPerMinute: "2",
+              tokensPerMinute: "3",
+            })
+          : Promise.reject(new Error("network"));
+      }
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "workbench.externalNewApiRefresh",
+      }),
+    );
+    expect(await screen.findByText("Primary")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.externalNewApiRefresh",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Primary")).not.toBeInTheDocument();
+  });
+
   it("shows only the model capability when management is unavailable", async () => {
     const snapshot = {
       management: false,
