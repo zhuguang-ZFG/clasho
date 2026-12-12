@@ -133,6 +133,11 @@ export function ChannelsPane({
                   {snapshot.model && snapshot.models && (
                     <ExternalModelList models={snapshot.models} />
                   )}
+                  <p>
+                    {t("workbench.externalNewApiObservedAt", {
+                      time: new Date(snapshot.observedAt).toLocaleString(),
+                    })}
+                  </p>
                   {snapshot.management ? (
                     <>
                       <p>

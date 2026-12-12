@@ -18,6 +18,7 @@ export interface ExternalNewApiSnapshot {
   management: boolean;
   model: boolean;
   models: string[] | null;
+  observedAt: string;
   channels: ExternalNewApiChannel[];
   totalChannels: number;
   quota: string | null;
@@ -60,6 +61,7 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
       "management",
       "model",
       "models",
+      "observedAt",
       "channels",
       "totalChannels",
       "quota",
@@ -72,6 +74,8 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
       ? Array.isArray(value.models) &&
         value.models.every((model) => typeof model === "string")
       : value.models === null) ||
+    typeof value.observedAt !== "string" ||
+    Number.isNaN(Date.parse(value.observedAt as string)) ||
     !Array.isArray(value.channels) ||
     !Number.isSafeInteger(value.totalChannels) ||
     (value.totalChannels as number) < 0 ||
@@ -122,6 +126,7 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
     management: value.management as boolean,
     model: value.model as boolean,
     models: value.models as string[] | null,
+    observedAt: value.observedAt as string,
     channels,
     totalChannels: value.totalChannels as number,
     quota: value.quota as string | null,

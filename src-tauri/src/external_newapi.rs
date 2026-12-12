@@ -50,6 +50,7 @@ pub(crate) struct ExternalSnapshot {
     management: bool,
     model: bool,
     models: Option<Vec<String>>,
+    observed_at: String,
     channels: Vec<ExternalChannel>,
     total_channels: u64,
     quota: Option<String>,
@@ -389,6 +390,7 @@ fn snapshot_from_probes(
         management: quota.is_some(),
         model: model_available,
         models,
+        observed_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         channels,
         total_channels,
         quota,
@@ -1157,6 +1159,7 @@ mod tests {
         assert!(!model_only.management);
         assert!(model_only.model);
         assert_eq!(model_only.models, Some(vec!["gpt-4".to_owned()]));
+        assert!(model_only.observed_at.ends_with('Z'));
         assert!(model_only.channels.is_empty());
         assert_eq!(model_only.total_channels, 0);
         assert!(model_only.quota.is_none());

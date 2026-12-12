@@ -5956,6 +5956,7 @@
     "externalNewApiManagementCapability": "Verwaltungs-API: {{state}}",
     "externalNewApiModelCapability": "Modell-API: {{state}}",
     "externalNewApiAuthorizedModels": "Autorisierte Modelle",
+    "externalNewApiObservedAt": "Beobachtet {{time}}",
     "externalNewApiAvailable": "Verfügbar",
     "externalNewApiCredentialNote": "Das Token wird im Anmeldedatenspeicher des Betriebssystems gespeichert. Außer bei lokalem Loopback HTTPS verwenden.",
     "externalNewApiConnect": "Verbinden und prüfen",
