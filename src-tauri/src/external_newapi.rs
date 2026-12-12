@@ -5,6 +5,7 @@
 //! handle; external processes are never started or stopped here.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     time::Duration,
@@ -420,6 +421,28 @@ pub(crate) async fn disconnect(config_dir: &Path) -> Result<(), ExternalError> {
     Ok(())
 }
 
+fn append_channel_page(
+    channels: &mut Vec<ExternalChannel>,
+    seen: &mut HashSet<i64>,
+    items: &[Value],
+    page_total: u64,
+) -> Result<(), ExternalError> {
+    for item in items {
+        if channels.len() >= MAX_CHANNELS {
+            break;
+        }
+        let channel = parse_channel(item)?;
+        if !seen.insert(channel.id) {
+            return Err(ExternalError::ResponseInvalid);
+        }
+        channels.push(channel);
+    }
+    if channels.len() as u64 > page_total {
+        return Err(ExternalError::ResponseInvalid);
+    }
+    Ok(())
+}
+
 fn parse_channel(item: &Value) -> Result<ExternalChannel, ExternalError> {
     let id = item
         .get("id")
@@ -473,6 +496,7 @@ async fn fetch_management(base_url: &str, token: &str) -> Result<ManagementData,
     let client = api_client()?;
     let channels_url = api_url(base_url, "/api/channel/")?;
     let mut sanitized = Vec::new();
+    let mut seen = HashSet::new();
     let mut total = None;
     let max_pages = MAX_CHANNELS / CHANNEL_PAGE_SIZE;
     for page in 1..=max_pages {
@@ -496,22 +520,13 @@ async fn fetch_management(base_url: &str, token: &str) -> Result<ManagementData,
         let page_total = data
             .get("total")
             .and_then(Value::as_u64)
-            .filter(|page_total| *page_total >= sanitized.len() as u64)
             .ok_or(ExternalError::ResponseInvalid)?;
         if total.is_some_and(|total| total != page_total) {
             return Err(ExternalError::ResponseInvalid);
         }
         total = Some(page_total);
-        for item in items.iter() {
-            if sanitized.len() >= MAX_CHANNELS {
-                break;
-            }
-            sanitized.push(parse_channel(item)?);
-        }
-        if items.is_empty()
-            || sanitized.len() as u64 >= page_total
-            || sanitized.len() >= MAX_CHANNELS
-        {
+        append_channel_page(&mut sanitized, &mut seen, items, page_total)?;
+        if items.is_empty() || sanitized.len() as u64 >= page_total {
             break;
         }
     }
@@ -974,6 +989,32 @@ mod tests {
         let channel = parse_channel(&missing).unwrap();
         assert_eq!(channel.models, None);
         assert_eq!(channel.group, None);
+    }
+
+    #[test]
+    fn rejects_repeated_channel_ids_and_totals_below_collected_rows() {
+        let item = |id| {
+            serde_json::json!({
+                "id": id,
+                "name": format!("Channel {id}"),
+                "status": 1,
+                "type": 2,
+            })
+        };
+        let mut channels = Vec::new();
+        let mut seen = HashSet::new();
+        append_channel_page(&mut channels, &mut seen, &[item(1)], 2).unwrap();
+        assert!(matches!(
+            append_channel_page(&mut channels, &mut seen, &[item(1)], 2),
+            Err(ExternalError::ResponseInvalid)
+        ));
+
+        let mut channels = Vec::new();
+        let mut seen = HashSet::new();
+        assert!(matches!(
+            append_channel_page(&mut channels, &mut seen, &[item(1)], 0),
+            Err(ExternalError::ResponseInvalid)
+        ));
     }
 
     #[test]
