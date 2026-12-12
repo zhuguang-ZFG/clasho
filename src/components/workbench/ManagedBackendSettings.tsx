@@ -91,6 +91,7 @@ export function ManagedBackendSettings({
   const [status, setStatus] = useState<ManagedNewApiStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [external, setExternal] = useState<ExternalNewApiStatus | null>(null);
   const [externalSnapshot, setExternalSnapshot] =
     useState<ExternalNewApiSnapshot | null>(null);
@@ -113,6 +114,15 @@ export function ManagedBackendSettings({
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  const retryStatus = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await refresh();
+    } finally {
+      setRetrying(false);
+    }
   }, [refresh]);
 
   const loadExternalStatus = useCallback(async () => {
@@ -215,9 +225,12 @@ export function ManagedBackendSettings({
     status && REASON_STATES[status.state]
       ? REASON_KEY[status.reason]
       : undefined;
-  const canStart = desktop && !busy && STARTABLE[state] === true;
+  const canStart = desktop && !busy && !retrying && STARTABLE[state] === true;
   const canStop =
-    desktop && !busy && (state === "ready" || state === "starting");
+    desktop &&
+    !busy &&
+    !retrying &&
+    (state === "ready" || state === "starting");
 
   return (
     <section
@@ -235,13 +248,23 @@ export function ManagedBackendSettings({
           <p role={failed ? "alert" : "status"}>
             {failed
               ? t("workbench.snapshotReadError")
-              : busy
+              : busy || retrying
                 ? t("common.loading")
                 : t(STATE_KEY[state])}
           </p>
           {reasonKey && <p>{t(reasonKey)}</p>}
           {status?.version && <p>{status.version}</p>}
           <div className="wb-actions">
+            {failed && (
+              <button
+                type="button"
+                className="wb-action"
+                disabled={busy || retrying}
+                onClick={() => void retryStatus()}
+              >
+                {t("common.retry")}
+              </button>
+            )}
             <button
               type="button"
               className="wb-action"
