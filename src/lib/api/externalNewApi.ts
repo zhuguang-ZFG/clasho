@@ -13,11 +13,13 @@ export interface ExternalNewApiChannel {
 }
 
 export interface ExternalNewApiSnapshot {
+  management: boolean;
+  model: boolean;
   channels: ExternalNewApiChannel[];
   totalChannels: number;
-  quota: string;
-  requestsPerMinute: string;
-  tokensPerMinute: string;
+  quota: string | null;
+  requestsPerMinute: string | null;
+  tokensPerMinute: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -52,18 +54,24 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, [
+      "management",
+      "model",
       "channels",
       "totalChannels",
       "quota",
       "requestsPerMinute",
       "tokensPerMinute",
     ]) ||
+    typeof value.management !== "boolean" ||
+    typeof value.model !== "boolean" ||
     !Array.isArray(value.channels) ||
     !Number.isSafeInteger(value.totalChannels) ||
     (value.totalChannels as number) < 0 ||
-    typeof value.quota !== "string" ||
-    typeof value.requestsPerMinute !== "string" ||
-    typeof value.tokensPerMinute !== "string"
+    (value.quota !== null && typeof value.quota !== "string") ||
+    (value.requestsPerMinute !== null &&
+      typeof value.requestsPerMinute !== "string") ||
+    (value.tokensPerMinute !== null &&
+      typeof value.tokensPerMinute !== "string")
   ) {
     throw new Error("external_newapi_snapshot_invalid");
   }
@@ -88,11 +96,13 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
     };
   });
   return {
+    management: value.management as boolean,
+    model: value.model as boolean,
     channels,
     totalChannels: value.totalChannels as number,
-    quota: value.quota,
-    requestsPerMinute: value.requestsPerMinute,
-    tokensPerMinute: value.tokensPerMinute,
+    quota: value.quota as string | null,
+    requestsPerMinute: value.requestsPerMinute as string | null,
+    tokensPerMinute: value.tokensPerMinute as string | null,
   };
 }
 
@@ -102,10 +112,15 @@ export async function readExternalNewApiStatus(): Promise<ExternalNewApiStatus> 
 
 export async function connectExternalNewApi(
   baseUrl: string,
-  accessToken: string,
+  accessToken: string | null,
+  modelToken: string | null,
 ): Promise<ExternalNewApiSnapshot> {
   return parseSnapshot(
-    await invoke("external_newapi_connect", { baseUrl, accessToken }),
+    await invoke("external_newapi_connect", {
+      baseUrl,
+      accessToken,
+      modelToken,
+    }),
   );
 }
 

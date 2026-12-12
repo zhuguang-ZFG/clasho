@@ -13,7 +13,7 @@ Clasho 是 NewAPI 托管实例的唯一生命周期所有者：负责固定版�
 - 托管实例使用明确锁定并审核的 Windows x64 NewAPI 版本。安装清单绑定可执行文件、对应源码归档、Clasho 补丁、来源提交、构建工具、SHA-256、字节长度及许可证。对 NewAPI AGPL-3.0 改动提供适用条款要求的对应源码和构建说明；未完成许可与分发审查，不发布包含该组件的安装包。
 - 资源解析只允许从 Tauri 资源目录中的固定相对路径读取，并在使用前校验 manifest、普通文件类型、路径无链接/穿越、架构和哈希。不得从 PATH、当前目录或用户任意路径静默回退。
 - 运行数据位于 Clasho 用户私有配置目录下的独立 managed/NewAPI/instance-id 代际，和 Pi/OMP 用户配置、外部 NewAPI、共享工作目录隔离。目录 ACL 必须在首次创建凭据或启动进程前读回验证。
-- 外部实例地址、证书身份与授权凭证单独保存和展示，不得复用托管实例标识、凭据或就绪状态。外部连接只读取渠道快照和近 7 天用量；不提供渠道启停、创建、修改或删除远端数据，也不使用管理凭证代替推理授权。非回环地址必须通过系统 HTTPS 身份校验，回环可本地 HTTP；用户显式输入并确认地址后才连接。
+- 外部实例地址、证书身份与授权凭证单独保存和展示，不得复用托管实例标识、凭据或就绪状态。用户可分别提供管理访问令牌和模型 API 密钥，至少提供一项；两项能力独立探测：管理读取 `GET /api/channel/` 与 `GET /api/log/stat`，模型调用授权探测 `GET /v1/models`。任一项失败只把对应能力标为不可用，两项都失败才拒绝连接；不得用管理令牌替代模型密钥，也不得把模型密钥用于管理读取。能力探测和管理读取都不写远端数据。非回环地址必须通过系统 HTTPS 身份校验，回环可本地 HTTP；用户显式输入并确认地址后才连接。
 
 ## 初始化、启动与状态
 
@@ -106,7 +106,8 @@ interface ManagedNewApiStatus {
 
 - Rust：`cargo test managed_newapi --lib`。断言环境键/私有临时目录准确、缺失 `SystemRoot` 时启动规格构建失败、引导 JSON 固定且密钥为 64 位十六进制、HTTP 非 200/超限响应被拒、资源错误映射稳定、`staged_only` 不会创建活动代际或启动进程、代际标记原子落盘并在新 supervisor 对象中复用、无效标记/DPAPI 凭据不被覆盖、同代际凭据被复用、跨进程锁阻止并行实例、冲突/恢复状态不能被启动覆盖、启动后立即退出不会进入 `ready`、就绪只接受 `{"success":true}` 的凭据探测响应。
 - 受管候选：`POST /api/convia/probe` 仅在受管模式注册生效，只校验根用户凭据并返回 `{"success":true}`，不创建登录会话、不写 `user_sessions`、不返回令牌；非受管模式返回 404。Go 测试覆盖错误密码、缺失字段、非根用户和受管/非受管模式；真实候选冒烟在插入 50 个活跃会话后仍必须通过就绪探测，证明重复启动不会耗尽会话上限。候选构建脚本在打包前必须运行上述 Go 回归（含 `./router` 的路由范围测试）与 `go vet`，任一失败即终止构建。
-- 前端：`pnpm test:unit tests/components/ManagedBackendSettings.test.tsx tests/lib/managedNewApi.test.ts`。断言挂载只调用 status、只有点击才调用 start、`failed` 可显式重试、`conflict`/`pending_restore` 禁用启动、仅 `ready`/`starting` 可停止、过渡态重读、`unavailable` 禁用启动、外部实例凭据表单与托管启停分离、外部渠道列表只读且不出现启停按钮、普通状态不暴露原始 reason；状态 API 验证器拒绝额外键、错误摘要/UUID/端口/时间以及不完整的 `ready`。
+- 外部 NewAPI：`cargo test external_newapi --lib`。断言连接分别保存管理令牌和模型密钥、任一项失败只禁用对应能力、两项都失败拒绝连接、令牌/密钥不出现在快照、能力探测只发 GET，并覆盖 `GET /v1/models` 成功与 401/超时。
+- 前端：`pnpm test:unit tests/components/ManagedBackendSettings.test.tsx tests/lib/managedNewApi.test.ts`。断言挂载只调用 status、只有点击才调用 start、`failed` 可显式重试、`conflict`/`pending_restore` 禁用启动、仅 `ready`/`starting` 可停止、过渡态重读、`unavailable` 禁用启动、外部实例凭据表单与托管启停分离、外部实例分别显示管理/模型能力、管理不可用时隐藏渠道与用量、外部渠道列表只读且不出现启停按钮、普通状态不暴露原始 reason；状态 API 验证器拒绝额外键、错误摘要/UUID/端口/时间以及不完整的 `ready`。
 - 前端类型：`pnpm typecheck`。断言快照字段和状态联合与 Rust camelCase 序列化一致。
 - 以上本机单元/组件测试不替代真实候选启动、真实 Windows 端口归属负对照、数据库目录读回或许可/分发审核；没有独立证据时相应门槛保持 `unverified`。
 
@@ -140,4 +141,4 @@ Rust 侧已有：受管资源 manifest/哈希校验、数据根及实例目录 A
 
 `ready` 目前是启动时的点时核验；转为就绪后 watchdog 监测子进程退出和显式停止，不持续重做 HTTP/TLS 健康探测。设置页在 `starting`/`stopping` 时每秒重读，Agent 状态卡提供手动重读；若运行进程意外退出，已打开的界面可能保持上次快照，直到再次读取。跨应用进程互斥、代际标记和凭据复用有本机 Windows supervisor 单测覆盖；仍须在隔离 Windows VM 对实际 NewAPI 候选、强制终止/重启、数据库身份和端口负对照执行产品级验证。
 
-外部实例已包含显式连接、管理读取（渠道快照与近 7 天用量）和只读展示；不提供渠道启停或任何远端写入，未包含在托管实例上创建渠道/模型映射的管理写入，也未包含外部模型的调用能力探测。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。
+外部实例已包含显式连接、管理读取（渠道快照与近 7 天用量）、模型 API 授权探测（`GET /v1/models`）和只读展示；不提供渠道启停或任何远端写入，未包含在托管实例上创建渠道/模型映射的管理写入，也未包含实际模型生成调用或试请求。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。
