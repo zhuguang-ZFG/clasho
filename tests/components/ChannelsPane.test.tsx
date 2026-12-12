@@ -65,6 +65,7 @@ describe("read-only channels page", () => {
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
 
     expect(await screen.findByText("Primary")).toBeInTheDocument();
+    expect(screen.getByText("https://newapi.example.test")).toBeInTheDocument();
     expect(
       screen.getByText("workbench.externalNewApiUsage"),
     ).toBeInTheDocument();
@@ -191,6 +192,9 @@ describe("read-only channels page", () => {
       "workbench.externalNewApiFailed",
     );
     expect(
+      screen.queryByText("https://newapi.example.test"),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole("button", {
         name: /workbench.channelsOpenSettings/,
       }),
@@ -235,6 +239,7 @@ describe("read-only channels page", () => {
       "workbench.externalNewApiFailed",
     );
     expect(screen.queryByText("Primary")).not.toBeInTheDocument();
+    expect(screen.getByText("https://newapi.example.test")).toBeInTheDocument();
   });
 
   it("reports a failed refresh without inventing channel data", async () => {
