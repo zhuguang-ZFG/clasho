@@ -5956,8 +5956,6 @@
     "externalNewApiChannelCount": "チャネル数: {{count}}（最大 100 件を表示）",
     "externalNewApiChannelEnabled": "有効",
     "externalNewApiChannelDisabled": "無効",
-    "externalNewApiEnableChannel": "有効化",
-    "externalNewApiDisableChannel": "無効化",
     "backendReason": {
       "notAvailable": "このビルドには承認済みの管理対象バックエンドが含まれていません。",
       "integrityFailed": "同梱バックエンドの整合性チェックに失敗しました。",

@@ -205,44 +205,6 @@ pub(crate) async fn refresh(config_dir: &Path) -> Result<ExternalSnapshot, Exter
     fetch_snapshot(&profile.base_url, token).await
 }
 
-pub(crate) async fn set_channel_enabled(
-    config_dir: &Path,
-    id: i64,
-    enabled: bool,
-) -> Result<ExternalSnapshot, ExternalError> {
-    if id <= 0 {
-        return Err(ExternalError::ApiRejected);
-    }
-    let profile = read_profile(config_dir)?.ok_or(ExternalError::NotConfigured)?;
-    let token = zeroize::Zeroizing::new(vault::load(config_dir, &profile.credential_id).await?);
-    let token = std::str::from_utf8(&token).map_err(|_| ExternalError::StorageUnavailable)?;
-    let client = api_client()?;
-    update_channel_status(&client, &profile.base_url, id, enabled, token).await?;
-    fetch_snapshot(&profile.base_url, token).await
-}
-
-async fn update_channel_status(
-    client: &reqwest::Client,
-    base_url: &str,
-    id: i64,
-    enabled: bool,
-    token: &str,
-) -> Result<(), ExternalError> {
-    let url = api_url(base_url, &format!("/api/channel/{id}/status"))?;
-    let response = client
-        .post(url)
-        .bearer_auth(token)
-        .json(&serde_json::json!({ "status": if enabled { 1 } else { 2 } }))
-        .send()
-        .await
-        .map_err(|_| ExternalError::Network)?;
-    let body = response_json(response).await?;
-    if body.get("success").and_then(Value::as_bool) != Some(true) {
-        return Err(ExternalError::ApiRejected);
-    }
-    Ok(())
-}
-
 pub(crate) async fn disconnect(config_dir: &Path) -> Result<(), ExternalError> {
     let Some(profile) = read_profile(config_dir)? else {
         return Ok(());
@@ -703,49 +665,6 @@ mod tests {
             display_number(Some(&serde_json::json!(12.5))).unwrap(),
             "12.5"
         );
-    }
-
-    #[tokio::test]
-    async fn channel_status_write_uses_admin_bearer_and_exact_status_payload() {
-        use axum::{
-            extract::Path as AxumPath,
-            http::{HeaderMap, HeaderValue},
-            routing::post,
-            Json, Router,
-        };
-        use std::net::SocketAddr;
-
-        async fn update(
-            AxumPath(id): AxumPath<i64>,
-            headers: HeaderMap,
-            Json(body): Json<Value>,
-        ) -> Json<Value> {
-            assert_eq!(id, 7);
-            assert_eq!(
-                headers.get("authorization"),
-                Some(&HeaderValue::from_static("Bearer test-admin-token"))
-            );
-            assert_eq!(body, serde_json::json!({ "status": 2 }));
-            Json(serde_json::json!({ "success": true, "data": true }))
-        }
-
-        let app = Router::new().route("/api/channel/:id/status", post(update));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address: SocketAddr = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-        let client = api_client().unwrap();
-        update_channel_status(
-            &client,
-            &format!("http://{address}"),
-            7,
-            false,
-            "test-admin-token",
-        )
-        .await
-        .unwrap();
-
-        server.abort();
     }
 
     #[tokio::test]

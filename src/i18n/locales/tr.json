@@ -5956,8 +5956,6 @@
     "externalNewApiChannelCount": "Kanal sayısı: {{count}} (en fazla 100 gösterilir)",
     "externalNewApiChannelEnabled": "Etkin",
     "externalNewApiChannelDisabled": "Devre dışı",
-    "externalNewApiEnableChannel": "Etkinleştir",
-    "externalNewApiDisableChannel": "Devre dışı bırak",
     "backendReason": {
       "notAvailable": "Bu derleme kabul edilmiş yönetilen arka uç içermiyor.",
       "integrityFailed": "Paketlenmiş arka uç bütünlük denetimini geçemedi.",

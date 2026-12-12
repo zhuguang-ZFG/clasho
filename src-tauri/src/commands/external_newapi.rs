@@ -72,19 +72,6 @@ pub(crate) async fn external_newapi_refresh(
 }
 
 #[tauri::command]
-pub(crate) async fn external_newapi_set_channel_enabled(
-    webview: Webview,
-    app: AppHandle,
-    channel_id: i64,
-    enabled: bool,
-) -> Result<external_newapi::ExternalSnapshot, &'static str> {
-    authorize(&webview)?;
-    external_newapi::set_channel_enabled(&config_dir(&app)?, channel_id, enabled)
-        .await
-        .map_err(public_error)
-}
-
-#[tauri::command]
 pub(crate) async fn external_newapi_disconnect(
     webview: Webview,
     app: AppHandle,

@@ -5954,8 +5954,6 @@
     "externalNewApiChannelCount": "Каналов: {{count}} (показано до 100)",
     "externalNewApiChannelEnabled": "Включён",
     "externalNewApiChannelDisabled": "Отключён",
-    "externalNewApiEnableChannel": "Включить",
-    "externalNewApiDisableChannel": "Отключить",
     "backendReason": {
       "notAvailable": "В этой сборке нет принятого управляемого бэкенда.",
       "integrityFailed": "Встроенный бэкенд не прошёл проверку целостности.",

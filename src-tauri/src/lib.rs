@@ -1833,7 +1833,6 @@ pub fn run() {
             commands::external_newapi::external_newapi_status,
             commands::external_newapi::external_newapi_connect,
             commands::external_newapi::external_newapi_refresh,
-            commands::external_newapi::external_newapi_set_channel_enabled,
             commands::external_newapi::external_newapi_disconnect,
             #[cfg(target_os = "windows")]
             agent_workbench::agent_workbench_snapshot,
