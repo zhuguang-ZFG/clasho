@@ -24,6 +24,7 @@ const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CREDENTIAL_BYTES: usize = 16 * 1024;
 const CHANNEL_PAGE_SIZE: usize = 100;
 const MAX_CHANNELS: usize = 1000;
+const MAX_AUTHORIZED_MODELS: usize = 100;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +49,7 @@ pub(crate) struct ExternalChannel {
 pub(crate) struct ExternalSnapshot {
     management: bool,
     model: bool,
+    models: Option<Vec<String>>,
     channels: Vec<ExternalChannel>,
     total_channels: u64,
     quota: Option<String>,
@@ -346,7 +348,7 @@ fn parse_credential_bundle(bytes: &[u8]) -> Result<CredentialBundle, ExternalErr
 
 fn snapshot_from_probes(
     management: Option<Result<ManagementData, ExternalError>>,
-    model: Option<Result<(), ExternalError>>,
+    model: Option<Result<Vec<String>, ExternalError>>,
 ) -> Result<ExternalSnapshot, ExternalError> {
     let mut first_error = None;
     let management_data = match management {
@@ -358,8 +360,12 @@ fn snapshot_from_probes(
         None => None,
     };
     let mut model_available = false;
+    let mut models = None;
     match model {
-        Some(Ok(())) => model_available = true,
+        Some(Ok(list)) => {
+            model_available = true;
+            models = Some(list);
+        }
         Some(Err(error)) => {
             first_error.get_or_insert(error);
         }
@@ -382,6 +388,7 @@ fn snapshot_from_probes(
     Ok(ExternalSnapshot {
         management: quota.is_some(),
         model: model_available,
+        models,
         channels,
         total_channels,
         quota,
@@ -390,7 +397,31 @@ fn snapshot_from_probes(
     })
 }
 
-async fn probe_model(base_url: &str, key: &str) -> Result<(), ExternalError> {
+fn parse_authorized_models(body: &Value) -> Result<Vec<String>, ExternalError> {
+    let items = body
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or(ExternalError::ResponseInvalid)?;
+    let mut seen = HashSet::new();
+    let mut models = Vec::new();
+    for item in items {
+        let raw_id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or(ExternalError::ResponseInvalid)?
+            .trim();
+        if raw_id.is_empty() {
+            return Err(ExternalError::ResponseInvalid);
+        }
+        let id: String = raw_id.chars().take(120).collect();
+        if seen.insert(id.clone()) && models.len() < MAX_AUTHORIZED_MODELS {
+            models.push(id);
+        }
+    }
+    Ok(models)
+}
+
+async fn probe_model(base_url: &str, key: &str) -> Result<Vec<String>, ExternalError> {
     let client = api_client()?;
     let url = api_url(base_url, "/v1/models")?;
     let response = client
@@ -400,10 +431,7 @@ async fn probe_model(base_url: &str, key: &str) -> Result<(), ExternalError> {
         .await
         .map_err(|_| ExternalError::Network)?;
     let body = response_json(response).await?;
-    body.get("data")
-        .and_then(Value::as_array)
-        .map(|_| ())
-        .ok_or(ExternalError::ResponseInvalid)
+    parse_authorized_models(&body)
 }
 
 pub(crate) async fn disconnect(config_dir: &Path) -> Result<(), ExternalError> {
@@ -1018,6 +1046,27 @@ mod tests {
     }
 
     #[test]
+    fn rejects_malformed_authorized_model_lists_and_caps_results() {
+        for body in [
+            serde_json::json!({"data": {}}),
+            serde_json::json!({"data": [{"name": "missing-id"}]}),
+            serde_json::json!({"data": [{"id": "  "}]}),
+            serde_json::json!({"data": [{"id": 7}]}),
+        ] {
+            assert!(matches!(
+                parse_authorized_models(&body),
+                Err(ExternalError::ResponseInvalid)
+            ));
+        }
+
+        let items: Vec<Value> = (0..101)
+            .map(|index| serde_json::json!({"id": format!("model-{index}")}))
+            .collect();
+        let body = serde_json::json!({"data": items});
+        assert_eq!(parse_authorized_models(&body).unwrap().len(), 100);
+    }
+
+    #[test]
     fn caps_channel_metadata_lengths_and_counts() {
         let long_model = "m".repeat(200);
         let models = std::iter::once(long_model)
@@ -1102,11 +1151,12 @@ mod tests {
     fn partial_capabilities_keep_only_the_verified_data() {
         let model_only = snapshot_from_probes(
             Some(Err(ExternalError::AuthenticationRejected)),
-            Some(Ok(())),
+            Some(Ok(vec!["gpt-4".to_owned()])),
         )
         .unwrap();
         assert!(!model_only.management);
         assert!(model_only.model);
+        assert_eq!(model_only.models, Some(vec!["gpt-4".to_owned()]));
         assert!(model_only.channels.is_empty());
         assert_eq!(model_only.total_channels, 0);
         assert!(model_only.quota.is_none());
@@ -1124,6 +1174,7 @@ mod tests {
         .unwrap();
         assert!(management_only.management);
         assert!(!management_only.model);
+        assert_eq!(management_only.models, None);
         assert_eq!(management_only.quota.as_deref(), Some("123"));
 
         let failed = snapshot_from_probes(
@@ -1146,7 +1197,9 @@ mod tests {
             if headers.get("authorization") == Some(&HeaderValue::from_static("Bearer model-key")) {
                 (
                     StatusCode::OK,
-                    Json(serde_json::json!({"object": "list", "data": []})),
+                    Json(
+                        serde_json::json!({"object": "list", "data": [{"id": " gpt-4 "}, {"id": "gpt-4"}, {"id": "gpt-4o"}]}),
+                    ),
                 )
             } else {
                 (
@@ -1161,9 +1214,12 @@ mod tests {
         let address: SocketAddr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-        probe_model(&format!("http://{address}"), "model-key")
-            .await
-            .unwrap();
+        assert_eq!(
+            probe_model(&format!("http://{address}"), "model-key")
+                .await
+                .unwrap(),
+            vec!["gpt-4".to_owned(), "gpt-4o".to_owned()]
+        );
         assert_eq!(
             probe_model(&format!("http://{address}"), "wrong-key").await,
             Err(ExternalError::AuthenticationRejected)
@@ -1231,7 +1287,9 @@ mod tests {
                 {
                     (
                         StatusCode::OK,
-                        Json(serde_json::json!({"object": "list", "data": []})),
+                        Json(
+                            serde_json::json!({"object": "list", "data": [{"id": " gpt-4 "}, {"id": "gpt-4"}, {"id": "gpt-4o"}]}),
+                        ),
                     )
                 } else {
                     (

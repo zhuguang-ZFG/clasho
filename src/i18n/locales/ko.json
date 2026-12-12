@@ -5955,6 +5955,7 @@
     "externalNewApiModelToken": "모델 API 키(선택 사항)",
     "externalNewApiManagementCapability": "관리 API: {{state}}",
     "externalNewApiModelCapability": "모델 API: {{state}}",
+    "externalNewApiAuthorizedModels": "승인된 모델",
     "externalNewApiAvailable": "사용 가능",
     "externalNewApiCredentialNote": "토큰은 운영 체제 자격 증명 저장소에 보관됩니다. 로컬 루프백 인스턴스 외에는 HTTPS를 사용하세요.",
     "externalNewApiConnect": "연결 및 확인",

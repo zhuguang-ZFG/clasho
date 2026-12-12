@@ -5955,6 +5955,7 @@
     "externalNewApiModelToken": "Model API anahtarı (isteğe bağlı)",
     "externalNewApiManagementCapability": "Yönetim API'si: {{state}}",
     "externalNewApiModelCapability": "Model API'si: {{state}}",
+    "externalNewApiAuthorizedModels": "Yetkili modeller",
     "externalNewApiAvailable": "Kullanılabilir",
     "externalNewApiCredentialNote": "Belirteç işletim sisteminin kimlik bilgisi kasasında saklanır. Yerel loopback dışında HTTPS kullanın.",
     "externalNewApiConnect": "Bağlan ve doğrula",

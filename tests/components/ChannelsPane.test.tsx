@@ -9,6 +9,7 @@ import { ChannelsPane } from "@/components/workbench/ChannelsPane";
 const managementSnapshot = {
   management: true,
   model: true,
+  models: ["authorized-a", "authorized-b"],
   channels: [
     {
       id: 7,
@@ -146,6 +147,7 @@ describe("read-only channels page", () => {
         return Promise.resolve({
           management: false,
           model: true,
+          models: ["model-only-model"],
           channels: [],
           totalChannels: 0,
           quota: null,
@@ -162,6 +164,7 @@ describe("read-only channels page", () => {
     expect(
       screen.getByText("workbench.externalNewApiModelCapability"),
     ).toBeInTheDocument();
+    expect(screen.getByText("model-only-model")).toBeInTheDocument();
     expect(screen.queryByText("Primary")).not.toBeInTheDocument();
     expect(
       screen.queryByText("workbench.externalNewApiChannelCount"),

@@ -59,6 +59,7 @@ describe("managed NewAPI settings", () => {
     const snapshot = {
       management: true,
       model: true,
+      models: ["gpt-4"],
       channels: [
         {
           id: 7,
@@ -137,6 +138,7 @@ describe("managed NewAPI settings", () => {
           ? Promise.resolve({
               management: true,
               model: true,
+              models: ["gpt-4"],
               channels: [
                 {
                   id: 7,
@@ -178,6 +180,7 @@ describe("managed NewAPI settings", () => {
     const snapshot = {
       management: false,
       model: true,
+      models: ["model-a"],
       channels: [],
       totalChannels: 0,
       quota: null,

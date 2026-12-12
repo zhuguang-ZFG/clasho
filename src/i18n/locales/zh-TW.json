@@ -5955,6 +5955,7 @@
     "externalNewApiModelToken": "模型 API 金鑰（選填）",
     "externalNewApiManagementCapability": "管理 API：{{state}}",
     "externalNewApiModelCapability": "模型 API：{{state}}",
+    "externalNewApiAuthorizedModels": "已授權模型",
     "externalNewApiAvailable": "可用",
     "externalNewApiCredentialNote": "權杖會儲存在作業系統憑證庫。除本機迴圈位址外，請使用 HTTPS。",
     "externalNewApiConnect": "連線並驗證",

@@ -7,6 +7,7 @@ import {
   type ExternalNewApiSnapshot,
 } from "@/lib/api/externalNewApi";
 import { ExternalChannelList } from "@/components/workbench/ExternalChannelList";
+import { ExternalModelList } from "@/components/workbench/ExternalModelList";
 
 interface ChannelsPaneProps {
   desktop: boolean;
@@ -123,6 +124,9 @@ export function ChannelsPane({
                         : t("workbench.unavailable"),
                     })}
                   </p>
+                  {snapshot.model && snapshot.models && (
+                    <ExternalModelList models={snapshot.models} />
+                  )}
                   {snapshot.management ? (
                     <>
                       <p>

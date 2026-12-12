@@ -17,6 +17,7 @@ import {
   type ExternalNewApiStatus,
 } from "@/lib/api/externalNewApi";
 import { ExternalChannelList } from "@/components/workbench/ExternalChannelList";
+import { ExternalModelList } from "@/components/workbench/ExternalModelList";
 
 const STATE_KEY: Record<ManagedNewApiState, string> = {
   unavailable: "workbench.unavailable",
@@ -351,6 +352,9 @@ export function ManagedBackendSettings({
                         : t("workbench.unavailable"),
                     })}
                   </p>
+                  {externalSnapshot.model && externalSnapshot.models && (
+                    <ExternalModelList models={externalSnapshot.models} />
+                  )}
                   {externalSnapshot.management && (
                     <>
                       <p>

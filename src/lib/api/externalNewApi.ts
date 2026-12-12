@@ -17,6 +17,7 @@ export interface ExternalNewApiChannel {
 export interface ExternalNewApiSnapshot {
   management: boolean;
   model: boolean;
+  models: string[] | null;
   channels: ExternalNewApiChannel[];
   totalChannels: number;
   quota: string | null;
@@ -58,6 +59,7 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
     !hasExactKeys(value, [
       "management",
       "model",
+      "models",
       "channels",
       "totalChannels",
       "quota",
@@ -66,6 +68,10 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
     ]) ||
     typeof value.management !== "boolean" ||
     typeof value.model !== "boolean" ||
+    !(value.model
+      ? Array.isArray(value.models) &&
+        value.models.every((model) => typeof model === "string")
+      : value.models === null) ||
     !Array.isArray(value.channels) ||
     !Number.isSafeInteger(value.totalChannels) ||
     (value.totalChannels as number) < 0 ||
@@ -115,6 +121,7 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
   return {
     management: value.management as boolean,
     model: value.model as boolean,
+    models: value.models as string[] | null,
     channels,
     totalChannels: value.totalChannels as number,
     quota: value.quota as string | null,

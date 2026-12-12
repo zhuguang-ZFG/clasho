@@ -5956,6 +5956,7 @@
     "externalNewApiModelToken": "模型 API 密钥（可选）",
     "externalNewApiManagementCapability": "管理 API：{{state}}",
     "externalNewApiModelCapability": "模型 API：{{state}}",
+    "externalNewApiAuthorizedModels": "已授权模型",
     "externalNewApiAvailable": "可用",
     "externalNewApiCredentialNote": "令牌保存在操作系统凭据库中。除本机回环实例外，请使用 HTTPS。",
     "externalNewApiConnect": "连接并验证",

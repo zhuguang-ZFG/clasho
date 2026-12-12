@@ -13,6 +13,7 @@ import {
 const snapshot = {
   management: true,
   model: false,
+  models: null,
   channels: [
     {
       id: 7,
@@ -137,6 +138,16 @@ describe("external NewAPI commands", () => {
     );
 
     invokeMock.mockResolvedValue({ ...snapshot, management: undefined });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({ ...snapshot, model: true, models: null });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({ ...snapshot, models: ["gpt-4"] });
     await expect(refreshExternalNewApi()).rejects.toThrow(
       "external_newapi_snapshot_invalid",
     );

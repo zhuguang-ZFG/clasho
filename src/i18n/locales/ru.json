@@ -5953,6 +5953,7 @@
     "externalNewApiModelToken": "Ключ API модели (необязательно)",
     "externalNewApiManagementCapability": "API управления: {{state}}",
     "externalNewApiModelCapability": "API модели: {{state}}",
+    "externalNewApiAuthorizedModels": "Разрешённые модели",
     "externalNewApiAvailable": "Доступно",
     "externalNewApiCredentialNote": "Токен хранится в системном хранилище учётных данных. Используйте HTTPS, кроме локального loopback-адреса.",
     "externalNewApiConnect": "Подключить и проверить",

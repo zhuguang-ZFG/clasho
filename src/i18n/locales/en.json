@@ -5956,6 +5956,7 @@
     "externalNewApiModelToken": "Model API key (optional)",
     "externalNewApiManagementCapability": "Management API: {{state}}",
     "externalNewApiModelCapability": "Model API: {{state}}",
+    "externalNewApiAuthorizedModels": "Authorized models",
     "externalNewApiAvailable": "Available",
     "externalNewApiCredentialNote": "The token is stored in the operating system credential store. Use HTTPS except for a local loopback instance.",
     "externalNewApiConnect": "Connect and verify",
