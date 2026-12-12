@@ -5963,6 +5963,7 @@
     "externalNewApiManagementCapability": "管理 API：{{state}}",
     "externalNewApiModelCapability": "モデル API：{{state}}",
     "externalNewApiAuthorizedModels": "認可済みモデル",
+    "externalNewApiObservedAt": "観測日時 {{time}}",
     "externalNewApiAvailable": "利用可能",
     "externalNewApiCredentialNote": "トークンは OS の資格情報ストアに保存されます。ローカルループバック以外では HTTPS を使用してください。",
     "externalNewApiConnect": "接続して検証",

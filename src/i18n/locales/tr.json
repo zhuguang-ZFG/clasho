@@ -5963,6 +5963,7 @@
     "externalNewApiManagementCapability": "Yönetim API'si: {{state}}",
     "externalNewApiModelCapability": "Model API'si: {{state}}",
     "externalNewApiAuthorizedModels": "Yetkili modeller",
+    "externalNewApiObservedAt": "Gözlem zamanı {{time}}",
     "externalNewApiAvailable": "Kullanılabilir",
     "externalNewApiCredentialNote": "Belirteç işletim sisteminin kimlik bilgisi kasasında saklanır. Yerel loopback dışında HTTPS kullanın.",
     "externalNewApiConnect": "Bağlan ve doğrula",

@@ -212,6 +212,7 @@ describe("managed NewAPI settings", () => {
           management: true,
           model: false,
           models: null,
+          observedAt: "2026-12-12T00:00:00Z",
           channels: [
             {
               id: 7,
@@ -286,6 +287,7 @@ describe("managed NewAPI settings", () => {
       management: true,
       model: true,
       models: ["gpt-4"],
+      observedAt: "2026-12-12T00:00:00Z",
       channels: [
         {
           id: 7,
@@ -365,6 +367,7 @@ describe("managed NewAPI settings", () => {
               management: true,
               model: true,
               models: ["gpt-4"],
+              observedAt: "2026-12-12T00:00:00Z",
               channels: [
                 {
                   id: 7,
@@ -407,6 +410,7 @@ describe("managed NewAPI settings", () => {
       management: false,
       model: true,
       models: ["model-a"],
+      observedAt: "2026-12-12T00:00:00Z",
       channels: [],
       totalChannels: 0,
       quota: null,

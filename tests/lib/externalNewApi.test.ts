@@ -15,6 +15,7 @@ const snapshot = {
   management: true,
   model: false,
   models: null,
+  observedAt: "2026-12-12T00:00:00Z",
   channels: [
     {
       id: 7,
@@ -167,6 +168,11 @@ describe("external NewAPI commands", () => {
     );
 
     invokeMock.mockResolvedValue({ ...snapshot, models: ["gpt-4"] });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({ ...snapshot, observedAt: "not-a-date" });
     await expect(refreshExternalNewApi()).rejects.toThrow(
       "external_newapi_snapshot_invalid",
     );
