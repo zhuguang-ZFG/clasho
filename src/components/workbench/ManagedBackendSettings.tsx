@@ -94,6 +94,7 @@ export function ManagedBackendSettings({
     useState<ExternalNewApiSnapshot | null>(null);
   const [externalUrl, setExternalUrl] = useState("");
   const [externalToken, setExternalToken] = useState("");
+  const [externalModelToken, setExternalModelToken] = useState("");
   const [externalBusy, setExternalBusy] = useState(false);
   const [externalFailed, setExternalFailed] = useState(false);
 
@@ -127,16 +128,21 @@ export function ManagedBackendSettings({
     setExternalFailed(false);
     try {
       setExternalSnapshot(
-        await connectExternalNewApi(externalUrl, externalToken),
+        await connectExternalNewApi(
+          externalUrl,
+          externalToken.trim() || null,
+          externalModelToken.trim() || null,
+        ),
       );
       setExternalToken("");
+      setExternalModelToken("");
       setExternal(await readExternalNewApiStatus());
     } catch {
       setExternalFailed(true);
     } finally {
       setExternalBusy(false);
     }
-  }, [desktop, externalBusy, externalToken, externalUrl]);
+  }, [desktop, externalBusy, externalToken, externalModelToken, externalUrl]);
 
   const refreshExternal = useCallback(async () => {
     setExternalBusy(true);
@@ -157,6 +163,7 @@ export function ManagedBackendSettings({
       setExternal(await disconnectExternalNewApi());
       setExternalSnapshot(null);
       setExternalToken("");
+      setExternalModelToken("");
     } catch {
       setExternalFailed(true);
     } finally {
@@ -278,12 +285,26 @@ export function ManagedBackendSettings({
                   disabled={externalBusy}
                 />
               </label>
+              <label>
+                {t("workbench.externalNewApiModelToken")}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={externalModelToken}
+                  onChange={(event) =>
+                    setExternalModelToken(event.target.value)
+                  }
+                  disabled={externalBusy}
+                />
+              </label>
               <div className="wb-actions">
                 <button
                   type="button"
                   className="wb-action"
                   disabled={
-                    externalBusy || !externalUrl.trim() || !externalToken.trim()
+                    externalBusy ||
+                    !externalUrl.trim() ||
+                    (!externalToken.trim() && !externalModelToken.trim())
                   }
                   onClick={() => void connectExternal()}
                 >
@@ -314,29 +335,47 @@ export function ManagedBackendSettings({
               {externalSnapshot && (
                 <div aria-live="polite">
                   <p>
-                    {t("workbench.externalNewApiUsage", {
-                      quota: externalSnapshot.quota,
-                      rpm: externalSnapshot.requestsPerMinute,
-                      tpm: externalSnapshot.tokensPerMinute,
+                    {t("workbench.externalNewApiManagementCapability", {
+                      state: externalSnapshot.management
+                        ? t("workbench.externalNewApiAvailable")
+                        : t("workbench.unavailable"),
                     })}
                   </p>
                   <p>
-                    {t("workbench.externalNewApiChannelCount", {
-                      count: externalSnapshot.totalChannels,
+                    {t("workbench.externalNewApiModelCapability", {
+                      state: externalSnapshot.model
+                        ? t("workbench.externalNewApiAvailable")
+                        : t("workbench.unavailable"),
                     })}
                   </p>
-                  <ul>
-                    {externalSnapshot.channels.map((channel) => (
-                      <li key={channel.id}>
-                        <span>{channel.name}</span>{" "}
-                        <span>
-                          {channel.status === 1
-                            ? t("workbench.externalNewApiChannelEnabled")
-                            : t("workbench.externalNewApiChannelDisabled")}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  {externalSnapshot.management && (
+                    <>
+                      <p>
+                        {t("workbench.externalNewApiUsage", {
+                          quota: externalSnapshot.quota ?? "0",
+                          rpm: externalSnapshot.requestsPerMinute ?? "0",
+                          tpm: externalSnapshot.tokensPerMinute ?? "0",
+                        })}
+                      </p>
+                      <p>
+                        {t("workbench.externalNewApiChannelCount", {
+                          count: externalSnapshot.totalChannels,
+                        })}
+                      </p>
+                      <ul>
+                        {externalSnapshot.channels.map((channel) => (
+                          <li key={channel.id}>
+                            <span>{channel.name}</span>{" "}
+                            <span>
+                              {channel.status === 1
+                                ? t("workbench.externalNewApiChannelEnabled")
+                                : t("workbench.externalNewApiChannelDisabled")}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                 </div>
               )}
             </>

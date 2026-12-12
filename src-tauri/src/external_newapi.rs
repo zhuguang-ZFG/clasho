@@ -14,11 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 use uuid::Uuid;
+use zeroize::Zeroize;
 
 use crate::managed_newapi::private_dir;
 
 const PROFILE_NAME: &str = "connection.json";
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_CREDENTIAL_BYTES: usize = 16 * 1024;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,11 +41,47 @@ pub(crate) struct ExternalChannel {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExternalSnapshot {
+    management: bool,
+    model: bool,
+    channels: Vec<ExternalChannel>,
+    total_channels: u64,
+    quota: Option<String>,
+    requests_per_minute: Option<String>,
+    tokens_per_minute: Option<String>,
+}
+
+struct ManagementData {
     channels: Vec<ExternalChannel>,
     total_channels: u64,
     quota: String,
     requests_per_minute: String,
     tokens_per_minute: String,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CredentialBundle {
+    #[serde(default)]
+    management: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+}
+
+impl CredentialBundle {
+    fn is_empty(&self) -> bool {
+        self.management.is_none() && self.model.is_none()
+    }
+}
+
+impl Drop for CredentialBundle {
+    fn drop(&mut self) {
+        if let Some(value) = self.management.as_mut() {
+            value.zeroize();
+        }
+        if let Some(value) = self.model.as_mut() {
+            value.zeroize();
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -57,7 +95,8 @@ struct ConnectionProfile {
 #[derive(Clone, Debug)]
 pub(crate) struct ConnectRequest {
     pub(crate) base_url: String,
-    pub(crate) access_token: String,
+    pub(crate) access_token: Option<String>,
+    pub(crate) model_token: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -171,16 +210,31 @@ pub(crate) async fn connect(
     request: ConnectRequest,
 ) -> Result<ExternalSnapshot, ExternalError> {
     let base_url = normalize_base_url(&request.base_url).ok_or(ExternalError::InvalidUrl)?;
-    let access_token = zeroize::Zeroizing::new(request.access_token);
-    let access_token = access_token.trim();
-    if access_token.is_empty() || access_token.len() > 16 * 1024 {
+    let management = normalize_token(request.access_token)?;
+    let model = normalize_token(request.model_token)?;
+    if management.is_none() && model.is_none() {
         return Err(ExternalError::AuthenticationRejected);
     }
-    let snapshot = fetch_snapshot(&base_url, access_token).await?;
+    let management_probe = match management.as_ref() {
+        Some(token) => Some(fetch_management(&base_url, token).await),
+        None => None,
+    };
+    let model_probe = match model.as_ref() {
+        Some(token) => Some(probe_model(&base_url, token).await),
+        None => None,
+    };
+    let snapshot = snapshot_from_probes(management_probe, model_probe)?;
+    let bundle = credential_bundle(management.as_ref(), model.as_ref());
+    if bundle.is_empty() {
+        return Err(ExternalError::AuthenticationRejected);
+    }
+    let bytes = zeroize::Zeroizing::new(
+        serde_json::to_vec(&bundle).map_err(|_| ExternalError::StorageUnavailable)?,
+    );
 
     let previous = read_profile(config_dir)?;
     let credential_id = Uuid::new_v4().to_string();
-    vault::store(config_dir, &credential_id, access_token.as_bytes()).await?;
+    vault::store(config_dir, &credential_id, bytes.as_slice()).await?;
     let profile = ConnectionProfile {
         schema_version: 1,
         credential_id: credential_id.clone(),
@@ -200,9 +254,151 @@ pub(crate) async fn connect(
 
 pub(crate) async fn refresh(config_dir: &Path) -> Result<ExternalSnapshot, ExternalError> {
     let profile = read_profile(config_dir)?.ok_or(ExternalError::NotConfigured)?;
-    let token = zeroize::Zeroizing::new(vault::load(config_dir, &profile.credential_id).await?);
-    let token = std::str::from_utf8(&token).map_err(|_| ExternalError::StorageUnavailable)?;
-    fetch_snapshot(&profile.base_url, token).await
+    let stored = zeroize::Zeroizing::new(vault::load(config_dir, &profile.credential_id).await?);
+    let bundle = parse_credential_bundle(stored.as_slice())?;
+    if bundle.is_empty() {
+        return Err(ExternalError::StorageUnavailable);
+    }
+    let management_probe = match bundle.management.as_deref() {
+        Some(token) => Some(fetch_management(&profile.base_url, token).await),
+        None => None,
+    };
+    let model_probe = match bundle.model.as_deref() {
+        Some(token) => Some(probe_model(&profile.base_url, token).await),
+        None => None,
+    };
+    snapshot_from_probes(management_probe, model_probe)
+}
+
+fn normalize_token(
+    value: Option<String>,
+) -> Result<Option<zeroize::Zeroizing<String>>, ExternalError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > MAX_CREDENTIAL_BYTES {
+        return Err(ExternalError::AuthenticationRejected);
+    }
+    Ok(Some(zeroize::Zeroizing::new(trimmed.to_owned())))
+}
+
+fn credential_bundle(
+    management: Option<&zeroize::Zeroizing<String>>,
+    model: Option<&zeroize::Zeroizing<String>>,
+) -> CredentialBundle {
+    CredentialBundle {
+        management: management.map(|token| token.as_str().to_owned()),
+        model: model.map(|token| token.as_str().to_owned()),
+    }
+}
+
+fn normalize_stored_credential(value: Option<String>) -> Result<Option<String>, ExternalError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let value = zeroize::Zeroizing::new(value);
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > MAX_CREDENTIAL_BYTES {
+        return Err(ExternalError::StorageUnavailable);
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
+fn parse_credential_bundle(bytes: &[u8]) -> Result<CredentialBundle, ExternalError> {
+    if let Ok(mut bundle) = serde_json::from_slice::<CredentialBundle>(bytes) {
+        let management = normalize_stored_credential(bundle.management.take())?;
+        let model = normalize_stored_credential(bundle.model.take())?;
+        if management.is_none() && model.is_none() {
+            return Err(ExternalError::StorageUnavailable);
+        }
+        return Ok(CredentialBundle { management, model });
+    }
+    let first = bytes
+        .iter()
+        .copied()
+        .find(|byte| !byte.is_ascii_whitespace());
+    if matches!(first, Some(b'{') | Some(b'[') | Some(b'"')) {
+        return Err(ExternalError::StorageUnavailable);
+    }
+    // Legacy profiles stored a single management token directly.
+    let token = std::str::from_utf8(bytes).map_err(|_| ExternalError::StorageUnavailable)?;
+    let token = token.trim();
+    if token.is_empty() || token.len() > MAX_CREDENTIAL_BYTES {
+        return Err(ExternalError::StorageUnavailable);
+    }
+    Ok(CredentialBundle {
+        management: Some(token.to_owned()),
+        model: None,
+    })
+}
+
+fn snapshot_from_probes(
+    management: Option<Result<ManagementData, ExternalError>>,
+    model: Option<Result<(), ExternalError>>,
+) -> Result<ExternalSnapshot, ExternalError> {
+    let mut first_error = None;
+    let management_data = match management {
+        Some(Ok(data)) => Some(data),
+        Some(Err(error)) => {
+            first_error.get_or_insert(error);
+            None
+        }
+        None => None,
+    };
+    let mut model_available = false;
+    match model {
+        Some(Ok(())) => model_available = true,
+        Some(Err(error)) => {
+            first_error.get_or_insert(error);
+        }
+        None => {}
+    }
+    if management_data.is_none() && !model_available {
+        return Err(first_error.unwrap_or(ExternalError::AuthenticationRejected));
+    }
+    let (channels, total_channels, quota, requests_per_minute, tokens_per_minute) =
+        match management_data {
+            Some(data) => (
+                data.channels,
+                data.total_channels,
+                Some(data.quota),
+                Some(data.requests_per_minute),
+                Some(data.tokens_per_minute),
+            ),
+            None => (Vec::new(), 0, None, None, None),
+        };
+    Ok(ExternalSnapshot {
+        management: quota.is_some(),
+        model: model_available,
+        channels,
+        total_channels,
+        quota,
+        requests_per_minute,
+        tokens_per_minute,
+    })
+}
+
+async fn probe_model(base_url: &str, key: &str) -> Result<(), ExternalError> {
+    let client = api_client()?;
+    let url = api_url(base_url, "/v1/models")?;
+    let response = client
+        .get(url)
+        .bearer_auth(key)
+        .send()
+        .await
+        .map_err(|_| ExternalError::Network)?;
+    let body = response_json(response).await?;
+    body.get("data")
+        .and_then(Value::as_array)
+        .map(|_| ())
+        .ok_or(ExternalError::ResponseInvalid)
 }
 
 pub(crate) async fn disconnect(config_dir: &Path) -> Result<(), ExternalError> {
@@ -220,7 +416,7 @@ pub(crate) async fn disconnect(config_dir: &Path) -> Result<(), ExternalError> {
     Ok(())
 }
 
-async fn fetch_snapshot(base_url: &str, token: &str) -> Result<ExternalSnapshot, ExternalError> {
+async fn fetch_management(base_url: &str, token: &str) -> Result<ManagementData, ExternalError> {
     let client = api_client()?;
     let channels_url = api_url(base_url, "/api/channel/")?;
     let channels_response = client
@@ -285,7 +481,7 @@ async fn fetch_snapshot(base_url: &str, token: &str) -> Result<ExternalSnapshot,
     let usage = response_json(usage_response).await?;
     let usage_data = checked_data(&usage)?;
 
-    Ok(ExternalSnapshot {
+    Ok(ManagementData {
         channels: sanitized,
         total_channels: total,
         quota: display_number(usage_data.get("quota"))?,
@@ -667,6 +863,253 @@ mod tests {
         );
     }
 
+    #[test]
+    fn credential_bundle_round_trips_and_accepts_a_legacy_token() {
+        let bundle = CredentialBundle {
+            management: Some("admin-token".into()),
+            model: Some("model-key".into()),
+        };
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        let parsed = parse_credential_bundle(&bytes).unwrap();
+        assert_eq!(parsed.management.as_deref(), Some("admin-token"));
+        assert_eq!(parsed.model.as_deref(), Some("model-key"));
+
+        let legacy = parse_credential_bundle(b"legacy-admin-token").unwrap();
+        assert_eq!(legacy.management.as_deref(), Some("legacy-admin-token"));
+        assert!(legacy.model.is_none());
+
+        for empty in [
+            br#"{"management":null,"model":null}"#.as_slice(),
+            br#"{"management":"","model":null}"#.as_slice(),
+            br#"{"management":"  ","model":"  "}"#.as_slice(),
+        ] {
+            assert!(matches!(
+                parse_credential_bundle(empty),
+                Err(ExternalError::StorageUnavailable)
+            ));
+        }
+
+        assert!(matches!(
+            parse_credential_bundle(br#"{"model":"model-secret","unexpected":true}"#),
+            Err(ExternalError::StorageUnavailable)
+        ));
+    }
+
+    #[test]
+    fn connect_bundle_retains_both_supplied_tokens() {
+        let management = zeroize::Zeroizing::new("admin-token".to_owned());
+        let model = zeroize::Zeroizing::new("model-key".to_owned());
+        let bundle = credential_bundle(Some(&management), Some(&model));
+        assert_eq!(bundle.management.as_deref(), Some("admin-token"));
+        assert_eq!(bundle.model.as_deref(), Some("model-key"));
+    }
+
+    #[test]
+    fn partial_capabilities_keep_only_the_verified_data() {
+        let model_only = snapshot_from_probes(
+            Some(Err(ExternalError::AuthenticationRejected)),
+            Some(Ok(())),
+        )
+        .unwrap();
+        assert!(!model_only.management);
+        assert!(model_only.model);
+        assert!(model_only.channels.is_empty());
+        assert_eq!(model_only.total_channels, 0);
+        assert!(model_only.quota.is_none());
+
+        let management_only = snapshot_from_probes(
+            Some(Ok(ManagementData {
+                channels: Vec::new(),
+                total_channels: 0,
+                quota: "123".into(),
+                requests_per_minute: "4".into(),
+                tokens_per_minute: "5".into(),
+            })),
+            Some(Err(ExternalError::ResponseInvalid)),
+        )
+        .unwrap();
+        assert!(management_only.management);
+        assert!(!management_only.model);
+        assert_eq!(management_only.quota.as_deref(), Some("123"));
+
+        let failed = snapshot_from_probes(
+            Some(Err(ExternalError::AuthenticationRejected)),
+            Some(Err(ExternalError::Network)),
+        );
+        assert!(matches!(failed, Err(ExternalError::AuthenticationRejected)));
+    }
+
+    #[tokio::test]
+    async fn model_probe_reads_the_models_list_with_the_model_key() {
+        use axum::{
+            http::{HeaderMap, HeaderValue, StatusCode},
+            routing::get,
+            Json, Router,
+        };
+        use std::net::SocketAddr;
+
+        async fn models(headers: HeaderMap) -> (StatusCode, Json<Value>) {
+            if headers.get("authorization") == Some(&HeaderValue::from_static("Bearer model-key")) {
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({"object": "list", "data": []})),
+                )
+            } else {
+                (
+                    StatusCode::UNAUTHORIZED,
+                    Json(serde_json::json!({"error": "denied"})),
+                )
+            }
+        }
+
+        let app = Router::new().route("/v1/models", get(models));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address: SocketAddr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        probe_model(&format!("http://{address}"), "model-key")
+            .await
+            .unwrap();
+        assert_eq!(
+            probe_model(&format!("http://{address}"), "wrong-key").await,
+            Err(ExternalError::AuthenticationRejected)
+        );
+
+        server.abort();
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn connect_and_refresh_keep_both_credentials_across_a_transient_failure() {
+        use axum::{
+            http::{HeaderMap, HeaderValue, StatusCode},
+            routing::get,
+            Json, Router,
+        };
+        use std::net::SocketAddr;
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+
+        async fn channels(headers: HeaderMap) -> (StatusCode, Json<Value>) {
+            if headers.get("authorization") == Some(&HeaderValue::from_static("Bearer admin-token"))
+            {
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({
+                        "success": true,
+                        "data": {"total": 1, "items": [{"id": 7, "name": "Primary", "status": 1, "type": 2}]}
+                    })),
+                )
+            } else {
+                (
+                    StatusCode::UNAUTHORIZED,
+                    Json(serde_json::json!({"success": false})),
+                )
+            }
+        }
+        async fn usage(headers: HeaderMap) -> (StatusCode, Json<Value>) {
+            if headers.get("authorization") == Some(&HeaderValue::from_static("Bearer admin-token"))
+            {
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({
+                        "success": true,
+                        "data": {"quota": 1, "rpm": 2, "tpm": 3}
+                    })),
+                )
+            } else {
+                (
+                    StatusCode::UNAUTHORIZED,
+                    Json(serde_json::json!({"success": false})),
+                )
+            }
+        }
+        let model_available = Arc::new(AtomicBool::new(false));
+        let model_flag = model_available.clone();
+        let models = move |headers: HeaderMap| {
+            let flag = model_flag.clone();
+            async move {
+                if flag.load(Ordering::SeqCst)
+                    && headers.get("authorization")
+                        == Some(&HeaderValue::from_static("Bearer model-key"))
+                {
+                    (
+                        StatusCode::OK,
+                        Json(serde_json::json!({"object": "list", "data": []})),
+                    )
+                } else {
+                    (
+                        StatusCode::UNAUTHORIZED,
+                        Json(serde_json::json!({"error": "denied"})),
+                    )
+                }
+            }
+        };
+
+        let app = Router::new()
+            .route("/api/channel/", get(channels))
+            .route("/api/log/stat", get(usage))
+            .route("/v1/models", get(models));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address: SocketAddr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let config = tempfile::tempdir().unwrap();
+        let base_url = format!("http://{address}");
+
+        let connected = connect(
+            config.path(),
+            ConnectRequest {
+                base_url: base_url.clone(),
+                access_token: Some("admin-token".into()),
+                model_token: Some("model-key".into()),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(connected.management);
+        assert!(!connected.model);
+
+        model_available.store(true, Ordering::SeqCst);
+        let recovered = refresh(config.path()).await.unwrap();
+        assert!(recovered.management);
+        assert!(
+            recovered.model,
+            "the model key must survive a probe failure during connect"
+        );
+
+        model_available.store(false, Ordering::SeqCst);
+        let degraded = refresh(config.path()).await.unwrap();
+        assert!(degraded.management);
+        assert!(!degraded.model);
+
+        model_available.store(true, Ordering::SeqCst);
+        let restored = refresh(config.path()).await.unwrap();
+        assert!(restored.management);
+        assert!(restored.model);
+
+        let rejected = connect(
+            config.path(),
+            ConnectRequest {
+                base_url: base_url.clone(),
+                access_token: Some("wrong-admin".into()),
+                model_token: Some("wrong-model".into()),
+            },
+        )
+        .await;
+        assert!(matches!(
+            rejected,
+            Err(ExternalError::AuthenticationRejected)
+        ));
+
+        let preserved = refresh(config.path()).await.unwrap();
+        assert!(preserved.management);
+        assert!(preserved.model);
+
+        server.abort();
+    }
+
     #[tokio::test]
     async fn management_reads_use_the_admin_bearer_and_sanitize_channel_payloads() {
         use axum::{
@@ -701,7 +1144,7 @@ mod tests {
         let address: SocketAddr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-        let snapshot = fetch_snapshot(&format!("http://{address}"), "test-admin-token")
+        let snapshot = fetch_management(&format!("http://{address}"), "test-admin-token")
             .await
             .unwrap();
 
@@ -709,7 +1152,7 @@ mod tests {
         assert_eq!(snapshot.total_channels, 1);
         assert_eq!(snapshot.channels[0].name, "Primary");
         assert_eq!(snapshot.quota, "123");
-        let serialized = serde_json::to_string(&snapshot).unwrap();
+        let serialized = serde_json::to_string(&snapshot.channels).unwrap();
         assert!(!serialized.contains("must-not-escape"));
     }
 }

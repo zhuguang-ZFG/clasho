@@ -46,6 +46,9 @@ describe("managed NewAPI settings", () => {
     expect(
       screen.getByLabelText("workbench.externalNewApiAccessToken"),
     ).toHaveAttribute("type", "password");
+    expect(
+      screen.getByLabelText("workbench.externalNewApiModelToken"),
+    ).toHaveAttribute("type", "password");
     expect(invokeMock).not.toHaveBeenCalledWith(
       "external_newapi_connect",
       expect.anything(),
@@ -54,6 +57,8 @@ describe("managed NewAPI settings", () => {
 
   it("connects only after explicit input and clears the token field on success", async () => {
     const snapshot = {
+      management: true,
+      model: true,
       channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
       totalChannels: 1,
       quota: "123",
@@ -75,8 +80,12 @@ describe("managed NewAPI settings", () => {
 
     const url = await screen.findByLabelText("workbench.externalNewApiUrl");
     const token = screen.getByLabelText("workbench.externalNewApiAccessToken");
+    const modelToken = screen.getByLabelText(
+      "workbench.externalNewApiModelToken",
+    );
     fireEvent.change(url, { target: { value: "https://newapi.example.test" } });
     fireEvent.change(token, { target: { value: "admin-access-token" } });
+    fireEvent.change(modelToken, { target: { value: "model-api-key" } });
     fireEvent.click(
       screen.getByRole("button", { name: "workbench.externalNewApiConnect" }),
     );
@@ -85,8 +94,10 @@ describe("managed NewAPI settings", () => {
     expect(invokeMock).toHaveBeenCalledWith("external_newapi_connect", {
       baseUrl: "https://newapi.example.test",
       accessToken: "admin-access-token",
+      modelToken: "model-api-key",
     });
     expect(token).toHaveValue("");
+    expect(modelToken).toHaveValue("");
     expect(await screen.findByText("Primary")).toBeInTheDocument();
     expect(
       screen.getByText("workbench.externalNewApiChannelEnabled"),
@@ -100,6 +111,53 @@ describe("managed NewAPI settings", () => {
       "external_newapi_set_channel_enabled",
       expect.anything(),
     );
+  });
+
+  it("shows only the model capability when management is unavailable", async () => {
+    const snapshot = {
+      management: false,
+      model: true,
+      channels: [],
+      totalChannels: 0,
+      quota: null,
+      requestsPerMinute: null,
+      tokensPerMinute: null,
+    };
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status")
+        return Promise.resolve({ configured: false, baseUrl: null });
+      if (command === "external_newapi_connect")
+        return Promise.resolve(snapshot);
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    const url = await screen.findByLabelText("workbench.externalNewApiUrl");
+    const modelToken = screen.getByLabelText(
+      "workbench.externalNewApiModelToken",
+    );
+    fireEvent.change(url, { target: { value: "https://newapi.example.test" } });
+    fireEvent.change(modelToken, { target: { value: "model-api-key" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "workbench.externalNewApiConnect" }),
+    );
+
+    expect(
+      await screen.findByText("workbench.externalNewApiManagementCapability"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("workbench.externalNewApiModelCapability"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("workbench.externalNewApiChannelCount"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Primary")).not.toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("external_newapi_connect", {
+      baseUrl: "https://newapi.example.test",
+      accessToken: null,
+      modelToken: "model-api-key",
+    });
   });
 
   it.each([

@@ -11,6 +11,8 @@ import {
 } from "@/lib/api/externalNewApi";
 
 const snapshot = {
+  management: true,
+  model: false,
   channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
   totalChannels: 1,
   quota: "123",
@@ -35,11 +37,13 @@ describe("external NewAPI commands", () => {
     const result = await connectExternalNewApi(
       "https://newapi.example.test",
       "admin-session-token",
+      "model-api-key",
     );
 
     expect(invokeMock).toHaveBeenCalledWith("external_newapi_connect", {
       baseUrl: "https://newapi.example.test",
       accessToken: "admin-session-token",
+      modelToken: "model-api-key",
     });
     expect(result.channels[0]).toEqual({
       id: 7,
@@ -88,5 +92,26 @@ describe("external NewAPI commands", () => {
     await expect(refreshExternalNewApi()).rejects.toThrow(
       "external_newapi_snapshot_invalid",
     );
+
+    invokeMock.mockResolvedValue({ ...snapshot, management: undefined });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      management: false,
+      quota: null,
+      requestsPerMinute: null,
+      tokensPerMinute: null,
+      channels: [],
+      totalChannels: 0,
+    });
+    await expect(refreshExternalNewApi()).resolves.toMatchObject({
+      management: false,
+      model: false,
+      channels: [],
+      quota: null,
+    });
   });
 });

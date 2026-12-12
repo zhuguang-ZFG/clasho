@@ -46,7 +46,8 @@ pub(crate) async fn external_newapi_connect(
     webview: Webview,
     app: AppHandle,
     base_url: String,
-    access_token: String,
+    access_token: Option<String>,
+    model_token: Option<String>,
 ) -> Result<external_newapi::ExternalSnapshot, &'static str> {
     authorize(&webview)?;
     external_newapi::connect(
@@ -54,6 +55,7 @@ pub(crate) async fn external_newapi_connect(
         ConnectRequest {
             base_url,
             access_token,
+            model_token,
         },
     )
     .await
