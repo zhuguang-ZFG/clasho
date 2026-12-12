@@ -25,6 +25,7 @@ export function ChannelsPane({
 }: ChannelsPaneProps) {
   const { t } = useTranslation();
   const [configured, setConfigured] = useState<boolean | null>(null);
+  const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<ExternalNewApiSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -34,9 +35,12 @@ export function ChannelsPane({
       if (!desktop) return;
       setBusy(true);
       setFailed(false);
+      let statusRead = false;
       try {
         const status = await readExternalNewApiStatus();
+        statusRead = true;
         setConfigured(status.configured);
+        setBaseUrl(status.configured ? status.baseUrl : null);
         if (status.configured) {
           setSnapshot(refresh ? await refreshExternalNewApi() : null);
         } else {
@@ -44,6 +48,7 @@ export function ChannelsPane({
         }
       } catch {
         setFailed(true);
+        if (!statusRead) setBaseUrl(null);
         setSnapshot(null);
       } finally {
         setBusy(false);
@@ -95,6 +100,7 @@ export function ChannelsPane({
               <ArrowRight aria-hidden="true" />
             </button>
           )}
+          {configured && baseUrl && <p>{baseUrl}</p>}
           {configured && (
             <>
               <div className="wb-actions">
