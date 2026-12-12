@@ -119,11 +119,7 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
     };
     let sections = [
         ("agent", "workbench.agent", None),
-        (
-            "channels",
-            "workbench.channels",
-            Some("workbench.channelsReason"),
-        ),
+        ("channels", "workbench.channels", None),
         (
             "documents",
             "workbench.documents",

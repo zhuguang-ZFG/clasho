@@ -36,6 +36,7 @@ import { DRAG_REGION_ATTR, isLinux, isWindows } from "@/lib/platform";
 import { usePiCurrentState } from "@/lib/query/pi";
 import { useSettingsQuery } from "@/lib/query/settings";
 import { isTextEditableTarget } from "@/utils/domUtils";
+import { ChannelsPane } from "./ChannelsPane";
 import { ReaderPane, type LeaveReader } from "./ReaderPane";
 import { WorkbenchSettings } from "./WorkbenchSettings";
 import { ManagedBackendCard } from "./ManagedBackendCard";
@@ -510,6 +511,12 @@ export function Workbench({
                 </section>
               </div>
             )}
+            {area === "channels" && (
+              <ChannelsPane
+                desktop={desktop}
+                onNavigateSettings={() => navigate("settings")}
+              />
+            )}
             {area === "settings" && (
               <>
                 <button
@@ -536,21 +543,24 @@ export function Workbench({
             {showReader && (
               <ReaderPane geometryEpoch={readerEpoch} leave={leaveReader} />
             )}
-            {area !== "agent" && area !== "settings" && !showReader && (
-              <section className="wb-card wb-status-card">
-                <h2>
-                  <CircleMinus aria-hidden="true" />{" "}
-                  {activeSection?.reason
-                    ? t("workbench.unavailable")
-                    : stateLabel}
-                </h2>
-                <p>
-                  {activeSection?.reason
-                    ? t(activeSection.reason)
-                    : missingSnapshotReason}
-                </p>
-              </section>
-            )}
+            {area !== "agent" &&
+              area !== "settings" &&
+              area !== "channels" &&
+              !showReader && (
+                <section className="wb-card wb-status-card">
+                  <h2>
+                    <CircleMinus aria-hidden="true" />{" "}
+                    {activeSection?.reason
+                      ? t("workbench.unavailable")
+                      : stateLabel}
+                  </h2>
+                  <p>
+                    {activeSection?.reason
+                      ? t(activeSection.reason)
+                      : missingSnapshotReason}
+                  </p>
+                </section>
+              )}
           </div>
         </main>
       )}
