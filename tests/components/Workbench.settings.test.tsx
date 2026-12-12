@@ -67,6 +67,9 @@ beforeEach(() => {
   native.desktop = true;
   native.invoke.mockReset();
   native.invoke.mockImplementation(async (command: string) => {
+    if (command === "external_newapi_status") {
+      return { configured: false, baseUrl: null };
+    }
     if (command === "managed_newapi_status") {
       return {
         state: "unavailable",
@@ -173,7 +176,7 @@ describe("workbench settings directory", () => {
       name: "workbench.settingsGroups.backends.title",
     });
     expect(
-      within(backends).getByText("workbench.externalNewApiNotConnected"),
+      await within(backends).findByText("workbench.externalNewApiNotConnected"),
     ).toBeInTheDocument();
     expect(
       within(backends).getByRole("button", {
