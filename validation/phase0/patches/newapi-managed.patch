@@ -1,4 +1,7 @@
---- a/common/managed_mode.go
+diff --git a/common/managed_mode.go b/common/managed_mode.go
+new file mode 100644
+index 0000000..5b0c1a2
+--- /dev/null
 +++ b/common/managed_mode.go
 @@ -0,0 +1,11 @@
 +package common
@@ -12,157 +15,213 @@
 +func SetManagedMode(enabled bool) { managedMode.Store(enabled) }
 +
 +func ManagedMode() bool { return managedMode.Load() }
---- a/controller/setup.go
-+++ b/controller/setup.go
-@@ -1,6 +1,8 @@
- package controller
- 
- import (
-+	"errors"
-+	"sync"
- 	"time"
- 
- 	"github.com/QuantumNous/new-api/common"
-@@ -8,7 +10,11 @@
- 	"github.com/QuantumNous/new-api/model"
- 	"github.com/QuantumNous/new-api/setting/operation_setting"
- 	"github.com/gin-gonic/gin"
-+	"gorm.io/gorm"
-+	"gorm.io/gorm/clause"
+diff --git a/common/session_cookie.go b/common/session_cookie.go
+index 9f328d4..8091e74 100644
+--- a/common/session_cookie.go
++++ b/common/session_cookie.go
+@@ -5,6 +5,7 @@ import (
+ 	"net"
+ 	"net/url"
+ 	"os"
++	"strconv"
+ 	"strings"
  )
-+
-+var managedSetupMu sync.Mutex
  
- type Setup struct {
- 	Status       bool   `json:"status"`
-@@ -44,6 +50,10 @@
+@@ -42,11 +43,21 @@ func NormalizeOrigin(raw string) (string, error) {
  }
  
- func PostSetup(c *gin.Context) {
-+	if common.ManagedMode() {
-+		common.ApiErrorT(c, "Managed initialization is available only through the owning application process")
-+		return
-+	}
- 	// Check if setup is already completed
- 	if constant.Setup {
- 		common.ApiErrorT(c, "The system is already initialized")
-@@ -136,6 +146,106 @@
- 	common.ApiSuccessT(c, "System initialized successfully", nil)
- }
- 
-+// InitializeManagedSetup is called only by the owning process after database
-+// migrations and before the managed listener starts serving requests. It has no network route.
-+// Existing credentials are verified; this function never resets a password.
-+func InitializeManagedSetup(req SetupRequest) error {
-+	if !common.ManagedMode() {
-+		return errors.New("managed mode is not enabled")
-+	}
-+	if req.Username == "" || len(req.Username) > 12 || req.Password == "" || req.Password != req.ConfirmPassword {
-+		return errors.New("managed bootstrap credentials are invalid")
-+	}
-+	managedSetupMu.Lock()
-+	defer managedSetupMu.Unlock()
-+
-+	existingRoot := false
-+	err := model.DB.Transaction(func(tx *gorm.DB) error {
-+		var root model.User
-+		lookup := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("role = ?", common.RoleRootUser).First(&root)
-+		switch {
-+		case lookup.Error == nil:
-+			if root.Username != req.Username || !common.ValidatePasswordAndHash(req.Password, root.Password) {
-+				return errors.New("managed bootstrap credentials do not match the existing administrator")
-+			}
-+			existingRoot = true
-+			var setup model.Setup
-+			setupLookup := tx.First(&setup)
-+			if errors.Is(setupLookup.Error, gorm.ErrRecordNotFound) {
-+				if err := tx.Create(&model.Setup{Version: common.Version, InitializedAt: time.Now().Unix()}).Error; err != nil {
-+					return errors.New("unable to record verified managed setup completion")
-+				}
-+			} else if setupLookup.Error != nil {
-+				return errors.New("unable to inspect verified managed setup state")
-+			}
-+			return nil
-+		case !errors.Is(lookup.Error, gorm.ErrRecordNotFound):
-+			return errors.New("unable to read existing administrator state")
+ func InitSessionCookieSettings() error {
+-	secureRaw := strings.TrimSpace(os.Getenv("SESSION_COOKIE_SECURE"))
+-	trustedURLsRaw := strings.TrimSpace(os.Getenv("SESSION_COOKIE_TRUSTED_URL"))
+-
+ 	SessionCookieSecure = false
+ 	SessionCookieTrustedURLs = nil
++	if ManagedMode() {
++		host := net.ParseIP(os.Getenv("HOST"))
++		port, err := strconv.Atoi(os.Getenv("PORT"))
++		if host == nil || !host.IsLoopback() || err != nil || port < 1 || port > 65535 {
++			return fmt.Errorf("managed mode requires a valid loopback HTTPS origin")
 +		}
-+
-+		var users int64
-+		if err := tx.Model(&model.User{}).Count(&users).Error; err != nil {
-+			return errors.New("unable to inspect existing account state")
-+		}
-+		if users != 0 {
-+			return errors.New("managed bootstrap refuses a database containing accounts but no root administrator")
-+		}
-+		if err := common.ValidateNewAccountPassword(req.Password); err != nil {
-+			return errors.New("managed bootstrap credentials are invalid")
-+		}
-+		if _, err := model.GetSetupRecordForManagedBootstrap(tx); err == nil {
-+			return errors.New("managed bootstrap refuses an initialized database without its administrator")
-+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-+			return errors.New("unable to inspect existing setup state")
-+		}
-+
-+		hashedPassword, err := common.HashAccountPassword(req.Password)
-+		if err != nil {
-+			return errors.New("unable to hash managed administrator credential")
-+		}
-+		root = model.User{
-+			Username:    req.Username,
-+			Password:    hashedPassword,
-+			Role:        common.RoleRootUser,
-+			Status:      common.UserStatusEnabled,
-+			DisplayName: "Root User",
-+			AccessToken: nil,
-+			Quota:       100000000,
-+		}
-+		if err := tx.Create(&root).Error; err != nil {
-+			return errors.New("unable to create managed administrator")
-+		}
-+		for key, value := range map[string]string{
-+			"SelfUseModeEnabled": boolToString(req.SelfUseModeEnabled),
-+			"DemoSiteEnabled":    boolToString(req.DemoSiteEnabled),
-+		} {
-+			option := model.Option{Key: key, Value: value}
-+			if err := tx.Create(&option).Error; err != nil {
-+				return errors.New("unable to save managed setup options")
-+			}
-+		}
-+		setup := model.Setup{Version: common.Version, InitializedAt: time.Now().Unix()}
-+		if err := tx.Create(&setup).Error; err != nil {
-+			return errors.New("unable to record managed setup completion")
-+		}
++		SessionCookieSecure = true
++		SessionCookieTrustedURLs = []string{"https://" + net.JoinHostPort(host.String(), strconv.Itoa(port))}
 +		return nil
-+	})
-+	if err != nil {
-+		return err
 +	}
 +
-+	constant.Setup = true
-+	if !existingRoot {
-+		operation_setting.SelfUseModeEnabled = req.SelfUseModeEnabled
-+		operation_setting.DemoSiteEnabled = req.DemoSiteEnabled
-+		common.OptionMapRWMutex.Lock()
-+		common.OptionMap["SelfUseModeEnabled"] = boolToString(req.SelfUseModeEnabled)
-+		common.OptionMap["DemoSiteEnabled"] = boolToString(req.DemoSiteEnabled)
-+		common.OptionMapRWMutex.Unlock()
++	secureRaw := strings.TrimSpace(os.Getenv("SESSION_COOKIE_SECURE"))
++	trustedURLsRaw := strings.TrimSpace(os.Getenv("SESSION_COOKIE_TRUSTED_URL"))
+ 
+ 	if secureRaw == "" || strings.EqualFold(secureRaw, "false") {
+ 		if trustedURLsRaw != "" {
+diff --git a/common/sys_log.go b/common/sys_log.go
+index c44b2b4..a59ff00 100644
+--- a/common/sys_log.go
++++ b/common/sys_log.go
+@@ -63,6 +63,10 @@ func FatalLog(v ...any) {
+ func LogStartupSuccess(startTime time.Time, host, port string) {
+ 	duration := time.Since(startTime)
+ 	durationMs := duration.Milliseconds()
++	scheme := "http"
++	if ManagedMode() {
++		scheme = "https"
 +	}
-+	return nil
+ 
+ 	// Get network IPs
+ 	networkIps := GetNetworkIps()
+@@ -87,17 +91,17 @@ func LogStartupSuccess(startTime time.Time, host, port string) {
+ 		if ip.IsLoopback() {
+ 			label = LogText("Local:")
+ 		}
+-		fmt.Fprintf(gin.DefaultWriter, "  ➜  \033[1m%-8s\033[0m http://%s/\n", label, net.JoinHostPort(host, port))
++		fmt.Fprintf(gin.DefaultWriter, "  ➜  \033[1m%-8s\033[0m %s://%s/\n", label, scheme, net.JoinHostPort(host, port))
+ 		fmt.Fprintf(gin.DefaultWriter, "\n")
+ 		return
+ 	}
+ 
+ 	if !IsRunningInContainer() {
+-		fmt.Fprintf(gin.DefaultWriter, "  ➜  \033[1m%-8s\033[0m http://localhost:%s/\n", LogText("Local:"), port)
++		fmt.Fprintf(gin.DefaultWriter, "  ➜  \033[1m%-8s\033[0m %s://localhost:%s/\n", LogText("Local:"), scheme, port)
+ 	}
+ 
+ 	for _, ip := range networkIps {
+-		fmt.Fprintf(gin.DefaultWriter, "  ➜  \033[1m%-8s\033[0m http://%s:%s/\n", LogText("Network:"), ip, port)
++		fmt.Fprintf(gin.DefaultWriter, "  ➜  \033[1m%-8s\033[0m %s://%s:%s/\n", LogText("Network:"), scheme, ip, port)
+ 	}
+ 
+ 	fmt.Fprintf(gin.DefaultWriter, "\n")
+diff --git a/common/sys_log_test.go b/common/sys_log_test.go
+new file mode 100644
+index 0000000..ac59de7
+--- /dev/null
++++ b/common/sys_log_test.go
+@@ -0,0 +1,52 @@
++package common
++
++import (
++	"bytes"
++	"testing"
++	"time"
++
++	"github.com/gin-gonic/gin"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestLogStartupSuccessUsesManagedHTTPS(t *testing.T) {
++	previousManagedMode := ManagedMode()
++	previousCookieSecure := SessionCookieSecure
++	LogWriterMu.RLock()
++	previousWriter := gin.DefaultWriter
++	LogWriterMu.RUnlock()
++	require.NotNil(t, previousWriter)
++	t.Cleanup(func() {
++		SetManagedMode(previousManagedMode)
++		SessionCookieSecure = previousCookieSecure
++		LogWriterMu.Lock()
++		gin.DefaultWriter = previousWriter
++		LogWriterMu.Unlock()
++	})
++	SessionCookieSecure = true
++
++	for _, testCase := range []struct {
++		name       string
++		managed    bool
++		wantScheme string
++		other      string
++	}{
++		{name: "ordinary HTTP", wantScheme: "http", other: "https"},
++		{name: "managed HTTPS", managed: true, wantScheme: "https", other: "http"},
++	} {
++		t.Run(testCase.name, func(t *testing.T) {
++			buffer := &bytes.Buffer{}
++			LogWriterMu.Lock()
++			gin.DefaultWriter = buffer
++			LogWriterMu.Unlock()
++			SetManagedMode(testCase.managed)
++
++			LogStartupSuccess(time.Now(), "127.0.0.1", "54321")
++
++			output := buffer.String()
++			assert.Contains(t, output, testCase.wantScheme+"://127.0.0.1:54321/")
++			assert.NotContains(t, output, testCase.other+"://127.0.0.1:54321/")
++		})
++	}
++}
+diff --git a/common/url_validator_test.go b/common/url_validator_test.go
+index 4342500..23e99fb 100644
+--- a/common/url_validator_test.go
++++ b/common/url_validator_test.go
+@@ -130,6 +130,56 @@ func resetSessionCookieSettingsAfterTest(t *testing.T) {
+ 	})
+ }
+ 
++func TestInitSessionCookieSettingsUsesExactManagedHTTPSOrigin(t *testing.T) {
++	resetSessionCookieSettingsAfterTest(t)
++	previousManagedMode := ManagedMode()
++	SetManagedMode(true)
++	t.Cleanup(func() { SetManagedMode(previousManagedMode) })
++	t.Setenv("SESSION_COOKIE_SECURE", "false")
++	t.Setenv("SESSION_COOKIE_TRUSTED_URL", "https://attacker.example")
++
++	for _, testCase := range []struct {
++		host string
++		port string
++		want string
++	}{
++		{host: "127.0.0.1", port: "45678", want: "https://127.0.0.1:45678"},
++		{host: "::1", port: "45679", want: "https://[::1]:45679"},
++	} {
++		t.Setenv("HOST", testCase.host)
++		t.Setenv("PORT", testCase.port)
++		require.NoError(t, InitSessionCookieSettings())
++		assert.True(t, SessionCookieSecure)
++		assert.Equal(t, []string{testCase.want}, SessionCookieTrustedURLs)
++	}
 +}
 +
- func boolToString(b bool) string {
- 	if b {
- 		return "true"
---- a/controller/managed_setup_test.go
++func TestInitSessionCookieSettingsRejectsInvalidManagedOrigin(t *testing.T) {
++	resetSessionCookieSettingsAfterTest(t)
++	previousManagedMode := ManagedMode()
++	SetManagedMode(true)
++	t.Cleanup(func() { SetManagedMode(previousManagedMode) })
++	t.Setenv("SESSION_COOKIE_SECURE", "true")
++	t.Setenv("SESSION_COOKIE_TRUSTED_URL", "https://attacker.example")
++
++	for _, testCase := range []struct {
++		host string
++		port string
++	}{
++		{host: "", port: "45678"},
++		{host: "192.0.2.1", port: "45678"},
++		{host: "127.0.0.1", port: "0"},
++		{host: "127.0.0.1", port: "65536"},
++		{host: "127.0.0.1", port: "not-a-port"},
++	} {
++		t.Setenv("HOST", testCase.host)
++		t.Setenv("PORT", testCase.port)
++		require.Error(t, InitSessionCookieSettings())
++		assert.False(t, SessionCookieSecure)
++		assert.Empty(t, SessionCookieTrustedURLs)
++	}
++}
++
+ func TestInitSessionCookieSettingsDefaultsToInsecure(t *testing.T) {
+ 	resetSessionCookieSettingsAfterTest(t)
+ 	t.Setenv("SESSION_COOKIE_SECURE", "")
+diff --git a/controller/managed_setup_test.go b/controller/managed_setup_test.go
+new file mode 100644
+index 0000000..f2f652f
+--- /dev/null
 +++ b/controller/managed_setup_test.go
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,295 @@
 +package controller
 +
 +import (
 +	"net/http"
 +	"net/http/httptest"
++	"os"
 +	"strings"
 +	"testing"
++	"time"
 +
 +	"github.com/QuantumNous/new-api/common"
 +	"github.com/QuantumNous/new-api/constant"
@@ -171,8 +230,91 @@
 +	"github.com/gin-gonic/gin"
 +	"github.com/glebarez/sqlite"
 +	"github.com/stretchr/testify/require"
++	"gorm.io/driver/mysql"
++	"gorm.io/driver/postgres"
 +	"gorm.io/gorm"
++	"gorm.io/gorm/schema"
 +)
++
++// managedSetupMatrixDB mirrors managedSetupTestDB but runs on the requested
++// dialect with a table prefix so a shared test database stays isolated.
++func managedSetupMatrixDB(t *testing.T, dialector gorm.Dialector) *gorm.DB {
++	t.Helper()
++	previousDB := model.DB
++	previousSetup := constant.Setup
++	previousMode := common.ManagedMode()
++	previousOptions := common.OptionMap
++	previousSelfUse := operation_setting.SelfUseModeEnabled
++	previousDemo := operation_setting.DemoSiteEnabled
++	db, err := gorm.Open(dialector, &gorm.Config{
++		NamingStrategy: schema.NamingStrategy{TablePrefix: "managed_matrix_"},
++	})
++	require.NoError(t, err)
++	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Option{}, &model.Setup{}))
++	model.DB = db
++	common.SetManagedMode(true)
++	constant.Setup = false
++	common.OptionMap = make(map[string]string)
++	operation_setting.SelfUseModeEnabled = false
++	operation_setting.DemoSiteEnabled = false
++	t.Cleanup(func() {
++		model.DB = previousDB
++		constant.Setup = previousSetup
++		common.OptionMap = previousOptions
++		operation_setting.SelfUseModeEnabled = previousSelfUse
++		operation_setting.DemoSiteEnabled = previousDemo
++		common.SetManagedMode(previousMode)
++		require.NoError(t, db.Migrator().DropTable(&model.User{}, &model.Option{}, &model.Setup{}))
++		if sqlDB, err := db.DB(); err == nil {
++			_ = sqlDB.Close()
++		}
++	})
++	return db
++}
++
++func TestManagedSetupDatabaseMatrix(t *testing.T) {
++	for _, dialect := range []struct{ kind, env string }{
++		{"sqlite", ""},
++		{"mysql", "TEST_MYSQL_DSN"},
++		{"postgres", "TEST_POSTGRES_DSN"},
++	} {
++		t.Run(dialect.kind, func(t *testing.T) {
++			var dialector gorm.Dialector
++			switch dialect.kind {
++			case "sqlite":
++				dialector = sqlite.Open(":memory:")
++			case "mysql":
++				dsn := os.Getenv(dialect.env)
++				if dsn == "" {
++					t.Skipf("%s not configured", dialect.env)
++				}
++				dialector = mysql.Open(dsn)
++			case "postgres":
++				dsn := os.Getenv(dialect.env)
++				if dsn == "" {
++					t.Skipf("%s not configured", dialect.env)
++				}
++				dialector = postgres.Open(dsn)
++			}
++			db := managedSetupMatrixDB(t, dialector)
++			request := SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}
++			require.NoError(t, InitializeManagedSetup(request), "create on empty %s database", dialect.kind)
++			require.NoError(t, InitializeManagedSetup(request), "restart with the same credential on %s", dialect.kind)
++
++			var roots int64
++			require.NoError(t, db.Model(&model.User{}).Where("role = ?", common.RoleRootUser).Count(&roots).Error)
++			require.EqualValues(t, 1, roots)
++
++			require.NoError(t, db.Where("role = ?", common.RoleRootUser).Delete(&model.User{}).Error, "soft delete the root on %s", dialect.kind)
++			err := InitializeManagedSetup(SetupRequest{Username: "replacement", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"})
++			require.ErrorContains(t, err, "soft-deleted administrator", "%s must refuse a replacement root", dialect.kind)
++
++			var remaining int64
++			require.NoError(t, db.Unscoped().Model(&model.User{}).Count(&remaining).Error)
++			require.EqualValues(t, 1, remaining, "no replacement root may be created on %s", dialect.kind)
++		})
++	}
++}
 +
 +func managedSetupTestDB(t *testing.T) {
 +	t.Helper()
@@ -184,7 +326,7 @@
 +	previousDemo := operation_setting.DemoSiteEnabled
 +	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 +	require.NoError(t, err)
-+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Option{}, &model.Setup{}))
++	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Option{}, &model.Setup{}, &model.UserSession{}))
 +	model.DB = db
 +	common.SetManagedMode(true)
 +	constant.Setup = false
@@ -241,6 +383,54 @@
 +	require.Equal(t, first, managedCounts(t), "wrong credentials must leave all persisted state unchanged")
 +}
 +
++func TestManagedSetupUpdatesExistingOptionRows(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, model.DB.Create(&[]model.Option{
++		{Key: "SelfUseModeEnabled", Value: "false"},
++		{Key: "DemoSiteEnabled", Value: "true"},
++	}).Error)
++
++	request := SetupRequest{
++		Username:           "convia-root",
++		Password:           "StrongSecret123",
++		ConfirmPassword:    "StrongSecret123",
++		SelfUseModeEnabled: true,
++	}
++	require.NoError(t, InitializeManagedSetup(request))
++
++	var options []model.Option
++	require.NoError(t, model.DB.Order("key").Find(&options).Error)
++	require.Equal(t, []model.Option{
++		{Key: "DemoSiteEnabled", Value: "false"},
++		{Key: "SelfUseModeEnabled", Value: "true"},
++	}, options)
++	require.EqualValues(t, 1, managedCounts(t).users)
++}
++
++func TestManagedSetupRefusesSoftDeletedRoot(t *testing.T) {
++	managedSetupTestDB(t)
++	hash, err := common.HashAccountPassword("DeletedAdminSecret123")
++	require.NoError(t, err)
++	deletedRoot := model.User{Username: "deleted-admin", Password: hash, Role: common.RoleRootUser, Status: common.UserStatusEnabled, AffCode: "deleted-admin-code"}
++	require.NoError(t, model.DB.Create(&deletedRoot).Error)
++	require.NoError(t, model.DB.Delete(&deletedRoot).Error)
++	before := managedCounts(t)
++	require.Zero(t, before.users)
++
++	err = InitializeManagedSetup(SetupRequest{
++		Username:        "convia-root",
++		Password:        "StrongSecret123",
++		ConfirmPassword: "StrongSecret123",
++	})
++	require.ErrorContains(t, err, "soft-deleted administrator")
++	require.Equal(t, before, managedCounts(t))
++
++	var roots []model.User
++	require.NoError(t, model.DB.Unscoped().Where("role = ?", common.RoleRootUser).Find(&roots).Error)
++	require.Len(t, roots, 1)
++	require.True(t, roots[0].DeletedAt.Valid)
++}
++
 +func TestManagedSetupRefusesExistingAccountWithoutReplacingIt(t *testing.T) {
 +	managedSetupTestDB(t)
 +	hash, err := common.HashAccountPassword("ExistingSecret123")
@@ -267,6 +457,40 @@
 +	require.False(t, constant.Setup)
 +}
 +
++func TestManagedProbeVerifiesRootWithoutIssuingSession(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	var root model.User
++	require.NoError(t, model.DB.Where("role = ?", common.RoleRootUser).First(&root).Error)
++
++	gin.SetMode(gin.TestMode)
++	router := gin.New()
++	router.POST("/api/convia/probe", ManagedProbe)
++	probe := func(body string) int {
++		recorder := httptest.NewRecorder()
++		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/convia/probe", strings.NewReader(body)))
++		return recorder.Code
++	}
++	activeSessions := func() int64 {
++		count, err := model.CountActiveUserSessions(root.Id, time.Now().Unix())
++		require.NoError(t, err)
++		return count
++	}
++
++	require.Equal(t, http.StatusOK, probe(`{"username":"convia-root","password":"StrongSecret123"}`))
++	require.Zero(t, activeSessions(), "readiness probe must not issue a login session")
++	require.Equal(t, http.StatusUnauthorized, probe(`{"username":"convia-root","password":"WrongSecret123"}`))
++	require.Equal(t, http.StatusBadRequest, probe(`{"username":"convia-root"}`))
++	require.Zero(t, activeSessions())
++
++	require.NoError(t, model.DB.Create(&model.User{Username: "regular", Password: root.Password, Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: "regular-aff"}).Error)
++	require.Equal(t, http.StatusUnauthorized, probe(`{"username":"regular","password":"StrongSecret123"}`), "only the root credential is a managed probe")
++
++	common.SetManagedMode(false)
++	require.Equal(t, http.StatusNotFound, probe(`{"username":"convia-root","password":"StrongSecret123"}`))
++	common.SetManagedMode(true)
++}
++
 +func TestManagedModeRejectsAnonymousSetupRoute(t *testing.T) {
 +	managedSetupTestDB(t)
 +	previousMode := common.ManagedMode()
@@ -284,9 +508,214 @@
 +	require.Zero(t, state.setups)
 +	common.SetManagedMode(previousMode)
 +}
+diff --git a/controller/setup.go b/controller/setup.go
+index ef52d21..7f85ffb 100644
+--- a/controller/setup.go
++++ b/controller/setup.go
+@@ -1,6 +1,10 @@
+ package controller
+ 
+ import (
++	"errors"
++	"net/http"
++	"strings"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/QuantumNous/new-api/common"
+@@ -8,8 +12,12 @@ import (
+ 	"github.com/QuantumNous/new-api/model"
+ 	"github.com/QuantumNous/new-api/setting/operation_setting"
+ 	"github.com/gin-gonic/gin"
++	"gorm.io/gorm"
++	"gorm.io/gorm/clause"
+ )
+ 
++var managedSetupMu sync.Mutex
++
+ type Setup struct {
+ 	Status       bool   `json:"status"`
+ 	RootInit     bool   `json:"root_init"`
+@@ -44,6 +52,10 @@ func GetSetup(c *gin.Context) {
+ }
+ 
+ func PostSetup(c *gin.Context) {
++	if common.ManagedMode() {
++		common.ApiErrorT(c, "Managed initialization is available only through the owning application process")
++		return
++	}
+ 	// Check if setup is already completed
+ 	if constant.Setup {
+ 		common.ApiErrorT(c, "The system is already initialized")
+@@ -136,6 +148,163 @@ func PostSetup(c *gin.Context) {
+ 	common.ApiSuccessT(c, "System initialized successfully", nil)
+ }
+ 
++// InitializeManagedSetup is called only by the owning process after database
++// migrations and before the managed listener starts serving requests. It has no network route.
++// Existing credentials are verified; this function never resets a password.
++func InitializeManagedSetup(req SetupRequest) error {
++	if !common.ManagedMode() {
++		return errors.New("managed mode is not enabled")
++	}
++	if req.Username == "" || len(req.Username) > 12 || req.Password == "" || req.Password != req.ConfirmPassword {
++		return errors.New("managed bootstrap credentials are invalid")
++	}
++	managedSetupMu.Lock()
++	defer managedSetupMu.Unlock()
++
++	existingRoot := false
++	err := model.DB.Transaction(func(tx *gorm.DB) error {
++		var root model.User
++		managedOptionValues := []model.Option{
++			{Key: "DemoSiteEnabled", Value: boolToString(req.DemoSiteEnabled)},
++			{Key: "SelfUseModeEnabled", Value: boolToString(req.SelfUseModeEnabled)},
++		}
++		managedOptionKeys := []string{"DemoSiteEnabled", "SelfUseModeEnabled"}
++		var existingOptions []model.Option
++		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
++			Where(map[string]any{"key": managedOptionKeys}).
++			Order(clause.OrderByColumn{Column: clause.Column{Name: "key"}}).
++			Find(&existingOptions).Error; err != nil {
++			return errors.New("unable to inspect managed setup options")
++		}
++		existingOptionKeys := make(map[string]struct{}, len(existingOptions))
++		for _, option := range existingOptions {
++			existingOptionKeys[option.Key] = struct{}{}
++		}
++		lookup := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("role = ?", common.RoleRootUser).First(&root)
++		if errors.Is(lookup.Error, gorm.ErrRecordNotFound) {
++			var deletedRoot model.User
++			deletedLookup := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).
++				Where("role = ? AND deleted_at IS NOT NULL", common.RoleRootUser).First(&deletedRoot)
++			if deletedLookup.Error == nil {
++				return errors.New("managed bootstrap refuses a soft-deleted administrator")
++			}
++			if !errors.Is(deletedLookup.Error, gorm.ErrRecordNotFound) {
++				return errors.New("unable to read deleted administrator state")
++			}
++		}
++		switch {
++		case lookup.Error == nil:
++			if root.Username != req.Username || !common.ValidatePasswordAndHash(req.Password, root.Password) {
++				return errors.New("managed bootstrap credentials do not match the existing administrator")
++			}
++			existingRoot = true
++			var setup model.Setup
++			setupLookup := tx.First(&setup)
++			if errors.Is(setupLookup.Error, gorm.ErrRecordNotFound) {
++				if err := tx.Create(&model.Setup{Version: common.Version, InitializedAt: time.Now().Unix()}).Error; err != nil {
++					return errors.New("unable to record verified managed setup completion")
++				}
++			} else if setupLookup.Error != nil {
++				return errors.New("unable to inspect verified managed setup state")
++			}
++			return nil
++		case !errors.Is(lookup.Error, gorm.ErrRecordNotFound):
++			return errors.New("unable to read existing administrator state")
++		}
++
++		var users int64
++		if err := tx.Model(&model.User{}).Count(&users).Error; err != nil {
++			return errors.New("unable to inspect existing account state")
++		}
++		if users != 0 {
++			return errors.New("managed bootstrap refuses a database containing accounts but no root administrator")
++		}
++		if err := common.ValidateNewAccountPassword(req.Password); err != nil {
++			return errors.New("managed bootstrap credentials are invalid")
++		}
++		if _, err := model.GetSetupRecordForManagedBootstrap(tx); err == nil {
++			return errors.New("managed bootstrap refuses an initialized database without its administrator")
++		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
++			return errors.New("unable to inspect existing setup state")
++		}
++
++		hashedPassword, err := common.HashAccountPassword(req.Password)
++		if err != nil {
++			return errors.New("unable to hash managed administrator credential")
++		}
++		root = model.User{
++			Username:    req.Username,
++			Password:    hashedPassword,
++			Role:        common.RoleRootUser,
++			Status:      common.UserStatusEnabled,
++			DisplayName: "Root User",
++			AccessToken: nil,
++			Quota:       100000000,
++		}
++		if err := tx.Create(&root).Error; err != nil {
++			return errors.New("unable to create managed administrator")
++		}
++		for _, option := range managedOptionValues {
++			if _, exists := existingOptionKeys[option.Key]; exists {
++				if err := tx.Model(&model.Option{}).Where(map[string]any{"key": option.Key}).Update("value", option.Value).Error; err != nil {
++					return errors.New("unable to save managed setup options")
++				}
++				continue
++			}
++			if err := tx.Create(&option).Error; err != nil {
++				return errors.New("unable to save managed setup options")
++			}
++		}
++		setup := model.Setup{Version: common.Version, InitializedAt: time.Now().Unix()}
++		if err := tx.Create(&setup).Error; err != nil {
++			return errors.New("unable to record managed setup completion")
++		}
++		return nil
++	})
++	if err != nil {
++		return err
++	}
++
++	constant.Setup = true
++	if !existingRoot {
++		operation_setting.SelfUseModeEnabled = req.SelfUseModeEnabled
++		operation_setting.DemoSiteEnabled = req.DemoSiteEnabled
++		common.OptionMapRWMutex.Lock()
++		common.OptionMap["SelfUseModeEnabled"] = boolToString(req.SelfUseModeEnabled)
++		common.OptionMap["DemoSiteEnabled"] = boolToString(req.DemoSiteEnabled)
++		common.OptionMapRWMutex.Unlock()
++	}
++	return nil
++}
++
++type managedProbeRequest struct {
++	Username string `json:"username"`
++	Password string `json:"password"`
++}
++
++// ManagedProbe verifies the managed administrator credential for the owning
++// process's readiness contract. It never creates a login session, so repeated
++// starts cannot consume the account's active-session budget, and it refuses
++// requests outside managed mode.
++func ManagedProbe(c *gin.Context) {
++	if !common.ManagedMode() {
++		c.JSON(http.StatusNotFound, gin.H{"success": false})
++		return
++	}
++	var request managedProbeRequest
++	if err := c.ShouldBindJSON(&request); err != nil ||
++		strings.TrimSpace(request.Username) == "" || request.Password == "" {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	user := model.User{Username: request.Username, Password: request.Password}
++	if err := user.ValidateAndFill(); err != nil || user.Role != common.RoleRootUser {
++		c.JSON(http.StatusUnauthorized, gin.H{"success": false})
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{"success": true})
++}
++
+ func boolToString(b bool) string {
+ 	if b {
+ 		return "true"
+diff --git a/main.go b/main.go
+index 5ac35f7..d1a7f89 100644
 --- a/main.go
 +++ b/main.go
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,7 @@ package main
  import (
  	"bytes"
  	"context"
@@ -294,7 +723,21 @@
  	"embed"
  	"errors"
  	"log"
-@@ -53,6 +54,51 @@
+@@ -49,10 +50,68 @@ var buildFS embed.FS
+ var indexPage []byte
+ 
+ func main() {
++	managedModeValue := os.Getenv("CLASHO_MANAGED_MODE")
++	if managedModeValue != "" && managedModeValue != "1" {
++		common.SysError("managed mode flag is invalid; refusing startup")
++		os.Exit(1)
++	}
++	managedModeEnabled := managedModeValue == "1"
++	if err := validateManagedArguments(managedModeEnabled, os.Args); err != nil {
++		common.SysError("managed startup arguments are invalid; refusing startup")
++		os.Exit(1)
++	}
+ 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
  		os.Exit(jsplugin.RunCLI(os.Args[2:], os.Stdout, os.Stderr))
  	}
  	startTime := time.Now()
@@ -302,12 +745,7 @@
 +	var managedTLS *tls.Config
 +	var managedListener net.Listener
 +	managedAddress := ""
-+	managedModeValue := os.Getenv("CLASHO_MANAGED_MODE")
-+	if managedModeValue != "" && managedModeValue != "1" {
-+		common.SysError("managed mode flag is invalid; refusing startup")
-+		os.Exit(1)
-+	}
-+	common.SetManagedMode(managedModeValue == "1")
++	common.SetManagedMode(managedModeEnabled)
 +	if common.ManagedMode() {
 +		host := os.Getenv("HOST")
 +		port := os.Getenv("PORT")
@@ -325,6 +763,14 @@
 +			os.Getenv("CLASHO_TLS_KEY"), os.Getenv("CLASHO_PRIVATE_ROOT"))
 +		if err != nil {
 +			common.SysError("managed TLS identity is invalid; refusing startup")
++			os.Exit(1)
++		}
++		if err := managedWorkingDirectoryIsPrivateRoot(os.Getenv("CLASHO_PRIVATE_ROOT")); err != nil {
++			common.SysError("managed working directory is invalid; refusing startup")
++			os.Exit(1)
++		}
++		if managedDatabaseOverridesPresent() {
++			common.SysError("managed database configuration is invalid; refusing startup")
 +			os.Exit(1)
 +		}
 +		stdinInfo, err := os.Stdin.Stat()
@@ -346,11 +792,10 @@
  	kitutil.SetLogging(common.SysLog, func(message string) {
  		logger.LogError(nil, message)
  	})
-@@ -62,6 +108,18 @@
- 	if err != nil {
+@@ -63,6 +122,18 @@ func main() {
  		common.FatalLog(common.LogText("failed to initialize resources: %s", err.Error()))
  		return
-+	}
+ 	}
 +	if common.ManagedMode() {
 +		if err := model.EnforceManagedRetryBudget(); err != nil {
 +			common.SysError("managed retry policy could not be enforced; refusing startup")
@@ -362,10 +807,11 @@
 +			_ = model.CloseDB()
 +			os.Exit(1)
 +		}
- 	}
++	}
  
  	common.SysLog(common.LogText("New API %s started", common.Version))
-@@ -198,7 +256,7 @@
+ 	if os.Getenv("GIN_MODE") != "debug" {
+@@ -198,7 +269,7 @@ func main() {
  	}
  
  	host := os.Getenv("HOST")
@@ -374,7 +820,7 @@
  		gopool.Go(func() {
  			log.Println(http.ListenAndServe(net.JoinHostPort(host, "8005"), nil))
  		})
-@@ -206,9 +264,11 @@
+@@ -206,9 +277,11 @@ func main() {
  		common.SysLog(common.LogText("pprof enabled"))
  	}
  
@@ -389,7 +835,7 @@
  	}
  
  	// Initialize HTTP server
-@@ -241,9 +301,21 @@
+@@ -241,9 +314,21 @@ func main() {
  		Addr:    net.JoinHostPort(host, port),
  		Handler: server,
  	}
@@ -412,21 +858,165 @@
  			common.FatalLog(common.LogText("failed to start HTTP server: %s", err.Error()))
  		}
  	}()
---- a/main_managed_bootstrap_test.go
+@@ -314,10 +399,20 @@ func InjectGoogleAnalytics() {
+ 	indexPage = bytes.ReplaceAll(indexPage, placeholder, analyticsInject)
+ }
+ 
++func loadApplicationDotEnv() error {
++	if common.ManagedMode() {
++		return nil
++	}
++	return godotenv.Load(".env")
++}
++
+ func InitResources() error {
+ 	// Initialize resources here if needed
+ 	// This is a placeholder function for future resource initialization
+-	err := godotenv.Load(".env")
++	if err := initializeManagedSecrets(); err != nil {
++		return err
++	}
++	err := loadApplicationDotEnv()
+ 	if err != nil {
+ 		if common.DebugEnabled {
+ 			common.SysLog(common.LogText("No .env file found, using default environment variables. If needed, please create a .env file and set the relevant variables."))
+diff --git a/main_managed_bootstrap_test.go b/main_managed_bootstrap_test.go
+new file mode 100644
+index 0000000..e7306b5
+--- /dev/null
 +++ b/main_managed_bootstrap_test.go
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,296 @@
 +package main
 +
 +import (
++	"crypto/ecdsa"
++	"crypto/elliptic"
++	"crypto/rand"
++	"crypto/x509"
++	"crypto/x509/pkix"
++	"encoding/asn1"
++	"encoding/pem"
++	"math/big"
++	"net"
 +	"os"
++	"path/filepath"
 +	"strings"
 +	"testing"
++	"time"
 +
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/service"
 +	"github.com/stretchr/testify/require"
 +)
 +
++func TestManagedAuthenticationSecretSurvivesRestartAndRejectsCorruption(t *testing.T) {
++	privateRoot := t.TempDir()
++	t.Setenv("CLASHO_PRIVATE_ROOT", privateRoot)
++	t.Setenv("SESSION_SECRET", "")
++	t.Setenv("CRYPTO_SECRET", "")
++	previousMode := common.ManagedMode()
++	previousSessionSecret := common.SessionSecret
++	previousCryptoSecret := common.CryptoSecret
++	common.SetManagedMode(true)
++	t.Cleanup(func() {
++		common.SetManagedMode(previousMode)
++		common.SessionSecret = previousSessionSecret
++		common.CryptoSecret = previousCryptoSecret
++	})
++
++	require.NoError(t, initializeManagedSecrets())
++	firstSecret := common.SessionSecret
++	require.True(t, managedLowerHexSecretIsValid(firstSecret))
++	require.Equal(t, firstSecret, common.CryptoSecret)
++	accessToken, _, err := service.IssueAccessToken(service.AuthIdentity{
++		UserID: 42, SessionID: "persistent-session", UserAuthVersion: 1, SessionVersion: 1,
++	})
++	require.NoError(t, err)
++	cryptoMAC := common.GenerateHMAC("managed-persistent-crypto-check")
++
++	common.SessionSecret = "new-process-random-default"
++	common.CryptoSecret = "new-process-random-default"
++	require.NoError(t, initializeManagedSecrets())
++	require.Equal(t, firstSecret, common.SessionSecret)
++	require.Equal(t, firstSecret, common.CryptoSecret)
++	identity, err := service.ParseAccessToken(accessToken)
++	require.NoError(t, err)
++	require.Equal(t, 42, identity.UserID)
++	require.Equal(t, "persistent-session", identity.SessionID)
++	require.Equal(t, cryptoMAC, common.GenerateHMAC("managed-persistent-crypto-check"))
++
++	secretPath := filepath.Join(privateRoot, managedSessionSecretFilename)
++	require.NoError(t, os.WriteFile(secretPath, []byte("corrupt"), 0o600))
++	common.SessionSecret = "unchanged-on-failure"
++	common.CryptoSecret = "unchanged-on-failure"
++	require.Error(t, initializeManagedSecrets())
++	require.Equal(t, "unchanged-on-failure", common.SessionSecret)
++	require.Equal(t, "unchanged-on-failure", common.CryptoSecret)
++	stored, err := os.ReadFile(secretPath)
++	require.NoError(t, err)
++	require.Equal(t, "corrupt", string(stored), "invalid secrets must not be overwritten")
++}
++
++func TestManagedAuthenticationSecretMissingForExistingDatabaseFailsClosed(t *testing.T) {
++	privateRoot := t.TempDir()
++	secret, err := managedSessionSecret(privateRoot)
++	require.NoError(t, err)
++	require.True(t, managedLowerHexSecretIsValid(secret))
++	secretPath := filepath.Join(privateRoot, managedSessionSecretFilename)
++	require.NoError(t, os.Remove(secretPath))
++	require.NoError(t, os.WriteFile(filepath.Join(privateRoot, "one-api.db"), []byte("existing database"), 0o600))
++
++	_, err = managedSessionSecret(privateRoot)
++	require.Error(t, err)
++	_, err = os.Stat(secretPath)
++	require.ErrorIs(t, err, os.ErrNotExist, "missing secret must not be silently regenerated for an existing database")
++}
++
++func TestManagedModeRejectsEnvironmentAuthenticationSecrets(t *testing.T) {
++	privateRoot := t.TempDir()
++	t.Setenv("CLASHO_PRIVATE_ROOT", privateRoot)
++	previousMode := common.ManagedMode()
++	previousSessionSecret := common.SessionSecret
++	previousCryptoSecret := common.CryptoSecret
++	common.SetManagedMode(true)
++	t.Cleanup(func() {
++		common.SetManagedMode(previousMode)
++		common.SessionSecret = previousSessionSecret
++		common.CryptoSecret = previousCryptoSecret
++	})
++	t.Setenv("SESSION_SECRET", "inherited-secret")
++	t.Setenv("CRYPTO_SECRET", "")
++	require.Error(t, initializeManagedSecrets())
++	_, err := os.Stat(filepath.Join(privateRoot, managedSessionSecretFilename))
++	require.ErrorIs(t, err, os.ErrNotExist)
++}
++
++func TestManagedModeRequiresNoCommandLineArguments(t *testing.T) {
++	for _, testCase := range []struct {
++		name    string
++		enabled bool
++		args    []string
++		valid   bool
++	}{
++		{name: "managed executable only", enabled: true, args: []string{"new-api"}, valid: true},
++		{name: "managed plugin command", enabled: true, args: []string{"new-api", "plugin"}},
++		{name: "managed port override", enabled: true, args: []string{"new-api", "--port", "8080"}},
++		{name: "ordinary plugin command", args: []string{"new-api", "plugin"}, valid: true},
++		{name: "missing executable argument", enabled: true},
++	} {
++		t.Run(testCase.name, func(t *testing.T) {
++			err := validateManagedArguments(testCase.enabled, testCase.args)
++			if testCase.valid {
++				require.NoError(t, err)
++			} else {
++				require.Error(t, err)
++			}
++		})
++	}
++}
++
 +func TestReadManagedBootstrapRequiresVersionedPrivateInput(t *testing.T) {
-+	request, err := readManagedBootstrap(true, strings.NewReader(`{"version":1,"username":"convia-root","password":"StrongSecret123"}`))
++	request, err := readManagedBootstrap(true, strings.NewReader(`{"version":1,"username":"convia-root","password":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}`))
 +	require.NoError(t, err)
 +	require.Equal(t, "convia-root", request.Username)
 +	require.Equal(t, request.Password, request.ConfirmPassword)
@@ -437,6 +1027,9 @@
 +		`{"version":1,"username":"root","password":""}`,
 +		`{"version":1,"username":"root","password":"StrongSecret123","unknown":"x"}`,
 +		`{"version":1,"username":"root","password":"StrongSecret123"}{}`,
++		`{"version":1,"username":"root","password":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}`,
++		`{"version":1,"username":"convia-root","password":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeA"}`,
++		`{"version":1,"username":"convia-root","password":"not-a-hex-credential"}`,
 +		strings.Repeat("x", managedBootstrapMaxBytes+1),
 +	} {
 +		_, err := readManagedBootstrap(true, strings.NewReader(input))
@@ -461,6 +1054,119 @@
 +	require.Equal(t, "127.0.0.1:8080", address)
 +}
 +
++func TestManagedTLSRejectsInvalidServerCertificates(t *testing.T) {
++	now := time.Now()
++	cases := []struct {
++		name          string
++		notBefore     time.Time
++		notAfter      time.Time
++		isCA          bool
++		keyUsage      x509.KeyUsage
++		usages        []x509.ExtKeyUsage
++		unknownUsages []asn1.ObjectIdentifier
++		wantError     bool
++	}{
++		{name: "valid server certificate", notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}},
++		{name: "valid any usage certificate", notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}},
++		{name: "expired", notBefore: now.Add(-2 * time.Hour), notAfter: now.Add(-time.Hour), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, wantError: true},
++		{name: "not yet valid", notBefore: now.Add(time.Hour), notAfter: now.Add(2 * time.Hour), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, wantError: true},
++		{name: "certificate authority", notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour), isCA: true, usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, wantError: true},
++		{name: "client authentication only", notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, wantError: true},
++		{name: "certificate signing only", notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour), keyUsage: x509.KeyUsageCertSign, usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, wantError: true},
++		{name: "unknown usage only", notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour), unknownUsages: []asn1.ObjectIdentifier{{1, 2, 3, 4}}, wantError: true},
++	}
++
++	for _, testCase := range cases {
++		t.Run(testCase.name, func(t *testing.T) {
++			root := t.TempDir()
++			privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++			require.NoError(t, err)
++			keyUsage := testCase.keyUsage
++			if keyUsage == 0 {
++				keyUsage = x509.KeyUsageDigitalSignature
++			}
++			certificateTemplate := &x509.Certificate{
++				SerialNumber:          big.NewInt(1),
++				Subject:               pkix.Name{CommonName: "127.0.0.1"},
++				NotBefore:             testCase.notBefore,
++				NotAfter:              testCase.notAfter,
++				KeyUsage:              keyUsage,
++				ExtKeyUsage:           testCase.usages,
++				UnknownExtKeyUsage:    testCase.unknownUsages,
++				BasicConstraintsValid: true,
++				IsCA:                  testCase.isCA,
++				IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
++			}
++			der, err := x509.CreateCertificate(rand.Reader, certificateTemplate, certificateTemplate, &privateKey.PublicKey, privateKey)
++			require.NoError(t, err)
++			certificatePath := filepath.Join(root, "server.crt")
++			require.NoError(t, os.WriteFile(certificatePath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600))
++
++			keyDER, err := x509.MarshalPKCS8PrivateKey(privateKey)
++			require.NoError(t, err)
++			keyPath := filepath.Join(root, "server.key")
++			require.NoError(t, os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600))
++
++			_, err = managedServerTLS("127.0.0.1", certificatePath, keyPath, root)
++			if testCase.wantError {
++				require.Error(t, err)
++			} else {
++				require.NoError(t, err)
++			}
++		})
++	}
++}
++
++func TestManagedDatabaseOverridesAreRejected(t *testing.T) {
++	for _, name := range []string{"SQL_DSN", "LOG_SQL_DSN", "SQLITE_PATH"} {
++		t.Setenv(name, "")
++	}
++	require.False(t, managedDatabaseOverridesPresent())
++
++	for _, name := range []string{"SQL_DSN", "LOG_SQL_DSN", "SQLITE_PATH"} {
++		t.Run(name, func(t *testing.T) {
++			t.Setenv(name, "configured")
++			require.True(t, managedDatabaseOverridesPresent())
++		})
++	}
++}
++
++func TestManagedModeDoesNotLoadDotEnv(t *testing.T) {
++	workingDirectory, err := os.Getwd()
++	require.NoError(t, err)
++	privateRoot := t.TempDir()
++	require.NoError(t, os.WriteFile(filepath.Join(privateRoot, ".env"), []byte("SQL_DSN=postgres://example/db\nLOG_SQL_DSN=mysql://example/db\nSQLITE_PATH=../outside.db\n"), 0o600))
++
++	for _, name := range []string{"SQL_DSN", "LOG_SQL_DSN", "SQLITE_PATH"} {
++		t.Setenv(name, "")
++		require.NoError(t, os.Unsetenv(name))
++	}
++	previousMode := common.ManagedMode()
++	common.SetManagedMode(true)
++	t.Cleanup(func() {
++		common.SetManagedMode(previousMode)
++		require.NoError(t, os.Chdir(workingDirectory))
++	})
++	require.NoError(t, os.Chdir(privateRoot))
++
++	require.NoError(t, loadApplicationDotEnv())
++	for _, name := range []string{"SQL_DSN", "LOG_SQL_DSN", "SQLITE_PATH"} {
++		_, exists := os.LookupEnv(name)
++		require.False(t, exists, name)
++	}
++}
++
++func TestManagedWorkingDirectoryMustBePrivateRoot(t *testing.T) {
++	workingDirectory, err := os.Getwd()
++	require.NoError(t, err)
++	privateRoot := t.TempDir()
++	require.NoError(t, os.Chdir(privateRoot))
++	t.Cleanup(func() { require.NoError(t, os.Chdir(workingDirectory)) })
++
++	require.NoError(t, managedWorkingDirectoryIsPrivateRoot(privateRoot))
++	require.Error(t, managedWorkingDirectoryIsPrivateRoot(t.TempDir()))
++}
++
 +func TestManagedBootstrapRequiresInheritedPipe(t *testing.T) {
 +	file, err := os.CreateTemp(t.TempDir(), "bootstrap-*")
 +	require.NoError(t, err)
@@ -476,34 +1182,151 @@
 +	require.NoError(t, err)
 +	require.True(t, managedBootstrapInputIsPipe(pipeInfo))
 +}
---- a/managed_bootstrap.go
+diff --git a/managed_bootstrap.go b/managed_bootstrap.go
+new file mode 100644
+index 0000000..41bbed4
+--- /dev/null
 +++ b/managed_bootstrap.go
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,300 @@
 +package main
 +
 +import (
 +	"bytes"
++	"crypto/rand"
 +	"crypto/tls"
 +	"crypto/x509"
++	"encoding/hex"
 +	"encoding/json"
 +	"errors"
 +	"fmt"
 +	"io"
++	"io/fs"
 +	"net"
 +	"os"
 +	"path/filepath"
++	"slices"
 +	"strconv"
 +	"strings"
++	"time"
 +
++	"github.com/QuantumNous/new-api/common"
 +	"github.com/QuantumNous/new-api/controller"
 +)
 +
-+const managedBootstrapMaxBytes = 16 * 1024
++const (
++	managedBootstrapMaxBytes          = 16 * 1024
++	managedBootstrapUsername          = "convia-root"
++	managedBootstrapPasswordHexLength = 64
++	managedSessionSecretFilename      = "session.secret"
++)
 +
 +type managedBootstrapEnvelope struct {
 +	Version  int    `json:"version"`
 +	Username string `json:"username"`
 +	Password string `json:"password"`
++}
++
++func validateManagedArguments(enabled bool, args []string) error {
++	if enabled && len(args) != 1 {
++		return errors.New("managed mode does not accept command-line arguments")
++	}
++	return nil
++}
++
++func managedLowerHexSecretIsValid(secret string) bool {
++	if len(secret) != managedBootstrapPasswordHexLength {
++		return false
++	}
++	for _, character := range secret {
++		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
++			return false
++		}
++	}
++	return true
++}
++
++func managedBootstrapPasswordIsValid(password string) bool {
++	return managedLowerHexSecretIsValid(password)
++}
++
++func initializeManagedSecrets() error {
++	if !common.ManagedMode() {
++		return nil
++	}
++	if os.Getenv("SESSION_SECRET") != "" || os.Getenv("CRYPTO_SECRET") != "" {
++		return errors.New("managed mode does not accept authentication secrets from the environment")
++	}
++	secret, err := managedSessionSecret(os.Getenv("CLASHO_PRIVATE_ROOT"))
++	if err != nil {
++		return err
++	}
++	common.SessionSecret = secret
++	common.CryptoSecret = secret
++	return nil
++}
++
++func managedSessionSecret(privateRoot string) (string, error) {
++	path := filepath.Join(privateRoot, managedSessionSecretFilename)
++	secret, err := readManagedSessionSecret(path)
++	if err == nil {
++		return secret, nil
++	}
++	if !errors.Is(err, fs.ErrNotExist) {
++		return "", err
++	}
++	if _, err := os.Stat(filepath.Join(privateRoot, "one-api.db")); err == nil {
++		return "", errors.New("managed authentication secret is missing for an existing database")
++	} else if !errors.Is(err, fs.ErrNotExist) {
++		return "", errors.New("unable to inspect managed database state")
++	}
++
++	random := make([]byte, managedBootstrapPasswordHexLength/2)
++	if _, err := rand.Read(random); err != nil {
++		return "", errors.New("unable to generate managed authentication secret")
++	}
++	secret = hex.EncodeToString(random)
++	file, err := os.CreateTemp(privateRoot, ".session-secret-*")
++	if err != nil {
++		return "", errors.New("unable to create managed authentication secret")
++	}
++	temporaryPath := file.Name()
++	defer os.Remove(temporaryPath)
++	if _, err := file.WriteString(secret); err != nil {
++		_ = file.Close()
++		return "", errors.New("unable to write managed authentication secret")
++	}
++	if err := file.Sync(); err != nil {
++		_ = file.Close()
++		return "", errors.New("unable to persist managed authentication secret")
++	}
++	if err := file.Close(); err != nil {
++		return "", errors.New("unable to close managed authentication secret")
++	}
++	if err := os.Link(temporaryPath, path); errors.Is(err, fs.ErrExist) {
++		return readManagedSessionSecret(path)
++	} else if err != nil {
++		return "", errors.New("unable to publish managed authentication secret")
++	}
++	return secret, nil
++}
++
++func readManagedSessionSecret(path string) (string, error) {
++	info, err := os.Lstat(path)
++	if err != nil {
++		return "", err
++	}
++	if !info.Mode().IsRegular() {
++		return "", errors.New("managed authentication secret is not a regular file")
++	}
++	data, err := os.ReadFile(path)
++	if err != nil {
++		return "", errors.New("unable to read managed authentication secret")
++	}
++	secret := string(data)
++	if !managedLowerHexSecretIsValid(secret) {
++		return "", errors.New("managed authentication secret is invalid")
++	}
++	return secret, nil
 +}
 +
 +// readManagedBootstrap consumes one bounded JSON document from the inherited
@@ -523,7 +1346,7 @@
 +	decoder.DisallowUnknownFields()
 +	var envelope managedBootstrapEnvelope
 +	if err := decoder.Decode(&envelope); err != nil || envelope.Version != 1 ||
-+		strings.TrimSpace(envelope.Username) == "" || envelope.Password == "" {
++		envelope.Username != managedBootstrapUsername || !managedBootstrapPasswordIsValid(envelope.Password) {
 +		return controller.SetupRequest{}, errors.New("managed bootstrap input is invalid")
 +	}
 +	var trailing any
@@ -551,6 +1374,39 @@
 +		return "", errors.New("managed mode requires a valid listener port")
 +	}
 +	return net.JoinHostPort(ip.String(), strconv.Itoa(parsedPort)), nil
++}
++
++func managedDatabaseOverridesPresent() bool {
++	for _, name := range []string{"SQL_DSN", "LOG_SQL_DSN", "SQLITE_PATH"} {
++		if os.Getenv(name) != "" {
++			return true
++		}
++	}
++	return false
++}
++
++func managedWorkingDirectoryIsPrivateRoot(privateRoot string) error {
++	root, err := filepath.Abs(privateRoot)
++	if err != nil {
++		return errors.New("managed private directory is invalid")
++	}
++	root, err = filepath.EvalSymlinks(root)
++	if err != nil {
++		return errors.New("managed private directory is unavailable")
++	}
++	rootInfo, err := os.Stat(root)
++	if err != nil || !rootInfo.IsDir() {
++		return errors.New("managed private directory is invalid")
++	}
++	workingDirectory, err := os.Getwd()
++	if err != nil {
++		return errors.New("managed working directory is unavailable")
++	}
++	workingInfo, err := os.Stat(workingDirectory)
++	if err != nil || !workingInfo.IsDir() || !os.SameFile(rootInfo, workingInfo) {
++		return errors.New("managed working directory must be the private directory")
++	}
++	return nil
 +}
 +
 +func managedServerTLS(host, certFile, keyFile, privateRoot string) (*tls.Config, error) {
@@ -591,6 +1447,21 @@
 +	if err := leaf.VerifyHostname(host); err != nil {
 +		return nil, errors.New("managed TLS certificate does not match the loopback listener")
 +	}
++	now := time.Now()
++	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
++		return nil, errors.New("managed TLS certificate is not currently valid")
++	}
++	if leaf.IsCA {
++		return nil, errors.New("managed TLS certificate must not be a certificate authority")
++	}
++	if leaf.KeyUsage != 0 && leaf.KeyUsage&(x509.KeyUsageDigitalSignature|x509.KeyUsageKeyEncipherment) == 0 {
++		return nil, errors.New("managed TLS certificate is not valid for server use")
++	}
++	if (len(leaf.ExtKeyUsage) > 0 || len(leaf.UnknownExtKeyUsage) > 0) &&
++		!slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageServerAuth) &&
++		!slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageAny) {
++		return nil, errors.New("managed TLS certificate is not valid for server authentication")
++	}
 +	certificate.Leaf = leaf
 +	return &tls.Config{
 +		MinVersion:   tls.VersionTLS12,
@@ -617,9 +1488,75 @@
 +	}
 +	return resolved, nil
 +}
+diff --git a/middleware/auth_origin_test.go b/middleware/auth_origin_test.go
+index 81f1dec..2298b6d 100644
+--- a/middleware/auth_origin_test.go
++++ b/middleware/auth_origin_test.go
+@@ -8,6 +8,7 @@ import (
+ 	"github.com/QuantumNous/new-api/common"
+ 	"github.com/gin-gonic/gin"
+ 	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
+ )
+ 
+ func runOriginGuardRequest(t *testing.T, origin, referer string) *httptest.ResponseRecorder {
+@@ -109,6 +110,51 @@ func TestSessionCookieOriginGuardDevelopmentCompatibility(t *testing.T) {
+ 	}
+ }
+ 
++func TestManagedSessionCookieOriginGuardUsesPrivateHTTPSOrigin(t *testing.T) {
++	previousSecure := common.SessionCookieSecure
++	previousTrustedURLs := common.SessionCookieTrustedURLs
++	previousManagedMode := common.ManagedMode()
++	common.SetManagedMode(true)
++	t.Setenv("HOST", "127.0.0.1")
++	t.Setenv("PORT", "43123")
++	t.Setenv("SESSION_COOKIE_SECURE", "false")
++	t.Setenv("SESSION_COOKIE_TRUSTED_URL", "https://attacker.example")
++	t.Cleanup(func() {
++		common.SessionCookieSecure = previousSecure
++		common.SessionCookieTrustedURLs = previousTrustedURLs
++		common.SetManagedMode(previousManagedMode)
++	})
++	require.NoError(t, common.InitSessionCookieSettings())
++	require.True(t, common.SessionCookieSecure)
++	require.Equal(t, []string{"https://127.0.0.1:43123"}, common.SessionCookieTrustedURLs)
++
++	gin.SetMode(gin.TestMode)
++	router := gin.New()
++	router.POST("/api/user/auth/refresh", SessionCookieOriginGuard(), func(c *gin.Context) {
++		c.Status(http.StatusNoContent)
++	})
++	for _, testCase := range []struct {
++		name     string
++		origin   string
++		expected int
++	}{
++		{name: "exact managed origin", origin: "https://127.0.0.1:43123", expected: http.StatusNoContent},
++		{name: "untrusted origin", origin: "https://attacker.example", expected: http.StatusForbidden},
++		{name: "missing origin", expected: http.StatusForbidden},
++	} {
++		t.Run(testCase.name, func(t *testing.T) {
++			request := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:43123/api/user/auth/refresh", nil)
++			request.Host = "127.0.0.1:43123"
++			if testCase.origin != "" {
++				request.Header.Set("Origin", testCase.origin)
++			}
++			response := httptest.NewRecorder()
++			router.ServeHTTP(response, request)
++			assert.Equal(t, testCase.expected, response.Code)
++		})
++	}
++}
++
+ func TestSessionCookieOriginGuardDoesNotTrustForwardedProtoFromClient(t *testing.T) {
+ 	previousSecure := common.SessionCookieSecure
+ 	previousTrustedURLs := common.SessionCookieTrustedURLs
+diff --git a/model/main.go b/model/main.go
+index 3f99cd7..7b2073f 100644
 --- a/model/main.go
 +++ b/model/main.go
-@@ -95,6 +95,13 @@
+@@ -95,6 +95,13 @@ func CheckSetup() {
  	if setup == nil {
  		// No setup record exists, check if we have a root user
  		if RootUserExists() {
@@ -633,7 +1570,10 @@
  			common.SysLog(common.LogText("system is not initialized, but root user exists"))
  			// Create setup record
  			newSetup := Setup{
---- a/model/managed_retry_policy_test.go
+diff --git a/model/managed_retry_policy_test.go b/model/managed_retry_policy_test.go
+new file mode 100644
+index 0000000..3738e70
+--- /dev/null
 +++ b/model/managed_retry_policy_test.go
 @@ -0,0 +1,51 @@
 +package model
@@ -687,6 +1627,8 @@
 +		_ = sqlDB.Close()
 +	}
 +}
+diff --git a/model/option.go b/model/option.go
+index abd49b9..2092929 100644
 --- a/model/option.go
 +++ b/model/option.go
 @@ -1,6 +1,7 @@
@@ -697,7 +1639,7 @@
  	"maps"
  	"strconv"
  	"strings"
-@@ -334,6 +335,9 @@
+@@ -334,6 +335,9 @@ func UpdateOptionsBulk(values map[string]string) error {
  		}
  	}
  	for key, value := range values {
@@ -707,7 +1649,7 @@
  		if err := validateOptionValue(key, value); err != nil {
  			return err
  		}
-@@ -387,6 +391,9 @@
+@@ -387,6 +391,9 @@ func UpdateOptionsBulk(values map[string]string) error {
  }
  
  func updateOptionMap(key string, value string) (err error) {
@@ -717,9 +1659,11 @@
  	if key == retiredThemeOptionKey || key == legacyAccessTokenRetireAtKey {
  		common.OptionMapRWMutex.Lock()
  		delete(common.OptionMap, key)
+diff --git a/model/request_policy.go b/model/request_policy.go
+index e83b3de..74adead 100644
 --- a/model/request_policy.go
 +++ b/model/request_policy.go
-@@ -81,6 +81,24 @@
+@@ -81,6 +81,24 @@ func CurrentRequestPolicy() *RequestPolicySnapshot {
  	return snapshot
  }
  
@@ -744,7 +1688,7 @@
  func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, error) {
  	defaults := requestPolicyDefaults
  
-@@ -124,6 +142,11 @@
+@@ -124,6 +142,11 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
  	if err != nil || snapshot.RetryTimes < 0 || snapshot.RetryTimes == math.MaxInt {
  		return nil, fmt.Errorf("retry times must be a non-negative integer with room for the initial attempt")
  	}
@@ -756,7 +1700,7 @@
  	snapshot.AutoDisable, err = strconv.ParseBool(raw["AutomaticDisableChannelEnabled"])
  	if err != nil {
  		return nil, err
-@@ -216,6 +239,9 @@
+@@ -216,6 +239,9 @@ func UpdateRequestPolicyOptions(values map[string]string) error {
  		if !IsRequestPolicyOption(key) {
  			return fmt.Errorf("not a request policy option: %s", key)
  		}
@@ -766,16 +1710,19 @@
  		options[key] = value
  	}
  	snapshot, err := BuildRequestPolicy(options)
+diff --git a/model/setup.go b/model/setup.go
+index c4d7997..cf731d4 100644
 --- a/model/setup.go
 +++ b/model/setup.go
-@@ -1,4 +1,6 @@
+@@ -1,5 +1,7 @@
  package model
-+
-+import "gorm.io/gorm"
  
++import "gorm.io/gorm"
++
  type Setup struct {
  	ID            uint   `json:"id" gorm:"primaryKey"`
-@@ -14,3 +16,14 @@
+ 	Version       string `json:"version" gorm:"type:varchar(50);not null"`
+@@ -14,3 +16,14 @@ func GetSetup() *Setup {
  	}
  	return &setup
  }
@@ -790,3 +1737,68 @@
 +	}
 +	return &setup, nil
 +}
+diff --git a/router/access_token_scope_test.go b/router/access_token_scope_test.go
+index d7e637e..10596fb 100644
+--- a/router/access_token_scope_test.go
++++ b/router/access_token_scope_test.go
+@@ -28,6 +28,7 @@ var accessTokenExemptRoutes = []string{
+ 	"GET /api/setup",
+ 	"POST /api/setup",
+ 	"GET /api/status",
++	"POST /api/convia/probe",
+ 	"GET /api/uptime/status",
+ 	"GET /api/notice",
+ 	"GET /api/user-agreement",
+diff --git a/router/api-router.go b/router/api-router.go
+index 46195c2..2b2d6a6 100644
+--- a/router/api-router.go
++++ b/router/api-router.go
+@@ -26,6 +26,7 @@ func SetApiRouter(router *gin.Engine) {
+ 		apiRouter.GET("/setup", controller.GetSetup)
+ 		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
+ 		apiRouter.GET("/status", controller.GetStatus)
++		apiRouter.POST("/convia/probe", anonymousRequestBodyLimit, controller.ManagedProbe)
+ 		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
+ 		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
+ 		apiRouter.GET("/status/test", middleware.AdminAuth(), controller.TestStatus)
+diff --git a/service/auth_session_test.go b/service/auth_session_test.go
+index 2d14a7c..6c35d78 100644
+--- a/service/auth_session_test.go
++++ b/service/auth_session_test.go
+@@ -4,6 +4,8 @@ import (
+ 	"bytes"
+ 	"errors"
+ 	"fmt"
++	"net/http"
++	"net/http/httptest"
+ 	"strings"
+ 	"testing"
+ 	"time"
+@@ -337,6 +339,27 @@ func TestCleanupAuthArtifactsContinuesWithRevokedCleanupAfterExpiredBatchFailure
+ 	assert.ErrorIs(t, model.DB.First(&revoked, "sid = ?", "independent-revoked-cleanup").Error, gorm.ErrRecordNotFound)
+ }
+ 
++func TestWriteRefreshCookieHonorsManagedSecureFlag(t *testing.T) {
++	previousSecure := common.SessionCookieSecure
++	common.SessionCookieSecure = true
++	t.Cleanup(func() { common.SessionCookieSecure = previousSecure })
++
++	gin.SetMode(gin.TestMode)
++	response := httptest.NewRecorder()
++	context, _ := gin.CreateTestContext(response)
++	context.Request = httptest.NewRequest(http.MethodPost, "https://127.0.0.1:43123/api/user/auth/refresh", nil)
++	WriteRefreshCookie(context, "invalid-token-for-cookie-test")
++
++	cookies := (&http.Response{Header: response.Header()}).Cookies()
++	require.Len(t, cookies, 2)
++	assert.Equal(t, RefreshCookieName, cookies[0].Name)
++	assert.True(t, cookies[0].Secure)
++	assert.True(t, cookies[0].HttpOnly)
++	assert.Equal(t, http.SameSiteStrictMode, cookies[0].SameSite)
++	assert.Equal(t, SessionHintCookieName, cookies[1].Name)
++	assert.True(t, cookies[1].Secure)
++}
++
+ func TestLoginSessionCreateRefreshAndRevoke(t *testing.T) {
+ 	useTestSessionSecret(t)
+ 	user := setupAuthSessionTestDB(t)

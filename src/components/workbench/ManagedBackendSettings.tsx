@@ -13,7 +13,6 @@ import {
   disconnectExternalNewApi,
   readExternalNewApiStatus,
   refreshExternalNewApi,
-  setExternalNewApiChannelEnabled,
   type ExternalNewApiSnapshot,
   type ExternalNewApiStatus,
 } from "@/lib/api/externalNewApi";
@@ -164,21 +163,6 @@ export function ManagedBackendSettings({
       setExternalBusy(false);
     }
   }, []);
-
-  const toggleExternalChannel = useCallback(
-    async (id: number, enabled: boolean) => {
-      setExternalBusy(true);
-      setExternalFailed(false);
-      try {
-        setExternalSnapshot(await setExternalNewApiChannelEnabled(id, enabled));
-      } catch {
-        setExternalFailed(true);
-      } finally {
-        setExternalBusy(false);
-      }
-    },
-    [],
-  );
 
   const transient =
     status?.state === "starting" || status?.state === "stopping";
@@ -349,22 +333,7 @@ export function ManagedBackendSettings({
                           {channel.status === 1
                             ? t("workbench.externalNewApiChannelEnabled")
                             : t("workbench.externalNewApiChannelDisabled")}
-                        </span>{" "}
-                        <button
-                          type="button"
-                          className="wb-action"
-                          disabled={externalBusy}
-                          onClick={() =>
-                            void toggleExternalChannel(
-                              channel.id,
-                              channel.status !== 1,
-                            )
-                          }
-                        >
-                          {channel.status === 1
-                            ? t("workbench.externalNewApiDisableChannel")
-                            : t("workbench.externalNewApiEnableChannel")}
-                        </button>
+                        </span>
                       </li>
                     ))}
                   </ul>

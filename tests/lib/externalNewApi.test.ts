@@ -8,7 +8,6 @@ import {
   disconnectExternalNewApi,
   readExternalNewApiStatus,
   refreshExternalNewApi,
-  setExternalNewApiChannelEnabled,
 } from "@/lib/api/externalNewApi";
 
 const snapshot = {
@@ -51,16 +50,10 @@ describe("external NewAPI commands", () => {
     expect(JSON.stringify(result)).not.toContain("key");
   });
 
-  it("refreshes, changes channel state, and disconnects through explicit commands", async () => {
+  it("refreshes and disconnects through explicit commands", async () => {
     invokeMock.mockResolvedValue(snapshot);
     await refreshExternalNewApi();
     expect(invokeMock).toHaveBeenLastCalledWith("external_newapi_refresh");
-
-    await setExternalNewApiChannelEnabled(7, false);
-    expect(invokeMock).toHaveBeenLastCalledWith(
-      "external_newapi_set_channel_enabled",
-      { channelId: 7, enabled: false },
-    );
 
     const status = { configured: false, baseUrl: null };
     invokeMock.mockResolvedValue(status);

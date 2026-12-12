@@ -14,7 +14,8 @@
 //! the host `SystemRoot`); one bounded JSON bootstrap
 //! document on stdin followed by EOF (`{"version":1,"username":"convia-root",
 //! "password":"<hex secret>"}`); and over the loopback TLS listener
-//! `GET /api/status` plus `POST /api/user/login` with that credential.
+//! `GET /api/status` plus `POST /api/convia/probe` with that credential; the
+//! probe verifies the root password without issuing a login session.
 
 use std::{
     io::{Read, Write},
@@ -44,7 +45,7 @@ const EXIT_POLL_MS: u32 = 200;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const PROBE_LIMIT: usize = 8 * 1024;
 const STATUS_PATH: &str = "/api/status";
-const LOGIN_PATH: &str = "/api/user/login";
+const PROBE_PATH: &str = "/api/convia/probe";
 const MANAGED_USERNAME: &str = "convia-root";
 const BOOTSTRAP_VERSION: u64 = 1;
 const SECRET_FILE: &str = "bootstrap.secret";
@@ -771,16 +772,9 @@ enum ProbeError {
 }
 
 #[derive(serde::Deserialize)]
-struct LoginResponse<'a> {
+#[serde(deny_unknown_fields)]
+struct ProbeResponse {
     success: bool,
-    #[serde(borrow)]
-    data: Option<LoginResponseData<'a>>,
-}
-
-#[derive(serde::Deserialize)]
-struct LoginResponseData<'a> {
-    #[serde(borrow)]
-    access_token: Option<&'a str>,
 }
 
 fn probe(port: u16, pin: [u8; 32], password: &str) -> Result<(), ProbeError> {
@@ -789,20 +783,26 @@ fn probe(port: u16, pin: [u8; 32], password: &str) -> Result<(), ProbeError> {
         pin,
         b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
     )?)?;
-    login(port, pin, password)
+    verify_credential(port, pin, password)
 }
 
-fn login(port: u16, pin: [u8; 32], password: &str) -> Result<(), ProbeError> {
+// Readiness verifies the administrator credential without issuing a login
+// session, so repeated starts cannot exhaust the account's session budget.
+fn verify_credential(port: u16, pin: [u8; 32], password: &str) -> Result<(), ProbeError> {
     let body = Zeroizing::new(format!(
         r#"{{"username":"{MANAGED_USERNAME}","password":"{password}"}}"#
     ));
     let request = Zeroizing::new(format!(
-        "POST {LOGIN_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "POST {PROBE_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         body.len(),
         body.as_str()
     ));
     let response = exchange(port, pin, request.as_bytes())?;
-    require_ok(&response).and_then(|()| require_login_success(&response))
+    match response_status_code(&response)? {
+        200 => require_probe_success(&response),
+        401 | 403 => Err(ProbeError::Authentication),
+        _ => Err(ProbeError::Response),
+    }
 }
 
 fn exchange(port: u16, pin: [u8; 32], request: &[u8]) -> Result<Zeroizing<Vec<u8>>, ProbeError> {
@@ -845,7 +845,7 @@ fn append_probe_response(response: &mut Vec<u8>, chunk: &[u8]) -> Result<(), Pro
     Ok(())
 }
 
-fn require_ok(response: &[u8]) -> Result<(), ProbeError> {
+fn response_status_code(response: &[u8]) -> Result<u16, ProbeError> {
     let separator = response
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -859,25 +859,28 @@ fn require_ok(response: &[u8]) -> Result<(), ProbeError> {
     let mut parts = first_line.split(' ');
     let version = parts.next().unwrap_or_default();
     let code = parts.next().unwrap_or_default();
-    if !version.starts_with("HTTP/1.") || code != "200" {
+    if !version.starts_with("HTTP/1.") {
         return Err(ProbeError::Response);
     }
-    Ok(())
+    code.parse::<u16>().map_err(|_| ProbeError::Response)
 }
 
-fn require_login_success(response: &[u8]) -> Result<(), ProbeError> {
+fn require_ok(response: &[u8]) -> Result<(), ProbeError> {
+    if response_status_code(response)? == 200 {
+        Ok(())
+    } else {
+        Err(ProbeError::Response)
+    }
+}
+
+fn require_probe_success(response: &[u8]) -> Result<(), ProbeError> {
     let separator = response
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
         .ok_or(ProbeError::Authentication)?;
-    let envelope: LoginResponse<'_> = serde_json::from_slice(&response[separator + 4..])
+    let envelope: ProbeResponse = serde_json::from_slice(&response[separator + 4..])
         .map_err(|_| ProbeError::Authentication)?;
-    let has_access_token = envelope
-        .data
-        .as_ref()
-        .and_then(|data| data.access_token)
-        .is_some_and(|token| !token.trim().is_empty());
-    if envelope.success && has_access_token {
+    if envelope.success {
         Ok(())
     } else {
         Err(ProbeError::Authentication)
@@ -980,7 +983,7 @@ mod tests {
     }
 
     #[test]
-    fn login_response_requires_success_and_a_nonempty_access_token() {
+    fn probe_response_requires_success_without_a_session_token() {
         let response = |body: &str| {
             format!(
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
@@ -990,23 +993,20 @@ mod tests {
         };
 
         assert_eq!(
-            require_login_success(&response(
-                r#"{"success":true,"data":{"access_token":"test-token"}}"#
-            )),
+            require_probe_success(&response(r#"{"success":true}"#)),
             Ok(())
         );
         for body in [
-            r#"{"success":false,"message":"invalid credentials"}"#,
-            r#"{"success":true,"data":{}}"#,
-            r#"{"success":true,"data":{"access_token":""}}"#,
-            r#"{"success":true,"data":{"access_token":"  "}}"#,
+            r#"{"success":false}"#,
+            r#"{"success":true,"data":{"access_token":"test-token"}}"#,
             "{}",
+            r#"{"success":"yes"}"#,
             "not-json",
         ] {
             assert_eq!(
-                require_login_success(&response(body)),
+                require_probe_success(&response(body)),
                 Err(ProbeError::Authentication),
-                "accepted invalid login envelope: {body}"
+                "accepted invalid probe envelope: {body}"
             );
         }
     }
@@ -1228,14 +1228,14 @@ mod tests {
         if ready {
             let invalid_password = Zeroizing::new(format!("{}-invalid", password.as_str()));
             assert_eq!(
-                login(port, tls_identity.cert_sha256, &invalid_password),
+                verify_credential(port, tls_identity.cert_sha256, &invalid_password),
                 Err(ProbeError::Authentication),
                 "the real candidate must reject a wrong administrator password"
             );
             assert_eq!(
-                login(port, tls_identity.cert_sha256, &password),
+                verify_credential(port, tls_identity.cert_sha256, &password),
                 Ok(()),
-                "a failed login must not invalidate the persisted administrator credential"
+                "a failed probe must not invalidate the persisted administrator credential"
             );
         }
         assert!(ready, "{failure}");
@@ -1262,7 +1262,44 @@ mod tests {
                     rusqlite::params![instance_id.to_string(), database_probe],
                 )
                 .unwrap();
+            // Fill the administrator's active-session budget directly. A
+            // healthy instance must still pass readiness because the probe is
+            // not allowed to issue a login session.
+            let root_id: i64 = connection
+                .query_row("SELECT id FROM users WHERE role = 100 LIMIT 1", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            let now = now_unix();
+            for index in 0..50 {
+                connection
+                    .execute(
+                        "INSERT INTO user_sessions (sid, user_id, version, user_auth_version, status, refresh_hash, previous_valid_until, login_method, created_at, last_active_at, expires_at, revoked_at) VALUES (?1, ?2, 1, 1, 'active', ?3, 0, 'password', ?4, ?4, ?5, 0)",
+                        rusqlite::params![
+                            format!("cap-session-{index}"),
+                            root_id,
+                            "a".repeat(64),
+                            now,
+                            now + 3600
+                        ],
+                    )
+                    .unwrap();
+            }
         }
+        assert_eq!(
+            probe(port, tls_identity.cert_sha256, &password),
+            Ok(()),
+            "readiness must hold with the 50-session active budget full"
+        );
+        let connection = rusqlite::Connection::open(&database).unwrap();
+        let sessions: i64 = connection
+            .query_row("SELECT COUNT(*) FROM user_sessions", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            sessions, 50,
+            "readiness must not issue an additional login session"
+        );
+        drop(connection);
 
         drop(job);
         wait_for_child_exit(&child, &identity);
@@ -1307,7 +1344,7 @@ mod tests {
         );
         let invalid_restart_password = Zeroizing::new(format!("{}-invalid", password.as_str()));
         assert_eq!(
-            login(
+            verify_credential(
                 restart_port,
                 tls_identity.cert_sha256,
                 &invalid_restart_password
@@ -1315,7 +1352,7 @@ mod tests {
             Err(ProbeError::Authentication)
         );
         assert_eq!(
-            login(restart_port, tls_identity.cert_sha256, &password),
+            verify_credential(restart_port, tls_identity.cert_sha256, &password),
             Ok(()),
             "the original administrator credential must remain valid after restart"
         );
@@ -1394,7 +1431,7 @@ mod tests {
         drop(owner_lock);
         assert!(ready, "{failure}");
         println!(
-            "locally verified {} ({}) on 127.0.0.1:{} with an isolated test directory; invalid login rejected",
+            "locally verified {} ({}) on 127.0.0.1:{} with an isolated test directory; invalid credential rejected",
             manifest.version, manifest.executable_sha256, port
         );
     }

@@ -5957,8 +5957,6 @@
     "externalNewApiChannelCount": "渠道数：{{count}}（最多显示 100 个）",
     "externalNewApiChannelEnabled": "已启用",
     "externalNewApiChannelDisabled": "已停用",
-    "externalNewApiEnableChannel": "启用",
-    "externalNewApiDisableChannel": "停用",
     "backendReason": {
       "notAvailable": "此版本未包含通过验收的托管后端。",
       "integrityFailed": "内置后端未通过完整性校验。",

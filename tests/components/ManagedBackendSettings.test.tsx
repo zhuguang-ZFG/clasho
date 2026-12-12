@@ -89,10 +89,17 @@ describe("managed NewAPI settings", () => {
     expect(token).toHaveValue("");
     expect(await screen.findByText("Primary")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", {
+      screen.getByText("workbench.externalNewApiChannelEnabled"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
         name: "workbench.externalNewApiDisableChannel",
       }),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "external_newapi_set_channel_enabled",
+      expect.anything(),
+    );
   });
 
   it.each([

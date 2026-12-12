@@ -5956,8 +5956,6 @@
     "externalNewApiChannelCount": "채널: {{count}}개 (최대 100개 표시)",
     "externalNewApiChannelEnabled": "사용",
     "externalNewApiChannelDisabled": "사용 안 함",
-    "externalNewApiEnableChannel": "사용 설정",
-    "externalNewApiDisableChannel": "사용 중지",
     "backendReason": {
       "notAvailable": "이 빌드에는 승인된 관리형 백엔드가 포함되어 있지 않습니다.",
       "integrityFailed": "번들 백엔드가 무결성 검사를 통과하지 못했습니다.",

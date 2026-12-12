@@ -113,15 +113,6 @@ export async function refreshExternalNewApi(): Promise<ExternalNewApiSnapshot> {
   return parseSnapshot(await invoke("external_newapi_refresh"));
 }
 
-export async function setExternalNewApiChannelEnabled(
-  channelId: number,
-  enabled: boolean,
-): Promise<ExternalNewApiSnapshot> {
-  return parseSnapshot(
-    await invoke("external_newapi_set_channel_enabled", { channelId, enabled }),
-  );
-}
-
 export async function disconnectExternalNewApi(): Promise<ExternalNewApiStatus> {
   return parseStatus(await invoke("external_newapi_disconnect"));
 }
