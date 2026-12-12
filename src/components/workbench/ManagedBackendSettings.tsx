@@ -99,6 +99,7 @@ export function ManagedBackendSettings({
   const [externalModelToken, setExternalModelToken] = useState("");
   const [externalBusy, setExternalBusy] = useState(false);
   const [externalFailed, setExternalFailed] = useState(false);
+  const [externalStatusFailed, setExternalStatusFailed] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!desktop) return;
@@ -114,15 +115,24 @@ export function ManagedBackendSettings({
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
+  const loadExternalStatus = useCallback(async () => {
     if (!desktop) return;
-    void readExternalNewApiStatus()
-      .then((next) => {
-        setExternal(next);
-        if (next.baseUrl) setExternalUrl(next.baseUrl);
-      })
-      .catch(() => setExternalFailed(true));
+    setExternalBusy(true);
+    setExternalStatusFailed(false);
+    try {
+      const next = await readExternalNewApiStatus();
+      setExternal(next);
+      if (next.baseUrl) setExternalUrl(next.baseUrl);
+    } catch {
+      setExternalStatusFailed(true);
+    } finally {
+      setExternalBusy(false);
+    }
   }, [desktop]);
+
+  useEffect(() => {
+    void loadExternalStatus();
+  }, [loadExternalStatus]);
 
   const connectExternal = useCallback(async () => {
     if (!desktop || externalBusy) return;
@@ -139,6 +149,7 @@ export function ManagedBackendSettings({
       setExternalToken("");
       setExternalModelToken("");
       setExternal(await readExternalNewApiStatus());
+      setExternalStatusFailed(false);
     } catch {
       setExternalFailed(true);
       setExternalSnapshot(null);
@@ -259,8 +270,12 @@ export function ManagedBackendSettings({
             </p>
           ) : (
             <>
-              <p role={externalFailed ? "alert" : "status"}>
-                {externalFailed
+              <p
+                role={
+                  externalFailed || externalStatusFailed ? "alert" : "status"
+                }
+              >
+                {externalFailed || externalStatusFailed
                   ? t("workbench.externalNewApiFailed")
                   : externalBusy
                     ? t("common.loading")
@@ -268,6 +283,16 @@ export function ManagedBackendSettings({
                       ? t("workbench.externalNewApiConnected")
                       : t("workbench.externalNewApiNotConnected")}
               </p>
+              {externalStatusFailed && (
+                <button
+                  type="button"
+                  className="wb-action"
+                  disabled={externalBusy}
+                  onClick={() => void loadExternalStatus()}
+                >
+                  {t("common.retry")}
+                </button>
+              )}
               {external?.baseUrl && <p>{external.baseUrl}</p>}
               <label>
                 {t("workbench.externalNewApiUrl")}
