@@ -30,6 +30,74 @@ function status(overrides: Record<string, unknown> = {}) {
 beforeEach(() => invokeMock.mockReset());
 
 describe("managed NewAPI settings", () => {
+  it("disables managed actions while a status retry is pending", async () => {
+    let statusCalls = 0;
+    let resolveRetry: ((value: unknown) => void) | undefined;
+    const retryRead = new Promise<unknown>((resolve) => {
+      resolveRetry = resolve;
+    });
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") {
+        statusCalls += 1;
+        if (statusCalls === 1) return Promise.resolve(status());
+        return retryRead;
+      }
+      if (command === "managed_newapi_start")
+        return Promise.reject(new Error("start failed"));
+      if (command === "external_newapi_status")
+        return Promise.resolve({ configured: false, baseUrl: null });
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    const start = await screen.findByRole("button", {
+      name: /workbench.managedBackendStart/,
+    });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "workbench.snapshotReadError",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    await waitFor(() => expect(start).toBeDisabled());
+
+    await act(async () => {
+      resolveRetry?.(status());
+    });
+    expect(
+      await screen.findByText("workbench.managedBackendStopped"),
+    ).toBeInTheDocument();
+  });
+
+  it("retries a failed managed status read", async () => {
+    let attempts = 0;
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") {
+        attempts += 1;
+        return attempts === 1
+          ? Promise.reject(new Error("status unavailable"))
+          : Promise.resolve(status());
+      }
+      if (command === "external_newapi_status")
+        return Promise.resolve({ configured: false, baseUrl: null });
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "workbench.snapshotReadError",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+
+    expect(
+      await screen.findByText("workbench.managedBackendStopped"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "common.retry" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("retries a failed external status read", async () => {
     let attempts = 0;
     invokeMock.mockImplementation((command: string) => {
