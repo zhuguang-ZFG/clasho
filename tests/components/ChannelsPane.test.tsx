@@ -10,6 +10,7 @@ const managementSnapshot = {
   management: true,
   model: true,
   models: ["authorized-a", "authorized-b"],
+  observedAt: "2026-12-12T00:00:00Z",
   channels: [
     {
       id: 7,
@@ -69,6 +70,9 @@ describe("read-only channels page", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("workbench.externalNewApiChannelCount"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("workbench.externalNewApiObservedAt"),
     ).toBeInTheDocument();
     expect(screen.getByText("gpt-4, gpt-4o")).toBeInTheDocument();
     expect(screen.getByText("default")).toBeInTheDocument();
@@ -148,6 +152,7 @@ describe("read-only channels page", () => {
           management: false,
           model: true,
           models: ["model-only-model"],
+          observedAt: "2026-12-12T00:00:00Z",
           channels: [],
           totalChannels: 0,
           quota: null,

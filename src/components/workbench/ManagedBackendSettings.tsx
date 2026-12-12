@@ -403,6 +403,13 @@ export function ManagedBackendSettings({
                   {externalSnapshot.model && externalSnapshot.models && (
                     <ExternalModelList models={externalSnapshot.models} />
                   )}
+                  <p>
+                    {t("workbench.externalNewApiObservedAt", {
+                      time: new Date(
+                        externalSnapshot.observedAt,
+                      ).toLocaleString(),
+                    })}
+                  </p>
                   {externalSnapshot.management && (
                     <>
                       <p>
