@@ -9,7 +9,16 @@ import { ChannelsPane } from "@/components/workbench/ChannelsPane";
 const managementSnapshot = {
   management: true,
   model: true,
-  channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
+  channels: [
+    {
+      id: 7,
+      name: "Primary",
+      status: 1,
+      channelType: 2,
+      models: ["gpt-4", "gpt-4o"],
+      group: "default",
+    },
+  ],
   totalChannels: 1,
   quota: "123",
   requestsPerMinute: "4",
@@ -60,6 +69,8 @@ describe("read-only channels page", () => {
     expect(
       screen.getByText("workbench.externalNewApiChannelCount"),
     ).toBeInTheDocument();
+    expect(screen.getByText("gpt-4, gpt-4o")).toBeInTheDocument();
+    expect(screen.getByText("default")).toBeInTheDocument();
     expect(
       screen.getByText("workbench.externalNewApiManagementCapability"),
     ).toBeInTheDocument();
@@ -72,6 +83,40 @@ describe("read-only channels page", () => {
     expect(invokeMock).not.toHaveBeenCalledWith(
       "external_newapi_set_channel_enabled",
       expect.anything(),
+    );
+  });
+
+  it("reports auto-disabled channels and unconfirmed metadata", async () => {
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "external_newapi_status")
+        return Promise.resolve({
+          configured: true,
+          baseUrl: "https://newapi.example.test",
+        });
+      if (command === "external_newapi_refresh")
+        return Promise.resolve({
+          ...managementSnapshot,
+          channels: [
+            {
+              id: 8,
+              name: "Backup",
+              status: 3,
+              channelType: 2,
+              models: null,
+              group: null,
+            },
+          ],
+        });
+      return Promise.resolve();
+    });
+    render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
+
+    expect(await screen.findByText("Backup")).toBeInTheDocument();
+    expect(
+      screen.getByText("workbench.externalNewApiChannelAutoDisabled"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("workbench.externalNewApiUnknown")).toHaveLength(
+      2,
     );
   });
 

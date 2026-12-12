@@ -6,6 +6,7 @@ import {
   refreshExternalNewApi,
   type ExternalNewApiSnapshot,
 } from "@/lib/api/externalNewApi";
+import { ExternalChannelList } from "@/components/workbench/ExternalChannelList";
 
 interface ChannelsPaneProps {
   desktop: boolean;
@@ -116,9 +117,15 @@ export function ChannelsPane({
                     <>
                       <p>
                         {t("workbench.externalNewApiUsage", {
-                          quota: snapshot.quota ?? "0",
-                          rpm: snapshot.requestsPerMinute ?? "0",
-                          tpm: snapshot.tokensPerMinute ?? "0",
+                          quota:
+                            snapshot.quota ??
+                            t("workbench.externalNewApiUnknown"),
+                          rpm:
+                            snapshot.requestsPerMinute ??
+                            t("workbench.externalNewApiUnknown"),
+                          tpm:
+                            snapshot.tokensPerMinute ??
+                            t("workbench.externalNewApiUnknown"),
                         })}
                       </p>
                       <p>
@@ -126,18 +133,7 @@ export function ChannelsPane({
                           count: snapshot.totalChannels,
                         })}
                       </p>
-                      <ul>
-                        {snapshot.channels.map((channel) => (
-                          <li key={channel.id}>
-                            <span>{channel.name}</span>{" "}
-                            <span>
-                              {channel.status === 1
-                                ? t("workbench.externalNewApiChannelEnabled")
-                                : t("workbench.externalNewApiChannelDisabled")}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <ExternalChannelList channels={snapshot.channels} />
                     </>
                   ) : (
                     <p>

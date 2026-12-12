@@ -5964,6 +5964,10 @@
     "externalNewApiChannelCount": "Kanäle: {{count}} (bis zu 100 angezeigt)",
     "externalNewApiChannelEnabled": "Aktiviert",
     "externalNewApiChannelDisabled": "Deaktiviert",
+    "externalNewApiChannelAutoDisabled": "Automatisch deaktiviert",
+    "externalNewApiChannelModels": "Modelle",
+    "externalNewApiChannelGroup": "Gruppe",
+    "externalNewApiUnknown": "Unbestätigt",
     "backendReason": {
       "notAvailable": "Dieser Build enthält kein akzeptiertes verwaltetes Backend.",
       "integrityFailed": "Das gebündelte Backend hat seine Integritätsprüfung nicht bestanden.",

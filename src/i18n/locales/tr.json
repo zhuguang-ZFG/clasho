@@ -5964,6 +5964,10 @@
     "externalNewApiChannelCount": "Kanal sayısı: {{count}} (en fazla 100 gösterilir)",
     "externalNewApiChannelEnabled": "Etkin",
     "externalNewApiChannelDisabled": "Devre dışı",
+    "externalNewApiChannelAutoDisabled": "Otomatik devre dışı",
+    "externalNewApiChannelModels": "Modeller",
+    "externalNewApiChannelGroup": "Grup",
+    "externalNewApiUnknown": "Doğrulanmadı",
     "backendReason": {
       "notAvailable": "Bu derleme kabul edilmiş yönetilen arka uç içermiyor.",
       "integrityFailed": "Paketlenmiş arka uç bütünlük denetimini geçemedi.",

@@ -5965,6 +5965,10 @@
     "externalNewApiChannelCount": "Channels: {{count}} (showing up to 100)",
     "externalNewApiChannelEnabled": "Enabled",
     "externalNewApiChannelDisabled": "Disabled",
+    "externalNewApiChannelAutoDisabled": "Auto-disabled",
+    "externalNewApiChannelModels": "Models",
+    "externalNewApiChannelGroup": "Group",
+    "externalNewApiUnknown": "Unconfirmed",
     "backendReason": {
       "notAvailable": "This build does not include an accepted managed backend.",
       "integrityFailed": "The bundled backend failed its integrity check.",

@@ -59,7 +59,16 @@ describe("managed NewAPI settings", () => {
     const snapshot = {
       management: true,
       model: true,
-      channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
+      channels: [
+        {
+          id: 7,
+          name: "Primary",
+          status: 1,
+          channelType: 2,
+          models: ["gpt-4", "gpt-4o"],
+          group: "default",
+        },
+      ],
       totalChannels: 1,
       quota: "123",
       requestsPerMinute: "4",

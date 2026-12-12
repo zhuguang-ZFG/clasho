@@ -16,6 +16,7 @@ import {
   type ExternalNewApiSnapshot,
   type ExternalNewApiStatus,
 } from "@/lib/api/externalNewApi";
+import { ExternalChannelList } from "@/components/workbench/ExternalChannelList";
 
 const STATE_KEY: Record<ManagedNewApiState, string> = {
   unavailable: "workbench.unavailable",
@@ -352,9 +353,15 @@ export function ManagedBackendSettings({
                     <>
                       <p>
                         {t("workbench.externalNewApiUsage", {
-                          quota: externalSnapshot.quota ?? "0",
-                          rpm: externalSnapshot.requestsPerMinute ?? "0",
-                          tpm: externalSnapshot.tokensPerMinute ?? "0",
+                          quota:
+                            externalSnapshot.quota ??
+                            t("workbench.externalNewApiUnknown"),
+                          rpm:
+                            externalSnapshot.requestsPerMinute ??
+                            t("workbench.externalNewApiUnknown"),
+                          tpm:
+                            externalSnapshot.tokensPerMinute ??
+                            t("workbench.externalNewApiUnknown"),
                         })}
                       </p>
                       <p>
@@ -362,18 +369,9 @@ export function ManagedBackendSettings({
                           count: externalSnapshot.totalChannels,
                         })}
                       </p>
-                      <ul>
-                        {externalSnapshot.channels.map((channel) => (
-                          <li key={channel.id}>
-                            <span>{channel.name}</span>{" "}
-                            <span>
-                              {channel.status === 1
-                                ? t("workbench.externalNewApiChannelEnabled")
-                                : t("workbench.externalNewApiChannelDisabled")}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <ExternalChannelList
+                        channels={externalSnapshot.channels}
+                      />
                     </>
                   )}
                 </div>

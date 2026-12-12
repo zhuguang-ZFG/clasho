@@ -5964,6 +5964,10 @@
     "externalNewApiChannelCount": "渠道數：{{count}}（最多顯示 100 個）",
     "externalNewApiChannelEnabled": "已啟用",
     "externalNewApiChannelDisabled": "已停用",
+    "externalNewApiChannelAutoDisabled": "已自動停用",
+    "externalNewApiChannelModels": "模型",
+    "externalNewApiChannelGroup": "分組",
+    "externalNewApiUnknown": "未確認",
     "backendReason": {
       "notAvailable": "此版本未包含通過驗收的託管後端。",
       "integrityFailed": "內建後端未通過完整性校驗。",

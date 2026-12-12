@@ -13,7 +13,16 @@ import {
 const snapshot = {
   management: true,
   model: false,
-  channels: [{ id: 7, name: "Primary", status: 1, channelType: 2 }],
+  channels: [
+    {
+      id: 7,
+      name: "Primary",
+      status: 1,
+      channelType: 2,
+      models: ["gpt-4", "gpt-4o"],
+      group: "default",
+    },
+  ],
   totalChannels: 1,
   quota: "123",
   requestsPerMinute: "4",
@@ -50,6 +59,8 @@ describe("external NewAPI commands", () => {
       name: "Primary",
       status: 1,
       channelType: 2,
+      models: ["gpt-4", "gpt-4o"],
+      group: "default",
     });
     expect(JSON.stringify(result)).not.toContain("key");
   });
@@ -81,6 +92,14 @@ describe("external NewAPI commands", () => {
     );
 
     invokeMock.mockResolvedValue({ ...snapshot, channels: [{ id: "7" }] });
+    await expect(refreshExternalNewApi()).rejects.toThrow(
+      "external_newapi_snapshot_invalid",
+    );
+
+    invokeMock.mockResolvedValue({
+      ...snapshot,
+      channels: [{ ...snapshot.channels[0], models: "gpt-4" }],
+    });
     await expect(refreshExternalNewApi()).rejects.toThrow(
       "external_newapi_snapshot_invalid",
     );

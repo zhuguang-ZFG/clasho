@@ -10,6 +10,8 @@ export interface ExternalNewApiChannel {
   name: string;
   status: 1 | 2 | 3;
   channelType: number;
+  models: string[] | null;
+  group: string | null;
 }
 
 export interface ExternalNewApiSnapshot {
@@ -78,13 +80,26 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
   const channels = value.channels.map((channel) => {
     if (
       !isRecord(channel) ||
-      !hasExactKeys(channel, ["id", "name", "status", "channelType"]) ||
+      !hasExactKeys(channel, [
+        "id",
+        "name",
+        "status",
+        "channelType",
+        "models",
+        "group",
+      ]) ||
       !Number.isSafeInteger(channel.id) ||
       (channel.id as number) <= 0 ||
       typeof channel.name !== "string" ||
       typeof channel.status !== "number" ||
       ![1, 2, 3].includes(channel.status) ||
-      !Number.isSafeInteger(channel.channelType)
+      !Number.isSafeInteger(channel.channelType) ||
+      !(
+        channel.models === null ||
+        (Array.isArray(channel.models) &&
+          channel.models.every((model) => typeof model === "string"))
+      ) ||
+      !(channel.group === null || typeof channel.group === "string")
     ) {
       throw new Error("external_newapi_snapshot_invalid");
     }
@@ -93,6 +108,8 @@ function parseSnapshot(value: unknown): ExternalNewApiSnapshot {
       name: channel.name,
       status: channel.status as 1 | 2 | 3,
       channelType: channel.channelType as number,
+      models: channel.models as string[] | null,
+      group: channel.group as string | null,
     };
   });
   return {
