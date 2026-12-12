@@ -30,6 +30,95 @@ function status(overrides: Record<string, unknown> = {}) {
 beforeEach(() => invokeMock.mockReset());
 
 describe("managed NewAPI settings", () => {
+  it("retries a failed external status read", async () => {
+    let attempts = 0;
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status") {
+        attempts += 1;
+        return attempts === 1
+          ? Promise.reject(new Error("status unavailable"))
+          : Promise.resolve({ configured: false, baseUrl: null });
+      }
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "workbench.externalNewApiFailed",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+
+    expect(
+      await screen.findByText("workbench.externalNewApiNotConnected"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "common.retry" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("clears a failed status read after a successful connect", async () => {
+    let statusAttempts = 0;
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status") return Promise.resolve(status());
+      if (command === "external_newapi_status") {
+        statusAttempts += 1;
+        return statusAttempts === 1
+          ? Promise.reject(new Error("status unavailable"))
+          : Promise.resolve({
+              configured: true,
+              baseUrl: "https://newapi.example.test",
+            });
+      }
+      if (command === "external_newapi_connect")
+        return Promise.resolve({
+          management: true,
+          model: false,
+          models: null,
+          channels: [
+            {
+              id: 7,
+              name: "Primary",
+              status: 1,
+              channelType: 2,
+              models: ["gpt-4"],
+              group: "default",
+            },
+          ],
+          totalChannels: 1,
+          quota: "1",
+          requestsPerMinute: "2",
+          tokensPerMinute: "3",
+        });
+      return Promise.resolve();
+    });
+    render(<ManagedBackendSettings desktop onNavigateToAgent={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.change(
+      await screen.findByLabelText("workbench.externalNewApiUrl"),
+      {
+        target: { value: "https://newapi.example.test" },
+      },
+    );
+    fireEvent.change(
+      screen.getByLabelText("workbench.externalNewApiAccessToken"),
+      { target: { value: "admin-token" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "workbench.externalNewApiConnect" }),
+    );
+
+    expect(
+      await screen.findByText("workbench.externalNewApiConnected"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "common.retry" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Primary")).toBeInTheDocument();
+  });
+
   it("keeps external credentials separate from the managed instance controls", async () => {
     invokeMock.mockImplementation((command: string) => {
       if (command === "managed_newapi_status") return Promise.resolve(status());
