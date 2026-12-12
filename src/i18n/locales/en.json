@@ -5939,6 +5939,8 @@
     "channelsManagementUnavailable": "Management is unavailable. Connect an administrator token to read channels and usage.",
     "managedBackendStart": "Start managed backend",
     "managedBackendStop": "Stop managed backend",
+    "managedBackendInstance": "Instance",
+    "managedBackendLastVerified": "Last verified",
     "managedBackendPort": "Port",
     "managedBackendStopped": "Stopped",
     "managedBackendStarting": "Starting…",

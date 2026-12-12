@@ -5938,6 +5938,8 @@
     "channelsManagementUnavailable": "管理能力不可用。連線管理員存取權杖後可讀取頻道與用量。",
     "managedBackendStart": "啟動代管後端",
     "managedBackendStop": "停止代管後端",
+    "managedBackendInstance": "執行個體",
+    "managedBackendLastVerified": "最近驗證",
     "managedBackendPort": "連接埠",
     "managedBackendStopped": "已停止",
     "managedBackendStarting": "正在啟動…",

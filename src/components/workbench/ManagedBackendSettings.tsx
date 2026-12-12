@@ -271,6 +271,22 @@ export function ManagedBackendSettings({
           </p>
           {reasonKey && <p>{t(reasonKey)}</p>}
           {status?.version && <p>{status.version}</p>}
+          {status?.instanceId && (
+            <p>
+              {t("workbench.managedBackendInstance")}: {status.instanceId}
+            </p>
+          )}
+          {status?.port != null && (
+            <p>
+              {t("workbench.managedBackendPort")}: {status.port}
+            </p>
+          )}
+          {status?.lastVerifiedUnix != null && (
+            <p>
+              {t("workbench.managedBackendLastVerified")}:{" "}
+              {new Date(status.lastVerifiedUnix * 1000).toLocaleString()}
+            </p>
+          )}
           <div className="wb-actions">
             {failed && (
               <button

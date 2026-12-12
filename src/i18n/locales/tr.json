@@ -5938,6 +5938,8 @@
     "channelsManagementUnavailable": "Yönetim kullanılamıyor. Kanalları ve kullanımı okumak için bir yönetici belirteci bağlayın.",
     "managedBackendStart": "Yönetilen arka ucu başlat",
     "managedBackendStop": "Yönetilen arka ucu durdur",
+    "managedBackendInstance": "Örnek",
+    "managedBackendLastVerified": "Son doğrulama",
     "managedBackendPort": "Bağlantı noktası",
     "managedBackendStopped": "Durduruldu",
     "managedBackendStarting": "Başlatılıyor…",

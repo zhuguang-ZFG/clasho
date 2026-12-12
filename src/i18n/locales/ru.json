@@ -5936,6 +5936,8 @@
     "channelsManagementUnavailable": "Управление недоступно. Подключите токен администратора, чтобы читать каналы и использование.",
     "managedBackendStart": "Запустить управляемый бэкенд",
     "managedBackendStop": "Остановить управляемый бэкенд",
+    "managedBackendInstance": "Экземпляр",
+    "managedBackendLastVerified": "Последняя проверка",
     "managedBackendPort": "Порт",
     "managedBackendStopped": "Остановлен",
     "managedBackendStarting": "Запуск…",
