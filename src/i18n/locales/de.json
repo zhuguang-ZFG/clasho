@@ -5938,6 +5938,8 @@
     "channelsManagementUnavailable": "Verwaltung nicht verfügbar. Verbinden Sie ein Administrator-Token, um Kanäle und Nutzung zu lesen.",
     "managedBackendStart": "Verwaltetes Backend starten",
     "managedBackendStop": "Verwaltetes Backend stoppen",
+    "managedBackendInstance": "Instanz",
+    "managedBackendLastVerified": "Zuletzt verifiziert",
     "managedBackendPort": "Port",
     "managedBackendStopped": "Gestoppt",
     "managedBackendStarting": "Startet…",

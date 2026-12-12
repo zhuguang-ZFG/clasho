@@ -555,6 +555,17 @@ describe("managed NewAPI settings", () => {
     });
     await waitFor(() => expect(stop).toBeEnabled());
     expect(
+      screen.getByText(
+        /workbench\.managedBackendInstance: 11111111-2222-3333-4444-555555555555/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/workbench\.managedBackendPort: 49152/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/workbench\.managedBackendLastVerified: /),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole("button", { name: /workbench.managedBackendStart/ }),
     ).toBeDisabled();
   });
