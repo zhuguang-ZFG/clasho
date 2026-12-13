@@ -149,10 +149,17 @@ jobs:
             # The staged marker must keep the product from spawning NewAPI, even
             # when the desktop process is forcibly terminated and launched again.
             function Get-Descendants([int] $ParentId) {
-              $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $ParentId")
-              foreach ($child in $children) {
-                $child
-                Get-Descendants -ParentId ([int]$child.ProcessId)
+              # Iterative walk: the Tauri/WebView2 process tree can be deeper
+              # than PowerShell's call-depth limit.
+              $processes = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name)
+              $queue = [System.Collections.Generic.Queue[int]]::new()
+              $queue.Enqueue($ParentId)
+              while ($queue.Count -gt 0) {
+                $current = $queue.Dequeue()
+                foreach ($child in $processes | Where-Object { $_.ParentProcessId -eq $current }) {
+                  $child
+                  $queue.Enqueue([int]$child.ProcessId)
+                }
               }
             }
             function Start-And-Force-Exit([string] $Path) {
