@@ -6106,7 +6106,12 @@
       },
       "about": {
         "title": "关于",
-        "intro": "Convia 桌面工作台。此设置页尚未提供发行版本与签名构建身份。",
+        "intro": "构建信息来自原生能力快照；此处不提供已签名的发行身份。",
+        "version": "版本",
+        "build": "构建",
+        "channel": "发布通道",
+        "license": "许可证",
+        "notSupplied": "未提供",
         "sources": "桌面底座：CC Switch（MIT）。本地文档阅读器使用 PDF.js、Marked、DOMPurify 等随包组件，各自许可证声明随资源提供。"
       }
     },

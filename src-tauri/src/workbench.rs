@@ -80,6 +80,7 @@ struct Build {
     version: &'static str,
     build_id: Option<&'static str>,
     channel: &'static str,
+    license: &'static str,
 }
 
 #[derive(Serialize)]
@@ -112,6 +113,11 @@ const READER_BUNDLED: bool = false;
 
 static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
     let captured_at = Utc::now();
+    let channel = match option_env!("CLASHO_BUILD_CHANNEL") {
+        Some("preview") => "preview",
+        Some("stable") => "stable",
+        _ => "dev",
+    };
     let unavailable = |reason| ServiceStatus {
         availability: Unavailable::not_in_build(reason),
         since: captured_at,
@@ -195,7 +201,8 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
         app: Build {
             version: env!("CARGO_PKG_VERSION"),
             build_id: option_env!("CLASHO_BUILD_ID"),
-            channel: "dev",
+            channel,
+            license: env!("CARGO_PKG_LICENSE"),
         },
         gateway: unavailable("workbench.gatewayReason"),
         navigation: Navigation {
@@ -246,4 +253,22 @@ pub(crate) fn tray_status_lines(language: &str) -> [String; 1] {
         };
         format!("{name}: {state}")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_exposes_explicit_build_identity() {
+        let value = serde_json::to_value(&*SNAPSHOT).unwrap();
+        let app = value["app"].as_object().unwrap();
+        let mut keys = app.keys().map(String::as_str).collect::<Vec<_>>();
+        keys.sort_unstable();
+        assert_eq!(keys, ["buildId", "channel", "license", "version"]);
+        assert_eq!(app["buildId"], serde_json::Value::Null);
+        assert_eq!(app["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(app["license"], env!("CARGO_PKG_LICENSE"));
+        assert_eq!(app["channel"], SNAPSHOT.app.channel);
+    }
 }

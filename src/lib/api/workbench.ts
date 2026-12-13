@@ -8,14 +8,18 @@ export const workbenchSections = [
 ] as const;
 export type WorkbenchSection = (typeof workbenchSections)[number];
 type GatewayReason = "workbench.gatewayReason";
-export type AreaReason =
-  | "workbench.channelsReason"
-  | "workbench.documentsReason";
+export type AreaReason = "workbench.documentsReason";
 
 export interface WorkbenchSnapshot {
   schemaVersion: 1;
   snapshotId: string;
   dataGeneration: string;
+  app: {
+    version: string;
+    buildId: string | null;
+    channel: "dev" | "preview" | "stable";
+    license: string;
+  };
   geometryEpoch?: number | null;
   commands?: Record<string, { state: "available" | "unavailable" }>;
   gateway: {
@@ -35,11 +39,14 @@ export interface WorkbenchSnapshot {
 }
 
 const areaReasons: Readonly<Partial<Record<WorkbenchSection, AreaReason>>> = {
-  channels: "workbench.channelsReason",
   documents: "workbench.documentsReason",
 };
 
 const SNAPSHOT_WAIT_MS = 1500;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 export function readerGeometryEpoch(snapshot: WorkbenchSnapshot | null) {
   const epoch = snapshot?.geometryEpoch;
@@ -72,6 +79,16 @@ export async function readWorkbenchSnapshot(): Promise<WorkbenchSnapshot> {
       !snapshot.snapshotId ||
       typeof snapshot.dataGeneration !== "string" ||
       !snapshot.dataGeneration ||
+      !isRecord(snapshot.app) ||
+      typeof snapshot.app.version !== "string" ||
+      !snapshot.app.version.trim() ||
+      !(
+        snapshot.app.buildId === null ||
+        typeof snapshot.app.buildId === "string"
+      ) ||
+      !["dev", "preview", "stable"].includes(snapshot.app.channel) ||
+      typeof snapshot.app.license !== "string" ||
+      !snapshot.app.license.trim() ||
       snapshot.gateway?.state !== "unavailable" ||
       snapshot.gateway.reason !== "not_in_build" ||
       snapshot.gateway.explanation !== "workbench.gatewayReason" ||

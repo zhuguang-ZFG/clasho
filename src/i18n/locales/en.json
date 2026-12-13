@@ -6106,7 +6106,12 @@
       },
       "about": {
         "title": "About",
-        "intro": "Convia desktop workbench. A release version and signed build identity are not supplied by this settings view.",
+        "intro": "Build facts come from the native capability snapshot. A signed release identity is not supplied here.",
+        "version": "Version",
+        "build": "Build",
+        "channel": "Release channel",
+        "license": "License",
+        "notSupplied": "Not supplied",
         "sources": "Desktop base: CC Switch (MIT). The local document reader uses PDF.js, Marked, DOMPurify and other bundled components with their own license notices."
       }
     },

@@ -117,6 +117,30 @@ export function WorkbenchSettings({
             ) : (
               <>
                 <p>{t("workbench.settingsGroups.about.intro")}</p>
+                <dl className="wb-facts">
+                  <div>
+                    <dt>{t("workbench.settingsGroups.about.version")}</dt>
+                    <dd>{snapshot?.app?.version ?? t("workbench.unknown")}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("workbench.settingsGroups.about.build")}</dt>
+                    <dd>
+                      {snapshot?.app
+                        ? snapshot.app.buildId?.trim()
+                          ? snapshot.app.buildId
+                          : t("workbench.settingsGroups.about.notSupplied")
+                        : t("workbench.unknown")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t("workbench.settingsGroups.about.channel")}</dt>
+                    <dd>{snapshot?.app?.channel ?? t("workbench.unknown")}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("workbench.settingsGroups.about.license")}</dt>
+                    <dd>{snapshot?.app?.license ?? t("workbench.unknown")}</dd>
+                  </div>
+                </dl>
                 <p>{t("workbench.settingsGroups.about.sources")}</p>
               </>
             )}

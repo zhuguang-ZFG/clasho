@@ -6106,7 +6106,12 @@
       },
       "about": {
         "title": "Hakkında",
-        "intro": "Convia masaüstü çalışma alanı. Bu ayarlar görünümü henüz sürüm ve imzalı derleme kimliği sağlamıyor.",
+        "intro": "Derleme bilgileri yerel yetenek anlık görüntüsünden gelir. İmzalı sürüm kimliği burada sağlanmaz.",
+        "version": "Sürüm",
+        "build": "Derleme",
+        "channel": "Sürüm kanalı",
+        "license": "Lisans",
+        "notSupplied": "Sağlanmadı",
         "sources": "Masaüstü temeli: CC Switch (MIT). Yerel belge okuyucu PDF.js, Marked, DOMPurify ve kendi lisans bildirimleriyle gelen diğer bileşenleri kullanır."
       }
     },

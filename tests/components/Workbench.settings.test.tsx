@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompatibilityEntry } from "@/App";
+import { readWorkbenchSnapshot } from "@/lib/api/workbench";
 import { Workbench } from "@/components/workbench/Workbench";
 import { WorkbenchSettings } from "@/components/workbench/WorkbenchSettings";
 
@@ -102,6 +103,12 @@ describe("workbench settings directory", () => {
           schemaVersion: 1,
           snapshotId: "build-snapshot",
           dataGeneration: "build-generation",
+          app: {
+            version: "4.0.48",
+            buildId: null,
+            channel: "dev",
+            license: "MIT",
+          },
           gateway: {
             state: "unavailable",
             reason: "not_in_build",
@@ -119,6 +126,18 @@ describe("workbench settings directory", () => {
     ).toHaveLength(1);
     expect(
       within(diagnostics).queryByText("workbench.unknown"),
+    ).not.toBeInTheDocument();
+    const about = screen.getByRole("region", {
+      name: "workbench.settingsGroups.about.title",
+    });
+    expect(within(about).getByText("4.0.48")).toBeVisible();
+    expect(within(about).getByText("dev")).toBeVisible();
+    expect(within(about).getByText("MIT")).toBeVisible();
+    expect(
+      within(about).getByText("workbench.settingsGroups.about.notSupplied"),
+    ).toBeVisible();
+    expect(
+      within(about).queryByText("workbench.unknown"),
     ).not.toBeInTheDocument();
     expect(native.invoke).not.toHaveBeenCalled();
   });
@@ -262,6 +281,116 @@ describe("workbench settings directory", () => {
     });
     expect(within(diagnostics).getAllByText("workbench.unknown")).toHaveLength(
       1,
+    );
+  });
+});
+
+const buildFacts = {
+  version: "4.0.48",
+  buildId: null,
+  channel: "dev",
+  license: "MIT",
+};
+
+function snapshot(overrides: Record<string, unknown> = {}) {
+  return {
+    schemaVersion: 1,
+    snapshotId: "snapshot-1",
+    dataGeneration: "generation-1",
+    app: buildFacts,
+    gateway: {
+      state: "unavailable",
+      reason: "not_in_build",
+      explanation: "workbench.gatewayReason",
+    },
+    navigation: {
+      activeSection: "agent",
+      sections: [
+        {
+          id: "agent",
+          label: "workbench.agent",
+          availability: "available",
+          reason: null,
+        },
+        {
+          id: "channels",
+          label: "workbench.channels",
+          availability: "available",
+          reason: null,
+        },
+        {
+          id: "documents",
+          label: "workbench.documents",
+          availability: "unavailable",
+          reason: "workbench.documentsReason",
+        },
+        {
+          id: "settings",
+          label: "workbench.settings",
+          availability: "available",
+          reason: null,
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+describe("workbench snapshot build facts", () => {
+  it("accepts and returns the native build identity", async () => {
+    native.invoke.mockResolvedValue(snapshot());
+
+    await expect(readWorkbenchSnapshot()).resolves.toMatchObject({
+      app: buildFacts,
+    });
+  });
+
+  it("accepts the shipped bundled-reader shape", async () => {
+    const bundled = snapshot({
+      geometryEpoch: 3,
+      commands: { "reader.mount": { state: "available" } },
+    });
+    bundled.navigation.sections[2] = {
+      id: "documents",
+      label: "workbench.documents",
+      availability: "available",
+      reason: null,
+    };
+    native.invoke.mockResolvedValue(bundled);
+
+    await expect(readWorkbenchSnapshot()).resolves.toMatchObject({
+      geometryEpoch: 3,
+    });
+  });
+
+  it("rejects an available reader mount without a geometry epoch", async () => {
+    const inconsistent = snapshot({
+      commands: { "reader.mount": { state: "available" } },
+    });
+    inconsistent.navigation.sections[2] = {
+      id: "documents",
+      label: "workbench.documents",
+      availability: "available",
+      reason: null,
+    };
+    native.invoke.mockResolvedValue(inconsistent);
+
+    await expect(readWorkbenchSnapshot()).rejects.toThrow(
+      "workbench_snapshot_unsupported",
+    );
+  });
+
+  it.each([
+    ["missing app", undefined],
+    ["empty version", { ...buildFacts, version: " " }],
+    ["non-string build id", { ...buildFacts, buildId: 7 }],
+    ["unknown channel", { ...buildFacts, channel: "beta" }],
+    ["empty license", { ...buildFacts, license: "" }],
+  ])("rejects a snapshot with %s", async (_name, build) => {
+    native.invoke.mockResolvedValue(snapshot({ app: build }));
+
+    await expect(readWorkbenchSnapshot()).rejects.toThrow(
+      "workbench_snapshot_unsupported",
     );
   });
 });
