@@ -139,16 +139,13 @@ pub async fn open_zip_file_dialog<R: tauri::Runtime>(
 
 fn preview_error_code(error: AppError) -> &'static str {
     match error {
-        AppError::Localized { key, .. }
-            if matches!(
-                key,
+        AppError::Localized {
+            key:
                 "backup.sql.invalid_format"
-                    | "backup.sql.invalid_schema"
-                    | "backup.sql.disallowed_schema_objects"
-            ) =>
-        {
-            "legacy_import_unsupported"
-        }
+                | "backup.sql.invalid_schema"
+                | "backup.sql.disallowed_schema_objects",
+            ..
+        } => "legacy_import_unsupported",
         AppError::Localized {
             key: "backup.sql.too_large",
             ..
