@@ -209,10 +209,10 @@ index 4342500..23e99fb 100644
  	t.Setenv("SESSION_COOKIE_SECURE", "")
 diff --git a/controller/managed_channel.go b/controller/managed_channel.go
 new file mode 100644
-index 0000000..ddb1057
+index 0000000..170a9cb
 --- /dev/null
 +++ b/controller/managed_channel.go
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,163 @@
 +package controller
 +
 +import (
@@ -220,6 +220,7 @@ index 0000000..ddb1057
 +
 +	"github.com/QuantumNous/new-api/common"
 +	"github.com/QuantumNous/new-api/model"
++	"github.com/QuantumNous/new-api/service"
 +
 +	"github.com/gin-gonic/gin"
 +)
@@ -239,6 +240,12 @@ index 0000000..ddb1057
 +	Password  string `json:"password"`
 +	ChannelID int    `json:"channelId"`
 +	Status    int    `json:"status"`
++}
++
++type managedChannelDeleteRequest struct {
++	Username  string `json:"username"`
++	Password  string `json:"password"`
++	ChannelID int    `json:"channelId"`
 +}
 +
 +type managedChannelView struct {
@@ -327,12 +334,54 @@ index 0000000..ddb1057
 +		},
 +	})
 +}
++
++// ManagedChannelDelete removes one channel with the same cleanup as the
++// dashboard delete (credential revocation, cache and proxy invalidation,
++// websocket close), then reads the row back: success means it is gone.
++func ManagedChannelDelete(c *gin.Context) {
++	var request managedChannelDeleteRequest
++	if err := c.ShouldBindJSON(&request); err != nil ||
++		request.Username == "" || request.Password == "" {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	if !requireManagedRoot(c, request.Username, request.Password) {
++		return
++	}
++	if request.ChannelID <= 0 {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	existing, err := model.GetChannelById(request.ChannelID, true)
++	if err != nil || existing == nil {
++		c.JSON(http.StatusNotFound, gin.H{"success": false})
++		return
++	}
++	if err := existing.Delete(); err != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	service.RevokeDeletedChannelCredentials([]*model.Channel{existing})
++	model.InitChannelCache()
++	service.InvalidateProxyClient(existing.GetSetting().Proxy)
++	closeActiveChannelWebSockets([]int{request.ChannelID})
++	if _, err := model.GetChannelById(request.ChannelID, false); err == nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{
++		"success": true,
++		"data": gin.H{
++			"deleted": true,
++		},
++	})
++}
 diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
 new file mode 100644
-index 0000000..d4c4625
+index 0000000..a27a66c
 --- /dev/null
 +++ b/controller/managed_channel_test.go
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,166 @@
 +package controller
 +
 +import (
@@ -356,6 +405,7 @@ index 0000000..d4c4625
 +	router := gin.New()
 +	router.POST("/api/convia/channels", ManagedChannelList)
 +	router.POST("/api/convia/channel/status", ManagedChannelSetStatus)
++	router.POST("/api/convia/channel/delete", ManagedChannelDelete)
 +	return router
 +}
 +
@@ -455,6 +505,44 @@ index 0000000..d4c4625
 +	require.Equal(t, http.StatusNotFound,
 +		postManagedChannel(t, router, "/api/convia/channels", `{`+creds+`}`).Code)
 +	common.SetManagedMode(true)
++}
++
++func TestManagedChannelDeleteRequiresRootAndReadsBack(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++	require.NoError(t, model.DB.Create(&model.Channel{
++		Name: "alpha", Key: "sk-secret-alpha", Status: common.ChannelStatusEnabled,
++		Type: 1, Group: "default",
++	}).Error)
++
++	var root model.User
++	require.NoError(t, model.DB.Where("role = ?", common.RoleRootUser).First(&root).Error)
++	var stored model.Channel
++	require.NoError(t, model.DB.Where("name = ?", "alpha").First(&stored).Error)
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	body := `{` + creds + `,"channelId":` + itoa(stored.Id) + `}`
++
++	require.Equal(t, http.StatusUnauthorized,
++		postManagedChannel(t, router, "/api/convia/channel/delete", `{"username":"convia-root","password":"WrongSecret123","channelId":`+itoa(stored.Id)+`}`).Code)
++
++	recorder := postManagedChannel(t, router, "/api/convia/channel/delete", body)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.Contains(t, recorder.Body.String(), `"deleted":true`)
++	_, err := model.GetChannelById(stored.Id, false)
++	require.Error(t, err, "channel must be gone after managed delete")
++
++	// A second delete is a definitive not-found, not a silent success.
++	require.Equal(t, http.StatusNotFound,
++		postManagedChannel(t, router, "/api/convia/channel/delete", body).Code)
++	require.Equal(t, http.StatusBadRequest,
++		postManagedChannel(t, router, "/api/convia/channel/delete", `{`+creds+`,"channelId":0}`).Code)
++
++	count, err := model.CountActiveUserSessions(root.Id, time.Now().Unix())
++	require.NoError(t, err)
++	require.Zero(t, count, "managed channel delete must not issue a login session")
 +}
 +
 +func itoa(v int) string {
@@ -1998,30 +2086,32 @@ index c4d7997..cf731d4 100644
 +	return &setup, nil
 +}
 diff --git a/router/access_token_scope_test.go b/router/access_token_scope_test.go
-index d7e637e..cc31697 100644
+index d7e637e..b430cf4 100644
 --- a/router/access_token_scope_test.go
 +++ b/router/access_token_scope_test.go
-@@ -28,6 +28,9 @@ var accessTokenExemptRoutes = []string{
+@@ -28,6 +28,10 @@ var accessTokenExemptRoutes = []string{
  	"GET /api/setup",
  	"POST /api/setup",
  	"GET /api/status",
 +	"POST /api/convia/probe",
 +	"POST /api/convia/channels",
 +	"POST /api/convia/channel/status",
++	"POST /api/convia/channel/delete",
  	"GET /api/uptime/status",
  	"GET /api/notice",
  	"GET /api/user-agreement",
 diff --git a/router/api-router.go b/router/api-router.go
-index 46195c2..23b8ab9 100644
+index 46195c2..bea7ee3 100644
 --- a/router/api-router.go
 +++ b/router/api-router.go
-@@ -26,6 +26,9 @@ func SetApiRouter(router *gin.Engine) {
+@@ -26,6 +26,10 @@ func SetApiRouter(router *gin.Engine) {
  		apiRouter.GET("/setup", controller.GetSetup)
  		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
  		apiRouter.GET("/status", controller.GetStatus)
 +		apiRouter.POST("/convia/probe", anonymousRequestBodyLimit, controller.ManagedProbe)
 +		apiRouter.POST("/convia/channels", anonymousRequestBodyLimit, controller.ManagedChannelList)
 +		apiRouter.POST("/convia/channel/status", anonymousRequestBodyLimit, controller.ManagedChannelSetStatus)
++		apiRouter.POST("/convia/channel/delete", anonymousRequestBodyLimit, controller.ManagedChannelDelete)
  		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
  		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
  		apiRouter.GET("/status/test", middleware.AdminAuth(), controller.TestStatus)

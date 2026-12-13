@@ -1836,6 +1836,8 @@ pub fn run() {
             managed_channels::managed_channel_list,
             managed_channels::managed_channel_register_intent,
             managed_channels::managed_channel_apply_operation,
+            managed_channels::managed_channel_register_delete_intent,
+            managed_channels::managed_channel_apply_delete_operation,
             commands::managed_newapi::managed_newapi_status,
             commands::managed_newapi::managed_newapi_start,
             commands::managed_newapi::managed_newapi_stop,
