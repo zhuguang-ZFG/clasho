@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{webview::Webview, State};
 
-use crate::managed_newapi::{ManagedBackend, ManagedChannel};
+use crate::managed_newapi::{ManagedBackend, ManagedChannel, ManagedChannelCreate};
 
 pub(crate) const CHANNEL_STATUS_ENABLED: i64 = 1;
 pub(crate) const CHANNEL_STATUS_MANUALLY_DISABLED: i64 = 2;
@@ -27,6 +27,22 @@ pub(crate) struct ManagedChannelView {
     #[serde(rename = "type")]
     pub channel_type: i64,
     pub group: String,
+    pub models: String,
+    pub base_url: String,
+}
+
+/// Creation fields bound into the operation digest. The channel key is
+/// deliberately absent: it is never persisted in the ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManagedChannelCreateFields {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub channel_type: i64,
+    pub group: String,
+    pub models: Vec<String>,
+    pub base_url: String,
+    pub status: i64,
 }
 
 impl From<ManagedChannel> for ManagedChannelView {
@@ -37,6 +53,8 @@ impl From<ManagedChannel> for ManagedChannelView {
             status: channel.status,
             channel_type: channel.channel_type,
             group: channel.group,
+            models: channel.models,
+            base_url: channel.base_url,
         }
     }
 }
@@ -65,6 +83,12 @@ pub(crate) trait ChannelStatusClient {
     fn list_channels(&self) -> Result<Vec<ManagedChannel>, &'static str>;
     fn set_channel_status(&self, channel_id: i64, status: i64) -> Result<i64, &'static str>;
     fn delete_channel(&self, channel_id: i64) -> Result<(), &'static str>;
+    fn create_channel(
+        &self,
+        client_token: &str,
+        fields: &ManagedChannelCreateFields,
+        key: &str,
+    ) -> Result<ManagedChannel, &'static str>;
 }
 
 impl ChannelStatusClient for ManagedBackend {
@@ -78,6 +102,26 @@ impl ChannelStatusClient for ManagedBackend {
 
     fn delete_channel(&self, channel_id: i64) -> Result<(), &'static str> {
         self.managed_channel_delete(channel_id)
+    }
+
+    fn create_channel(
+        &self,
+        client_token: &str,
+        fields: &ManagedChannelCreateFields,
+        key: &str,
+    ) -> Result<ManagedChannel, &'static str> {
+        self.managed_channel_create(
+            client_token,
+            &ManagedChannelCreate {
+                name: fields.name.clone(),
+                channel_type: fields.channel_type,
+                group: fields.group.clone(),
+                models: fields.models.clone(),
+                base_url: fields.base_url.clone(),
+                key: key.to_string(),
+                status: fields.status,
+            },
+        )
     }
 }
 
@@ -287,6 +331,44 @@ fn reconcile_channel_deleted<C: ChannelStatusClient>(
     }
 }
 
+fn dispatch_channel_delete<C: ChannelStatusClient>(
+    config_root: &Path,
+    client: &C,
+    operation_id: &str,
+    channel_id: i64,
+) -> Result<ManagedChannelDeleteResult, String> {
+    crate::operation_identity::mark_submitted(config_root, operation_id)
+        .map_err(|error| error.code().to_string())?;
+    match client.delete_channel(channel_id) {
+        Ok(()) => {
+            if crate::operation_identity::mark_applied(
+                config_root,
+                operation_id,
+                &format!("managed-channel:{channel_id}:deleted"),
+            )
+            .is_err()
+            {
+                return Err("operation_outcome_unknown".to_string());
+            }
+            Ok(ManagedChannelDeleteResult {
+                channel_id,
+                deleted: true,
+            })
+        }
+        Err("managed_backend_rejected") => {
+            match crate::operation_identity::mark_rejected(config_root, operation_id) {
+                Ok(_) => Err("managed_backend_rejected".to_string()),
+                Err(_) => {
+                    let _ =
+                        crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+                    Err("operation_outcome_unknown".to_string())
+                }
+            }
+        }
+        Err(_) => reconcile_channel_deleted(config_root, client, operation_id, channel_id),
+    }
+}
+
 fn apply_channel_delete_at<C: ChannelStatusClient>(
     config_root: &Path,
     client: &C,
@@ -331,13 +413,18 @@ fn apply_channel_delete_at<C: ChannelStatusClient>(
         crate::operation_identity::OperationState::Rejected => {
             Err("operation_conflict".to_string())
         }
-        crate::operation_identity::OperationState::Registered
-        | crate::operation_identity::OperationState::Submitted
+        crate::operation_identity::OperationState::Registered => {
+            dispatch_channel_delete(config_root, client, operation_id, channel_id)
+        }
+        crate::operation_identity::OperationState::Submitted
         | crate::operation_identity::OperationState::OutcomeUnknown => {
-            crate::operation_identity::mark_submitted(config_root, operation_id)
-                .map_err(|error| error.code().to_string())?;
-            match client.delete_channel(channel_id) {
-                Ok(()) => {
+            // A previous dispatch may already have deleted the channel:
+            // read back before writing again. Absent proves completion;
+            // still present proves the earlier attempt did not land, so
+            // dispatching now completes the original operation instead of
+            // resending blind. A failed read-back never dispatches.
+            match client.list_channels() {
+                Ok(channels) if !channels.iter().any(|channel| channel.id == channel_id) => {
                     if crate::operation_identity::mark_applied(
                         config_root,
                         operation_id,
@@ -352,19 +439,235 @@ fn apply_channel_delete_at<C: ChannelStatusClient>(
                         deleted: true,
                     })
                 }
-                Err("managed_backend_rejected") => {
-                    match crate::operation_identity::mark_rejected(config_root, operation_id) {
-                        Ok(_) => Err("managed_backend_rejected".to_string()),
-                        Err(_) => {
-                            let _ = crate::operation_identity::mark_outcome_unknown(
-                                config_root,
-                                operation_id,
-                            );
-                            Err("operation_outcome_unknown".to_string())
-                        }
-                    }
+                Ok(_) => dispatch_channel_delete(config_root, client, operation_id, channel_id),
+                Err(_) => {
+                    let _ =
+                        crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+                    Err("operation_outcome_unknown".to_string())
                 }
-                Err(_) => reconcile_channel_deleted(config_root, client, operation_id, channel_id),
+            }
+        }
+    }
+}
+
+const CREATE_SUBJECT: &str = "channel-create";
+
+fn create_digest(fields: &ManagedChannelCreateFields) -> String {
+    // Versioned JSON encoding: separator-free, so field boundaries cannot
+    // collide across name/models/base_url the way a joined string could.
+    let payload = serde_json::json!({
+        "v": 1,
+        "name": fields.name,
+        "type": fields.channel_type,
+        "group": fields.group,
+        "models": fields.models,
+        "baseUrl": fields.base_url,
+        "status": fields.status,
+    });
+    let mut hasher = Sha256::new();
+    hasher.update(b"clasho-managed-channel-create-v1");
+    hasher.update(serde_json::to_vec(&payload).expect("create digest payload must serialize"));
+    format!("{:x}", hasher.finalize())
+}
+
+fn validate_create_fields(fields: &ManagedChannelCreateFields) -> bool {
+    !fields.name.trim().is_empty()
+        && fields.channel_type > 0
+        && valid_target_status(fields.status)
+        && !fields.models.is_empty()
+        && fields.models.iter().all(|model| !model.trim().is_empty())
+}
+
+fn create_fields_match(view: &ManagedChannel, fields: &ManagedChannelCreateFields) -> bool {
+    view.name == fields.name
+        && view.channel_type == fields.channel_type
+        && view.group == fields.group
+        && view.models == fields.models.join(",")
+        && view.base_url == fields.base_url
+        && view.status == fields.status
+}
+
+fn register_channel_create_intent_at(
+    config_root: &Path,
+    fields: &ManagedChannelCreateFields,
+    intent_key: &str,
+) -> Result<String, String> {
+    if !validate_create_fields(fields) {
+        return Err("invalid_channel_create".to_string());
+    }
+    crate::operation_identity::register_intent(
+        config_root,
+        intent_key,
+        crate::operation_identity::KIND_MANAGED_CHANNEL_CREATE,
+        CREATE_SUBJECT,
+        &create_digest(fields),
+    )
+    .map(|record| record.operation_id)
+    .map_err(|error| error.code().to_string())
+}
+
+fn mark_create_applied(
+    config_root: &Path,
+    operation_id: &str,
+    channel_id: i64,
+) -> Result<(), String> {
+    crate::operation_identity::mark_applied(
+        config_root,
+        operation_id,
+        &format!("managed-channel:{channel_id}"),
+    )
+    .map(|_| ())
+    .map_err(|_| "operation_outcome_unknown".to_string())
+}
+
+fn finish_create_rejected(
+    config_root: &Path,
+    operation_id: &str,
+) -> Result<ManagedChannelView, String> {
+    match crate::operation_identity::mark_rejected(config_root, operation_id) {
+        Ok(_) => Err("managed_backend_rejected".to_string()),
+        Err(_) => {
+            let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+            Err("operation_outcome_unknown".to_string())
+        }
+    }
+}
+
+fn finish_create_unknown(
+    config_root: &Path,
+    operation_id: &str,
+) -> Result<ManagedChannelView, String> {
+    let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+    Err("operation_outcome_unknown".to_string())
+}
+
+fn dispatch_channel_create<C: ChannelStatusClient>(
+    config_root: &Path,
+    client: &C,
+    operation_id: &str,
+    client_token: &str,
+    fields: &ManagedChannelCreateFields,
+    key: &str,
+) -> Result<ManagedChannelView, String> {
+    crate::operation_identity::mark_submitted(config_root, operation_id)
+        .map_err(|error| error.code().to_string())?;
+    match client.create_channel(client_token, fields, key) {
+        Ok(view) if create_fields_match(&view, fields) => {
+            mark_create_applied(config_root, operation_id, view.id)?;
+            Ok(view.into())
+        }
+        Ok(_) => {
+            let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+            Err("operation_outcome_unknown".to_string())
+        }
+        Err("managed_backend_rejected") => finish_create_rejected(config_root, operation_id),
+        Err(_) => match client.create_channel(client_token, fields, "") {
+            Ok(view) if create_fields_match(&view, fields) => {
+                mark_create_applied(config_root, operation_id, view.id)?;
+                Ok(view.into())
+            }
+            Ok(_) => finish_create_unknown(config_root, operation_id),
+            // The token is definitively absent, so the first attempt never
+            // landed: dispatching with the key completes the operation.
+            Err("managed_channel_key_required") => {
+                match client.create_channel(client_token, fields, key) {
+                    Ok(view) if create_fields_match(&view, fields) => {
+                        mark_create_applied(config_root, operation_id, view.id)?;
+                        Ok(view.into())
+                    }
+                    Ok(_) => finish_create_unknown(config_root, operation_id),
+                    Err("managed_backend_rejected") => {
+                        finish_create_rejected(config_root, operation_id)
+                    }
+                    Err(_) => finish_create_unknown(config_root, operation_id),
+                }
+            }
+            Err(_) => finish_create_unknown(config_root, operation_id),
+        },
+    }
+}
+
+fn apply_channel_create_at<C: ChannelStatusClient>(
+    config_root: &Path,
+    client: &C,
+    operation_id: &str,
+    fields: &ManagedChannelCreateFields,
+    key: &str,
+) -> Result<ManagedChannelView, String> {
+    let record = crate::operation_identity::load_operation(config_root, operation_id)
+        .map_err(|error| error.code().to_string())?;
+    if record.kind != crate::operation_identity::KIND_MANAGED_CHANNEL_CREATE
+        || record.subject != CREATE_SUBJECT
+        || record.input_digest != create_digest(fields)
+    {
+        return Err("operation_conflict".to_string());
+    }
+    if matches!(
+        record.state,
+        crate::operation_identity::OperationState::Registered
+            | crate::operation_identity::OperationState::Submitted
+            | crate::operation_identity::OperationState::OutcomeUnknown
+    ) && crate::operation_identity::has_live_operation(
+        config_root,
+        crate::operation_identity::KIND_MANAGED_CHANNEL_CREATE,
+        CREATE_SUBJECT,
+        operation_id,
+    )
+    .map_err(|error| error.code().to_string())?
+    {
+        return Err("operation_locked".to_string());
+    }
+    let client_token = record.intent_key.clone();
+
+    match record.state {
+        crate::operation_identity::OperationState::Applied => {
+            match client.create_channel(&client_token, fields, "") {
+                Ok(view) if create_fields_match(&view, fields) => Ok(view.into()),
+                Ok(_) => Err("operation_conflict".to_string()),
+                Err(_) => Err("operation_outcome_unknown".to_string()),
+            }
+        }
+        crate::operation_identity::OperationState::Rejected => {
+            Err("operation_conflict".to_string())
+        }
+        crate::operation_identity::OperationState::Registered => dispatch_channel_create(
+            config_root,
+            client,
+            operation_id,
+            &client_token,
+            fields,
+            key,
+        ),
+        crate::operation_identity::OperationState::Submitted
+        | crate::operation_identity::OperationState::OutcomeUnknown => {
+            // Reconcile by token replay before any new dispatch: the
+            // backend returns the existing channel without needing the
+            // key. Only a definitive key-required answer proves the
+            // earlier attempt never created it, so dispatching with the
+            // (possibly re-entered) key completes the original operation.
+            match client.create_channel(&client_token, fields, "") {
+                Ok(view) if create_fields_match(&view, fields) => {
+                    mark_create_applied(config_root, operation_id, view.id)?;
+                    Ok(view.into())
+                }
+                Ok(_) => {
+                    let _ =
+                        crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+                    Err("operation_outcome_unknown".to_string())
+                }
+                Err("managed_channel_key_required") => dispatch_channel_create(
+                    config_root,
+                    client,
+                    operation_id,
+                    &client_token,
+                    fields,
+                    key,
+                ),
+                Err(_) => {
+                    let _ =
+                        crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+                    Err("operation_outcome_unknown".to_string())
+                }
             }
         }
     }
@@ -454,6 +757,38 @@ pub(crate) fn managed_channel_apply_delete_operation(
     )
 }
 
+/// Register one explicit channel-create intent before any backend write.
+#[tauri::command]
+pub(crate) fn managed_channel_register_create_intent(
+    webview: Webview,
+    input: ManagedChannelCreateFields,
+    intent_key: String,
+) -> Result<ManagedChannelIntent, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    register_channel_create_intent_at(&crate::config::get_app_config_dir(), &input, &intent_key)
+        .map(|operation_id| ManagedChannelIntent { operation_id })
+}
+
+/// Create the channel bound to a registered intent. The key is used only
+/// for this dispatch; retries reconcile by client token without it.
+#[tauri::command]
+pub(crate) fn managed_channel_apply_create_operation(
+    webview: Webview,
+    backend: State<'_, Arc<ManagedBackend>>,
+    operation_id: String,
+    input: ManagedChannelCreateFields,
+    key: String,
+) -> Result<ManagedChannelView, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    apply_channel_create_at(
+        &crate::config::get_app_config_dir(),
+        backend.as_ref(),
+        &operation_id,
+        &input,
+        &key,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -467,6 +802,8 @@ mod tests {
         set_calls: StdMutex<Vec<(i64, i64)>>,
         delete_result: Result<(), &'static str>,
         delete_calls: StdMutex<Vec<i64>>,
+        create_results: StdMutex<std::collections::VecDeque<Result<ManagedChannel, &'static str>>>,
+        create_calls: StdMutex<Vec<bool>>,
     }
 
     impl FakeClient {
@@ -480,6 +817,8 @@ mod tests {
                 set_calls: StdMutex::new(Vec::new()),
                 delete_result: Err("managed_backend_unavailable"),
                 delete_calls: StdMutex::new(Vec::new()),
+                create_results: StdMutex::new(std::collections::VecDeque::new()),
+                create_calls: StdMutex::new(Vec::new()),
             }
         }
         fn channel(status: i64) -> ManagedChannel {
@@ -489,6 +828,29 @@ mod tests {
                 status,
                 channel_type: 1,
                 group: "default".to_string(),
+                models: "gpt-4".to_string(),
+                base_url: "https://upstream.test".to_string(),
+            }
+        }
+        fn created_channel() -> ManagedChannel {
+            ManagedChannel {
+                id: 42,
+                name: "alpha".to_string(),
+                status: 1,
+                channel_type: 1,
+                group: "default".to_string(),
+                models: "gpt-4".to_string(),
+                base_url: "https://upstream.test".to_string(),
+            }
+        }
+        fn create_fields() -> ManagedChannelCreateFields {
+            ManagedChannelCreateFields {
+                name: "alpha".to_string(),
+                channel_type: 1,
+                group: "default".to_string(),
+                models: vec!["gpt-4".to_string()],
+                base_url: "https://upstream.test".to_string(),
+                status: 1,
             }
         }
     }
@@ -507,6 +869,19 @@ mod tests {
         fn delete_channel(&self, channel_id: i64) -> Result<(), &'static str> {
             self.delete_calls.lock().unwrap().push(channel_id);
             self.delete_result
+        }
+        fn create_channel(
+            &self,
+            _client_token: &str,
+            _fields: &ManagedChannelCreateFields,
+            key: &str,
+        ) -> Result<ManagedChannel, &'static str> {
+            self.create_calls.lock().unwrap().push(key.is_empty());
+            self.create_results
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Err("managed_backend_unavailable"))
         }
     }
 
@@ -668,6 +1043,340 @@ mod tests {
         assert_eq!(
             register_channel_delete_intent_at(config.path(), 0, "intent-channel-0014").unwrap_err(),
             "invalid_channel_id"
+        );
+    }
+
+    fn register_delete_unknown(config: &Path, intent_key: &str) -> String {
+        let operation_id = register_channel_delete_intent_at(config, 7, intent_key).unwrap();
+        crate::operation_identity::mark_submitted(config, &operation_id).unwrap();
+        crate::operation_identity::mark_outcome_unknown(config, &operation_id).unwrap();
+        operation_id
+    }
+
+    #[test]
+    fn recovery_unknown_absent_never_redispatches() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Ok(vec![]), Ok(1));
+        client.delete_result = Err("managed_backend_unavailable");
+        let operation_id = register_delete_unknown(config.path(), "intent-channel-0020");
+
+        let result = apply_channel_delete_at(config.path(), &client, &operation_id, 7).unwrap();
+        assert!(result.deleted);
+        assert!(client.delete_calls.lock().unwrap().is_empty());
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+    }
+
+    #[test]
+    fn recovery_unknown_present_dispatches_once() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Ok(vec![FakeClient::channel(1)]), Ok(1));
+        client.delete_result = Ok(());
+        let operation_id = register_delete_unknown(config.path(), "intent-channel-0021");
+
+        let result = apply_channel_delete_at(config.path(), &client, &operation_id, 7).unwrap();
+        assert!(result.deleted);
+        assert_eq!(*client.delete_calls.lock().unwrap(), vec![7]);
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+    }
+
+    #[test]
+    fn recovery_unknown_list_failure_never_dispatches() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Err("managed_backend_unavailable"), Ok(1));
+        client.delete_result = Ok(());
+        let operation_id = register_delete_unknown(config.path(), "intent-channel-0022");
+
+        assert_eq!(
+            apply_channel_delete_at(config.path(), &client, &operation_id, 7).unwrap_err(),
+            "operation_outcome_unknown"
+        );
+        assert!(client.delete_calls.lock().unwrap().is_empty());
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::OutcomeUnknown
+        );
+    }
+
+    #[test]
+    fn create_records_applied_after_field_readback() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(FakeClient::created_channel()));
+        let fields = FakeClient::create_fields();
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0030")
+                .unwrap();
+
+        let view =
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap();
+        assert_eq!(view.id, 42);
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+        assert_eq!(*client.create_calls.lock().unwrap(), vec![false]);
+
+        // Retry reconciles by token replay: no key needed, no second Applied write.
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(FakeClient::created_channel()));
+        let retry =
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "").unwrap();
+        assert_eq!(retry.id, 42);
+        assert_eq!(*client.create_calls.lock().unwrap(), vec![false, true]);
+    }
+
+    #[test]
+    fn create_transport_failure_reconciles_by_token_replay() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_backend_unavailable"));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(FakeClient::created_channel()));
+        let fields = FakeClient::create_fields();
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0031")
+                .unwrap();
+
+        let view =
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap();
+        assert_eq!(view.id, 42);
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+        assert_eq!(*client.create_calls.lock().unwrap(), vec![false, true]);
+    }
+
+    #[test]
+    fn create_recovery_dispatches_only_after_key_required_proves_absent() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_channel_key_required"));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(FakeClient::created_channel()));
+        let fields = FakeClient::create_fields();
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0032")
+                .unwrap();
+        crate::operation_identity::mark_submitted(config.path(), &operation_id).unwrap();
+        crate::operation_identity::mark_outcome_unknown(config.path(), &operation_id).unwrap();
+
+        let view =
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap();
+        assert_eq!(view.id, 42);
+        assert_eq!(*client.create_calls.lock().unwrap(), vec![true, false]);
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+    }
+
+    #[test]
+    fn create_mismatch_and_definitive_rejection() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        let mut mismatch = FakeClient::created_channel();
+        mismatch.name = "other".to_string();
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(mismatch));
+        let fields = FakeClient::create_fields();
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0033")
+                .unwrap();
+        assert_eq!(
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap_err(),
+            "operation_outcome_unknown"
+        );
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::OutcomeUnknown
+        );
+
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_backend_rejected"));
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0034")
+                .unwrap();
+        assert_eq!(
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap_err(),
+            "managed_backend_rejected"
+        );
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Rejected
+        );
+
+        let mut invalid = fields.clone();
+        invalid.status = 3;
+        assert_eq!(
+            register_channel_create_intent_at(config.path(), &invalid, "intent-channel-0035")
+                .unwrap_err(),
+            "invalid_channel_create"
+        );
+    }
+
+    #[test]
+    fn create_dispatch_reconcile_redispatches_only_on_key_required() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_backend_unavailable"));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_channel_key_required"));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(FakeClient::created_channel()));
+        let fields = FakeClient::create_fields();
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0040")
+                .unwrap();
+
+        let view =
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap();
+        assert_eq!(view.id, 42);
+        assert_eq!(
+            *client.create_calls.lock().unwrap(),
+            vec![false, true, false]
+        );
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+    }
+
+    #[test]
+    fn create_replay_rejection_stays_unknown() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_backend_unavailable"));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_backend_rejected"));
+        let fields = FakeClient::create_fields();
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0041")
+                .unwrap();
+
+        // The empty-key replay was refused, which proves nothing about the
+        // first dispatch: stay unknown and never dispatch again here.
+        assert_eq!(
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap_err(),
+            "operation_outcome_unknown"
+        );
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::OutcomeUnknown
+        );
+        assert_eq!(*client.create_calls.lock().unwrap(), vec![false, true]);
+    }
+
+    #[test]
+    fn create_recovery_replay_rejection_stays_unknown() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .create_results
+            .lock()
+            .unwrap()
+            .push_back(Err("managed_backend_rejected"));
+        let fields = FakeClient::create_fields();
+        let operation_id =
+            register_channel_create_intent_at(config.path(), &fields, "intent-channel-0042")
+                .unwrap();
+        crate::operation_identity::mark_submitted(config.path(), &operation_id).unwrap();
+        crate::operation_identity::mark_outcome_unknown(config.path(), &operation_id).unwrap();
+
+        // Replay refused: the channel may still have been created by the
+        // unknown attempt, so stay unknown and do not dispatch with the key.
+        assert_eq!(
+            apply_channel_create_at(config.path(), &client, &operation_id, &fields, "sk-secret")
+                .unwrap_err(),
+            "operation_outcome_unknown"
+        );
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::OutcomeUnknown
+        );
+        assert_eq!(*client.create_calls.lock().unwrap(), vec![true]);
+    }
+
+    #[test]
+    fn create_digest_distinguishes_field_boundaries() {
+        let config = tempdir().unwrap();
+        let mut a = FakeClient::create_fields();
+        a.models = vec!["a|b".to_string()];
+        a.base_url = "c".to_string();
+        let mut b = FakeClient::create_fields();
+        b.models = vec!["a".to_string()];
+        b.base_url = "b|c".to_string();
+        assert_ne!(create_digest(&a), create_digest(&b));
+
+        let first =
+            register_channel_create_intent_at(config.path(), &a, "intent-channel-0050").unwrap();
+        assert_eq!(
+            register_channel_create_intent_at(config.path(), &b, "intent-channel-0050")
+                .unwrap_err(),
+            "intent_conflict"
+        );
+        assert_eq!(
+            register_channel_create_intent_at(config.path(), &a, "intent-channel-0050").unwrap(),
+            first
         );
     }
 

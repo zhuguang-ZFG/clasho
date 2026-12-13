@@ -9,6 +9,8 @@ export interface ManagedChannel {
   status: number;
   type: number;
   group: string;
+  models: string;
+  baseUrl: string;
 }
 
 export interface ManagedChannelIntent {
@@ -20,10 +22,20 @@ export interface ManagedChannelStatusResult {
   status: number;
 }
 
+export interface ManagedChannelCreateFields {
+  name: string;
+  type: number;
+  group: string;
+  models: string[];
+  baseUrl: string;
+  status: number;
+}
+
 export interface StoredManagedChannelIntent {
-  channelId: number;
-  action: "status" | "delete";
+  channelId: number | null;
+  action: "status" | "delete" | "create";
   targetStatus: number | null;
+  fields?: ManagedChannelCreateFields;
   intentKey: string;
 }
 
@@ -52,12 +64,29 @@ function isManagedChannel(value: unknown): value is ManagedChannel {
   );
 }
 
+function isCreateFields(value: unknown): value is ManagedChannelCreateFields {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    value.name.trim().length > 0 &&
+    typeof value.type === "number" &&
+    Number.isInteger(value.type) &&
+    value.type > 0 &&
+    typeof value.group === "string" &&
+    Array.isArray(value.models) &&
+    value.models.length > 0 &&
+    value.models.every(
+      (model) => typeof model === "string" && model.trim().length > 0,
+    ) &&
+    typeof value.baseUrl === "string" &&
+    (value.status === CHANNEL_STATUS_ENABLED ||
+      value.status === CHANNEL_STATUS_MANUALLY_DISABLED)
+  );
+}
+
 function isStoredIntent(value: unknown): value is StoredManagedChannelIntent {
   if (
     !isRecord(value) ||
-    typeof value.channelId !== "number" ||
-    !Number.isInteger(value.channelId) ||
-    value.channelId <= 0 ||
     typeof value.intentKey !== "string" ||
     !value.intentKey
   ) {
@@ -65,6 +94,16 @@ function isStoredIntent(value: unknown): value is StoredManagedChannelIntent {
   }
   // Intents stored before delete existed carry no action and are status flips.
   const action = value.action === undefined ? "status" : value.action;
+  if (action === "create") {
+    return value.channelId === null && isCreateFields(value.fields);
+  }
+  if (
+    typeof value.channelId !== "number" ||
+    !Number.isInteger(value.channelId) ||
+    value.channelId <= 0
+  ) {
+    return false;
+  }
   if (action === "delete") {
     return value.targetStatus === null || value.targetStatus === undefined;
   }
@@ -78,6 +117,15 @@ function isStoredIntent(value: unknown): value is StoredManagedChannelIntent {
 function normalizeStoredIntent(
   value: StoredManagedChannelIntent,
 ): StoredManagedChannelIntent {
+  if (value.action === "create") {
+    return {
+      channelId: null,
+      action: "create",
+      targetStatus: null,
+      fields: value.fields,
+      intentKey: value.intentKey,
+    };
+  }
   return {
     channelId: value.channelId,
     action: value.action === "delete" ? "delete" : "status",
@@ -181,6 +229,46 @@ export async function applyManagedChannelDeleteOperation(
     channelId: result.channelId,
     deleted: true,
   };
+}
+
+export async function registerManagedChannelCreateIntent(
+  fields: ManagedChannelCreateFields,
+  intentKey: string,
+): Promise<ManagedChannelIntent> {
+  const result = await invoke<unknown>(
+    "managed_channel_register_create_intent",
+    {
+      input: fields,
+      intentKey,
+    },
+  );
+  if (
+    !isRecord(result) ||
+    typeof result.operationId !== "string" ||
+    !result.operationId.trim()
+  ) {
+    throw new Error("managed_channel_intent_invalid");
+  }
+  return { operationId: result.operationId };
+}
+
+export async function applyManagedChannelCreateOperation(
+  operationId: string,
+  fields: ManagedChannelCreateFields,
+  key: string,
+): Promise<ManagedChannel> {
+  const result = await invoke<unknown>(
+    "managed_channel_apply_create_operation",
+    {
+      operationId,
+      input: fields,
+      key,
+    },
+  );
+  if (!isManagedChannel(result)) {
+    throw new Error("managed_channel_create_invalid");
+  }
+  return result;
 }
 
 export function saveManagedChannelPendingIntent(

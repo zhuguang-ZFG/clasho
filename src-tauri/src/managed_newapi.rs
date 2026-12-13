@@ -43,9 +43,9 @@ mod supervisor_stub;
 mod tls;
 
 #[cfg(windows)]
-pub(crate) use supervisor::{ManagedBackend, ManagedChannel, Snapshot};
+pub(crate) use supervisor::{ManagedBackend, ManagedChannel, ManagedChannelCreate, Snapshot};
 #[cfg(not(windows))]
-pub(crate) use supervisor_stub::{ManagedBackend, ManagedChannel, Snapshot};
+pub(crate) use supervisor_stub::{ManagedBackend, ManagedChannel, ManagedChannelCreate, Snapshot};
 
 const BUNDLE_SUBDIR: &str = "newapi";
 const EXECUTABLE_NAME: &str = "new-api.exe";

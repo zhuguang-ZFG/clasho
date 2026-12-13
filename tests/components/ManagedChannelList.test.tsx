@@ -32,8 +32,24 @@ function readyStatus() {
 }
 
 const channelsFixture: ManagedChannel[] = [
-  { id: 7, name: "alpha", status: 1, type: 1, group: "default" },
-  { id: 8, name: "beta", status: 2, type: 1, group: "default" },
+  {
+    id: 7,
+    name: "alpha",
+    status: 1,
+    type: 1,
+    group: "default",
+    models: "gpt-4",
+    baseUrl: "",
+  },
+  {
+    id: 8,
+    name: "beta",
+    status: 2,
+    type: 1,
+    group: "default",
+    models: "gpt-4",
+    baseUrl: "",
+  },
 ];
 
 type Invocation = {
@@ -81,12 +97,13 @@ describe("managed channel list", () => {
     });
     render(<ManagedChannelList desktop />);
     await screen.findByText("alpha");
+    // Row labels and the create-form status options share the same keys.
     expect(
-      screen.getByText("workbench.managedChannelStatusEnabled"),
-    ).toBeInTheDocument();
+      screen.getAllByText("workbench.managedChannelStatusEnabled").length,
+    ).toBeGreaterThan(0);
     expect(
-      screen.getByText("workbench.managedChannelStatusDisabled"),
-    ).toBeInTheDocument();
+      screen.getAllByText("workbench.managedChannelStatusDisabled").length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getByRole("button", { name: "workbench.managedChannelDisable" }),
     ).toBeInTheDocument();
@@ -381,5 +398,201 @@ describe("managed channel list", () => {
     expect(
       localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
     ).toBeNull();
+  });
+
+  it("creates a channel through register and apply without persisting the key", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_create_intent: (args) => {
+        const storedRaw =
+          localStorage.getItem("convia.managedChannel.pendingIntent.v1") ?? "";
+        expect(storedRaw).not.toContain("sk-secret");
+        expect(JSON.parse(storedRaw)).toMatchObject({
+          action: "create",
+          intentKey: args.intentKey,
+        });
+        return { operationId: "operation-channel-create-1" };
+      },
+      managed_channel_apply_create_operation: () => ({
+        id: 42,
+        name: "gamma",
+        status: 1,
+        type: 1,
+        group: "default",
+        models: "gpt-4",
+        baseUrl: "",
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedChannelFieldName"),
+      { target: { value: "gamma" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedChannelFieldModels"),
+      { target: { value: "gpt-4" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedChannelFieldKey"),
+      {
+        target: { value: "sk-secret" },
+      },
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedChannelCreateSubmit",
+      }),
+    );
+    await screen.findByText("workbench.managedChannelCreated");
+
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_register_create_intent",
+      )?.args,
+    ).toMatchObject({
+      input: {
+        name: "gamma",
+        type: 1,
+        group: "default",
+        models: ["gpt-4"],
+        baseUrl: "",
+        status: 1,
+      },
+    });
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_apply_create_operation",
+      )?.args,
+    ).toMatchObject({
+      operationId: "operation-channel-create-1",
+      key: "sk-secret",
+    });
+    expect(
+      localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
+    ).toBeNull();
+  });
+
+  it("resumes a stored create intent by token reconciliation without a key", async () => {
+    localStorage.setItem(
+      "convia.managedChannel.pendingIntent.v1",
+      JSON.stringify({
+        channelId: null,
+        action: "create",
+        targetStatus: null,
+        fields: {
+          name: "gamma",
+          type: 1,
+          group: "default",
+          models: ["gpt-4"],
+          baseUrl: "",
+          status: 1,
+        },
+        intentKey: "intent-channel-create-01",
+      }),
+    );
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_create_intent: () => ({
+        operationId: "operation-channel-create-restart",
+      }),
+      managed_channel_apply_create_operation: (args) => {
+        expect(args.key).toBe("");
+        return {
+          id: 42,
+          name: "gamma",
+          status: 1,
+          type: 1,
+          group: "default",
+          models: "gpt-4",
+          baseUrl: "",
+        };
+      },
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("workbench.managedChannelCreated");
+    expect(
+      screen.getByLabelText("workbench.managedChannelFieldName"),
+    ).toHaveValue("gamma");
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_apply_create_operation",
+      )?.args,
+    ).toMatchObject({ operationId: "operation-channel-create-restart" });
+    expect(
+      localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
+    ).toBeNull();
+  });
+
+  it("retries an unconfirmed create with the same operation and key", async () => {
+    let applyAttempts = 0;
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_create_intent: () => ({
+        operationId: "operation-channel-create-retry",
+      }),
+      managed_channel_apply_create_operation: () => {
+        applyAttempts += 1;
+        if (applyAttempts === 1) {
+          throw new Error("operation_outcome_unknown");
+        }
+        return {
+          id: 42,
+          name: "gamma",
+          status: 1,
+          type: 1,
+          group: "default",
+          models: "gpt-4",
+          baseUrl: "",
+        };
+      },
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedChannelFieldName"),
+      { target: { value: "gamma" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedChannelFieldModels"),
+      { target: { value: "gpt-4" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedChannelFieldKey"),
+      {
+        target: { value: "sk-secret" },
+      },
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedChannelCreateSubmit",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "workbench.managedChannelApplyUnknown",
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedChannelCreateSubmit",
+      }),
+    );
+    await screen.findByText("workbench.managedChannelCreated");
+
+    expect(
+      calls.filter(
+        ({ command }) => command === "managed_channel_register_create_intent",
+      ),
+    ).toHaveLength(1);
+    const operations = calls.filter(
+      ({ command }) => command === "managed_channel_apply_create_operation",
+    );
+    expect(operations).toHaveLength(2);
+    expect(operations[0].args).toEqual(operations[1].args);
+    expect(operations[0].args).toMatchObject({ key: "sk-secret" });
   });
 });
