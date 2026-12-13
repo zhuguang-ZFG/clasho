@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T17:43:11.379Z",
+  "generatedAt": "2026-12-13T18:42:37.228Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -13156,7 +13156,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
-      "bytes": 77980,
+      "bytes": 78145,
       "lines": 458,
       "statements": [
         {
@@ -13362,9 +13362,9 @@
           "index": 23,
           "firstLine": 42,
           "lastLine": 42,
-          "text": "| 渠道 | 列表展示模型、健康、出站策略与用量。详情编辑映射、分组、令牌，并提供「试请求」；停用渠道或吊销令牌前列出已知受影响的 Agent 和角色。渠道健康探测、手动试请求和真实 Agent 请求是三类记录，不互相替代。 |",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "| 渠道 | 列表展示模型、健康、出站策略与用量。详情编辑映射、分组、名称、类型和端点；令牌引用的展示与重绑都需要可验证的凭据引用与保管契约，契约未定前不展示令牌状态，也不提供重绑写入口。提供「试请求」；停用渠道或吊销令牌前列出已知受影响的 Agent 和角色。渠道健康探测、手动试请求和真实 Agent 请求是三类记录，不互相替代。 |",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
@@ -18055,7 +18055,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 67534,
+      "bytes": 67842,
       "lines": 700,
       "statements": [
         {
@@ -18513,7 +18513,7 @@
           "index": 51,
           "firstLine": 76,
           "lastLine": 76,
-          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、编辑与试请求不计入该基线。各项运行能力仍须按固定候选和实测证据验收。",
+          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增与普通字段编辑（名称、类型、分组、模型映射、Base URL）作为后续切片实现，试请求不计入该基线。令牌引用的展示与重绑均需要独立的凭据引用与保管契约，当前均未提供；各项运行能力仍须按固定候选和实测证据验收。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -18531,9 +18531,9 @@
           "index": 53,
           "firstLine": 78,
           "lastLine": 78,
-          "text": "- 详情编辑模型映射、分组和令牌引用；令牌只显示引用和不含秘密的状态。打开「试请求」不发送请求；打开、切换模型或取消预览都保持零上游请求。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- 详情编辑模型映射、分组、名称、类型和 Base URL；令牌引用的展示与重绑都需要可验证的凭据引用与保管契约，契约未定前不展示令牌状态，也不提供重绑写入口。打开「试请求」不发送请求；打开、切换模型或取消预览都保持零上游请求。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
@@ -23160,8 +23160,8 @@
   ],
   "counts": {
     "duplicate_code_or_type": 0,
-    "mechanism_enforceable": 354,
-    "subjective_judgement": 2193
+    "mechanism_enforceable": 356,
+    "subjective_judgement": 2191
   },
   "blindAblation": {
     "preregisteredRule": "Retain a larger text set only when its median total is at least 2 points above the smaller set; missing independent judge or required run means discard larger condition.",
