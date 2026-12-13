@@ -255,9 +255,159 @@ pub(crate) fn tray_status_lines(language: &str) -> [String; 1] {
     })
 }
 
+/// Whitelisted facts for a user-exported diagnostics report. Never includes
+/// configuration, credentials, paths, URLs, document content or log lines.
+pub(crate) fn diagnostics_report() -> serde_json::Value {
+    let navigation = SNAPSHOT
+        .navigation
+        .sections
+        .iter()
+        .map(|section| {
+            serde_json::json!({
+                "id": section.id,
+                "availability": section.availability,
+                "reason": section.reason,
+            })
+        })
+        .collect::<Vec<_>>();
+    let commands = SNAPSHOT
+        .commands
+        .iter()
+        .map(|(id, availability)| match availability {
+            #[cfg(target_os = "windows")]
+            CommandAvailability::Available { state } => {
+                serde_json::json!({ "id": id, "state": state })
+            }
+            CommandAvailability::Unavailable(unavailable) => serde_json::json!({
+                "id": id,
+                "state": unavailable.state,
+                "reason": unavailable.reason,
+                "explanation": unavailable.explanation,
+            }),
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({
+        "schemaVersion": 1,
+        "generatedAt": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "app": {
+            "version": SNAPSHOT.app.version,
+            "buildId": SNAPSHOT.app.build_id,
+            "channel": SNAPSHOT.app.channel,
+            "license": SNAPSHOT.app.license,
+        },
+        "platform": {
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+        },
+        "snapshot": {
+            "schemaVersion": SNAPSHOT.schema_version,
+            "capturedAt": SNAPSHOT.captured_at,
+            "gateway": {
+                "state": SNAPSHOT.gateway.availability.state,
+                "reason": SNAPSHOT.gateway.availability.reason,
+                "explanation": SNAPSHOT.gateway.availability.explanation,
+                "since": SNAPSHOT.gateway.since,
+                "retry": SNAPSHOT.gateway.retry,
+            },
+            "navigation": navigation,
+            "commands": commands,
+        },
+        "logs": { "included": false }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sorted_keys(value: &serde_json::Value) -> Vec<&str> {
+        let mut keys = value
+            .as_object()
+            .expect("value is an object")
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        keys.sort_unstable();
+        keys
+    }
+
+    #[test]
+    fn diagnostics_report_is_whitelisted_and_excludes_secrets() {
+        let report = diagnostics_report();
+        assert_eq!(
+            sorted_keys(&report),
+            [
+                "app",
+                "generatedAt",
+                "logs",
+                "platform",
+                "schemaVersion",
+                "snapshot"
+            ]
+        );
+        assert_eq!(
+            sorted_keys(&report["app"]),
+            ["buildId", "channel", "license", "version"]
+        );
+        assert_eq!(sorted_keys(&report["platform"]), ["arch", "os"]);
+        assert_eq!(sorted_keys(&report["logs"]), ["included"]);
+        assert_eq!(
+            sorted_keys(&report["snapshot"]),
+            [
+                "capturedAt",
+                "commands",
+                "gateway",
+                "navigation",
+                "schemaVersion"
+            ]
+        );
+        assert_eq!(
+            sorted_keys(&report["snapshot"]["gateway"]),
+            ["explanation", "reason", "retry", "since", "state"]
+        );
+        assert_eq!(report["logs"]["included"], false);
+        assert_eq!(report["app"]["version"], env!("CARGO_PKG_VERSION"));
+        assert!(report["snapshot"].get("snapshotId").is_none());
+        assert!(report["snapshot"].get("dataGeneration").is_none());
+        let text = report.to_string();
+        for forbidden in [
+            "snapshotId",
+            "dataGeneration",
+            "token",
+            "secret",
+            "baseUrl",
+            "http://",
+            "https://",
+            "sourceDir",
+            "workspace",
+            "documentContent",
+        ] {
+            assert!(!text.contains(forbidden), "report leaked {forbidden}");
+        }
+        assert_eq!(
+            report["snapshot"]["commands"]
+                .as_array()
+                .expect("commands are an array")
+                .len(),
+            SNAPSHOT.commands.len()
+        );
+        for command in report["snapshot"]["commands"]
+            .as_array()
+            .expect("commands are an array")
+        {
+            let keys = sorted_keys(command);
+            assert!(
+                keys == ["explanation", "id", "reason", "state"] || keys == ["id", "state"],
+                "unexpected command key in {keys:?}"
+            );
+        }
+        for section in report["snapshot"]["navigation"]
+            .as_array()
+            .expect("navigation is an array")
+        {
+            assert_eq!(sorted_keys(section), ["availability", "id", "reason"]);
+        }
+    }
 
     #[test]
     fn snapshot_exposes_explicit_build_identity() {

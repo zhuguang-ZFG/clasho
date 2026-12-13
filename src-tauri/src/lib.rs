@@ -1634,6 +1634,7 @@ pub fn run() {
             commands::get_skills_migration_result,
             commands::open_app_config_folder,
             commands::reveal_app_log_file,
+            commands::export_workbench_diagnostics,
             commands::read_live_provider_settings,
             commands::get_settings,
             commands::save_settings,

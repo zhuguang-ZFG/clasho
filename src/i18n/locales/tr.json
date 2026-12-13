@@ -6102,7 +6102,12 @@
       },
       "diagnostics": {
         "title": "Tanılama",
-        "intro": "Bunlar çalışma alanında zaten gösterilen derleme yetenekleridir. Çalışma sağlığı çıkarımı yapılmaz. Hassas verilerden arındırılmış destek paketi dışa aktarımı henüz sunulmuyor."
+        "intro": "Bunlar çalışma alanında zaten gösterilen derleme yetenekleridir. Yalnızca derleme ve yetenek bilgilerini içeren redakte edilmiş bir rapor dışa aktarır. Tanılama günlükleri dahil değildir.",
+        "export": "Tanılama raporunu dışa aktar",
+        "exporting": "Dışa aktarılıyor…",
+        "exported": "Tanılama raporu kaydedildi.",
+        "cancelled": "Dışa aktarma iptal edildi.",
+        "failed": "Tanılama raporu kaydedilemedi."
       },
       "about": {
         "title": "Hakkında",

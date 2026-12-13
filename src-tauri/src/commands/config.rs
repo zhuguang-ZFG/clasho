@@ -262,6 +262,37 @@ pub async fn open_app_config_folder(handle: AppHandle) -> Result<bool, String> {
     Ok(true)
 }
 
+/// 导出脱敏诊断报告：只含构建能力、平台与快照状态，不含配置、凭据、路径、
+/// URL、文档内容或日志行。用户选择保存位置后才写入。
+#[tauri::command]
+pub async fn export_workbench_diagnostics(
+    webview: tauri::Webview,
+    handle: AppHandle,
+) -> Result<bool, String> {
+    if webview.label() != "main" {
+        return Err("workbench_access_denied".to_owned());
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        handle
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .set_file_name("convia-diagnostics.json")
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|_| "diagnostics_dialog_failed".to_owned())?;
+    let Some(path) = result else {
+        return Ok(false);
+    };
+    let path = std::path::PathBuf::from(path.to_string());
+    let bytes = serde_json::to_vec_pretty(&crate::workbench::diagnostics_report())
+        .map_err(|_| "diagnostics_report_failed".to_owned())?;
+    config::atomic_write_private(&path, &bytes)
+        .map_err(|_| "diagnostics_write_failed".to_owned())?;
+    Ok(true)
+}
+
 /// 在文件管理器中定位应用诊断日志 cc-switch.log；文件还没生成时打开日志目录
 #[tauri::command]
 pub async fn reveal_app_log_file() -> Result<bool, String> {

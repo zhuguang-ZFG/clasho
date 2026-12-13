@@ -127,6 +127,15 @@ describe("workbench settings directory", () => {
     expect(
       within(diagnostics).queryByText("workbench.unknown"),
     ).not.toBeInTheDocument();
+    const exportButton = within(diagnostics).getByRole("button", {
+      name: "workbench.settingsGroups.diagnostics.export",
+    });
+    expect(exportButton).toBeDisabled();
+    expect(exportButton).toHaveAccessibleDescription(
+      "workbench.desktopRequired",
+    );
+    fireEvent.click(exportButton);
+    expect(native.invoke).not.toHaveBeenCalled();
     const about = screen.getByRole("region", {
       name: "workbench.settingsGroups.about.title",
     });
@@ -140,6 +149,56 @@ describe("workbench settings directory", () => {
       within(about).queryByText("workbench.unknown"),
     ).not.toBeInTheDocument();
     expect(native.invoke).not.toHaveBeenCalled();
+  });
+
+  it("exports diagnostics only after an explicit click and reports every outcome", async () => {
+    const base = native.invoke.getMockImplementation();
+    let outcome: boolean | "reject" = true;
+    native.invoke.mockImplementation(async (command: string, args: unknown) => {
+      if (command === "export_workbench_diagnostics") {
+        if (outcome === "reject") throw new Error("write failed");
+        return outcome;
+      }
+      return base?.(command, args);
+    });
+    openSettings();
+    const diagnostics = screen.getByRole("region", {
+      name: "workbench.settingsGroups.diagnostics.title",
+    });
+    const button = within(diagnostics).getByRole("button", {
+      name: "workbench.settingsGroups.diagnostics.export",
+    });
+    expect(button).toBeEnabled();
+    expect(native.invoke).not.toHaveBeenCalledWith(
+      "export_workbench_diagnostics",
+    );
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(await within(diagnostics).findByRole("status")).toHaveTextContent(
+      "workbench.settingsGroups.diagnostics.exported",
+    );
+    expect(
+      native.invoke.mock.calls.filter(
+        ([command]) => command === "export_workbench_diagnostics",
+      ),
+    ).toHaveLength(1);
+
+    outcome = false;
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(within(diagnostics).getByRole("status")).toHaveTextContent(
+        "workbench.settingsGroups.diagnostics.cancelled",
+      ),
+    );
+
+    outcome = "reject";
+    fireEvent.click(button);
+    expect(await within(diagnostics).findByRole("alert")).toHaveTextContent(
+      "workbench.settingsGroups.diagnostics.failed",
+    );
   });
 
   it("exposes the eight groups while limiting backend reads to resource inventory and Pi status", () => {
@@ -282,6 +341,11 @@ describe("workbench settings directory", () => {
     expect(within(diagnostics).getAllByText("workbench.unknown")).toHaveLength(
       1,
     );
+    expect(
+      within(diagnostics).getByRole("button", {
+        name: "workbench.settingsGroups.diagnostics.export",
+      }),
+    ).toBeDisabled();
   });
 });
 
