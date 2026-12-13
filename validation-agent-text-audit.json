@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T16:43:22.050Z",
+  "generatedAt": "2026-12-13T17:43:11.379Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -7952,8 +7952,8 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
-      "bytes": 10331,
-      "lines": 74,
+      "bytes": 13551,
+      "lines": 85,
       "statements": [
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
@@ -8005,7 +8005,7 @@
           "index": 6,
           "firstLine": 11,
           "lastLine": 11,
-          "text": "## 近期范围（停车场）",
+          "text": "## 近期排期（接口准备先行，集成按门槛启用）",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8014,7 +8014,7 @@
           "index": 7,
           "firstLine": 13,
           "lastLine": 13,
-          "text": "**本计划保留，但不进入 Clasho 近期主线。** 主线按交付契约推进阶段 0 与首条 Pi 桌面预览，再按各自门槛推进 OMP 与核心稳定版。网络联合预览暂停，不构成 OMP 或核心稳定版前置；阅读器为独立轨。芯舟依赖未就绪时：",
+          "text": "**本计划进入近期并行准备排期。** 立即开展同版 CLI 兼容性核对、workspace 隔离验证和适配器边界设计；准备工作可以与阶段 0、Pi 预览及阅读器开发并行。实际连接、读取和写入分段放行，不能把开发中的命令或本地模拟当作芯舟已接入。网络联合预览仍暂停，不构成 OMP 或核心稳定版前置；本计划也不阻塞这些主线。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8023,70 +8023,70 @@
           "index": 8,
           "firstLine": 15,
           "lastLine": 15,
-          "text": "- 不排期任务 1–2 的产品实现；不把芯舟 UI／适配器缺失当作 Clasho 主链路缺陷。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- **现在开始：接口与隔离预检。** 固定候选包身份，复验帮助、动作清单、schema、workspace 路由和 task.status 数据来源，记录不兼容处并交给芯舟侧对应工作项。可完善 Clasho 侧进程调用边界和失败状态设计；不得假定未公开协议，不写芯舟配置或生产数据。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 9,
           "firstLine": 16,
           "lastLine": 16,
-          "text": "- 不阻塞阶段 0、Pi 预览、网络联合或阅读器的开发与放行。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- **第一段：只读客户端。** 同版公开契约能按明确 workspace 身份读取 list、inspect 和 effective，且未知 workspace 明确拒绝后，排期连接选择、只读列表、详情和角色有效配置。只读命令若仍读取 `--data-root` 本地目录，不能作为 workspace 集成验收。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 10,
           "firstLine": 17,
           "lastLine": 17,
-          "text": "- 任务 0 仍可作为**只读调研**偶发执行：记录缺口并交给芯舟侧工作项，不在 Clasho 拼私有 API。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- **第二段：草稿与预览。** 在同版 typed schema、draft、validate 与预览契约可用后，排期草稿编辑及冻结预览；必须证明预览零业务写入、零上游请求，并绑定 workspace、配置 revision 与动作摘要。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 11,
-          "firstLine": 19,
-          "lastLine": 19,
-          "text": "**依赖清单与 owner（沿用既有指向，不变造新编号）：**",
+          "firstLine": 18,
+          "lastLine": 18,
+          "text": "- **第三段：授权写入与恢复。** 在 publish、bind-role、rollback 可用，且 task.status 能查远端权威原操作后，排期隔离工作区的写入、读回、回执丢失恢复和回滚。没有权威回查时写入 UI 保持禁用。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 12,
-          "firstLine": 21,
-          "lastLine": 21,
-          "text": "| 依赖 | Owner / 去向 | 未就绪时 Clasho 行为 |",
+          "firstLine": 19,
+          "lastLine": 19,
+          "text": "- 阶段 0、Pi 预览、OMP、核心稳定版和阅读器按各自门槛继续，不等待芯舟写接口。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 13,
-          "firstLine": 23,
-          "lastLine": 23,
-          "text": "| 可安装的 `chipdeck` CLI 与同版公开 schema | 芯舟发行／手册（入口仍待交付） | 整轨停车场；任务 0 记受阻 |",
+          "firstLine": 21,
+          "lastLine": 21,
+          "text": "**依赖清单与 owner（沿用既有指向，不变造新编号）：**",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 14,
-          "firstLine": 24,
-          "lastLine": 24,
-          "text": "| `model.manage` 动作登记：`list`／`inspect`／`validate`／`effective`／`draft`／`test`／`publish`／`bind-role`／`rollback` | 芯舟配置服务与命令登记（**F11、S01／S02／S04**） | 不可写；不拼内部参数 |",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "firstLine": 23,
+          "lastLine": 23,
+          "text": "| 依赖 | Owner / 去向 | 未就绪时 Clasho 行为 |",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 15,
           "firstLine": 25,
           "lastLine": 25,
-          "text": "| `task.status` 按原操作回查 | 同上 | 回执丢失场景无法验收 |",
+          "text": "| 可校验的 Embit／芯舟 CLI 与同版配置 schema | 芯舟发行／手册；兼容入口仍可显示为 `chipdeck` | 允许做本机兼容预检；缺同版 schema 时不启用真实查询或写入 |",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8095,196 +8095,196 @@
           "index": 16,
           "firstLine": 26,
           "lastLine": 26,
-          "text": "| 可核验工作区身份与隔离工作区夹具 | 芯舟侧 | 只读调研，不启用写动作 |",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "| workspace 身份路由 | 芯舟 CLI／配置服务；`--workspace` 必须决定数据边界 | 未知 workspace 必须拒绝；命令不得退回 `--data-root` 默认目录 |",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 17,
           "firstLine": 27,
           "lastLine": 27,
-          "text": "| Clasho 桌面基线 | Clasho 主计划／工作树 | 任务 1–2 前置；主线不因此等待芯舟 |",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "| `model.manage` 动作登记：`list`／`inspect`／`validate`／`effective`／`draft`／`test`／`publish`／`bind-role`／`rollback` | 芯舟配置服务与命令登记（**F11、S01／S02／S04**） | 只按已实现能力启用对应阶段；不拼内部参数 |",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 18,
-          "firstLine": 29,
-          "lastLine": 29,
-          "text": "退出停车场的条件：任务 0 产出同版兼容证据且上述命令可在隔离工作区实测；届时再打开任务 1–2，并单独主张「芯舟配置客户端」交付声明。",
+          "firstLine": 28,
+          "lastLine": 28,
+          "text": "| `task.status` 按原操作查远端权威账本 | 芯舟侧同版命令与服务 | 允许只读状态调查；写入保持禁用，不能用本地任务记录代替 |",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 19,
-          "firstLine": 31,
-          "lastLine": 31,
-          "text": "## Global Constraints",
+          "firstLine": 29,
+          "lastLine": 29,
+          "text": "| 可核验工作区身份与隔离工作区夹具 | 芯舟侧提供夹具；Clasho 在本机或隔离 Windows VM 验收 | 只运行不触碰配置的兼容检查 |",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 20,
-          "firstLine": 33,
-          "lastLine": 33,
-          "text": "- **停车场约束：** 在「近期范围（停车场）」退出条件满足前，默认不实现 Clasho 侧绑定协议的客户端，不占用主线排期。",
+          "firstLine": 30,
+          "lastLine": 30,
+          "text": "| Clasho 桌面基线 | Clasho 主计划／工作树 | UI 开发按对应阶段启动；不阻塞其他主线 |",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 21,
-          "firstLine": 34,
-          "lastLine": 34,
-          "text": "- 芯舟开发版 CLI 已登记 `model.manage` 和 `task.status`，但两者均标记为 `unavailable`；前者没有直连模型配置服务，后者没有权威回执来源。官方 Releases 尚无可安装的同版包；本机也未找到已安装的 `chipdeck`。命令登记与旧预览包不能代替任务 0 的同版实测证据。",
+          "firstLine": 32,
+          "lastLine": 32,
+          "text": "阶段放行条件：任务 0 完成同版兼容矩阵及隔离证据后，可启动任务 1 的只读功能；读接口验收通过后再启用草稿和预览；写接口、授权、远端权威账本和回滚均在同版隔离环境通过后，才可启用任务 2 和主张「芯舟配置客户端」交付声明。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 22,
-          "firstLine": 35,
-          "lastLine": 35,
-          "text": "- 任务 0 就绪前不得实现绑定假定协议的客户端。任务 1–2 还要求 Clasho 桌面基线存在。产品源码文件和测试命令随桌面基线确定后写入对应执行任务，不把计划中的 CLI 示例当成现有程序。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "firstLine": 34,
+          "lastLine": 34,
+          "text": "## 本机预检记录（2026-12-14）",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 23,
           "firstLine": 36,
           "lastLine": 36,
-          "text": "- 只使用显式选择、可核验的芯舟安装产物和隔离工作区。结构化进程参数，不走 shell；不调用旧 WPF 入口，不写芯舟配置文件、数据库或内部 Host 通道。",
+          "text": "本机复制包 `embit 0.1.0-alpha.1` 可运行；其 `chipdeck` 兼容入口的版本与帮助命令成功。这个复制包不是公开发行包，且不能与源码中的 `runtime/product.json` 版本 `0.1.0-1` 混为同一候选。包清单中的 222 个文件均通过哈希核对，只证明复制包完整。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 24,
-          "firstLine": 37,
-          "lastLine": 37,
-          "text": "- 密钥只由芯舟受控入口录入。Clasho 使用可重绑定的 `CredentialRef`，不从密钥正文生成参数、临时输入、导出或日志。测试端点、夹具外发和预算须事先授权，不使用生产配置或工程内容。",
+          "firstLine": 38,
+          "lastLine": 38,
+          "text": "只读运行 `model.manage --action list` 并传入不存在的 workspace ID 后，命令仍成功读取 `--data-root/ModelConfiguration` 下的本地目录；因此 `--workspace` 尚未形成数据隔离。该目录当时不存在，检查未创建目录或修改配置。`task.status` 对未知操作 ID 返回 `ResultUnknown`，代码与测试只查询本地任务账本，不能作为远端权威操作回查。当前 `list`、`inspect`、`validate` 仅覆盖本地配置；`effective` 未实现，`draft`、`test`、`publish`、`bind-role`、`rollback` 写链未接通。随包 `model.json` 是 Agent 模型请求契约，不是配置输入 schema。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 25,
-          "firstLine": 38,
-          "lastLine": 38,
-          "text": "- 不改变操作员的验证策略。新增测试进入评审前不能当作操作员基线。`task_verify` 未运行配置检查就记未验证。",
+          "firstLine": 40,
+          "lastLine": 40,
+          "text": "以上只满足本计划的本机预检起点，不满足同版公开契约、workspace 隔离、真实读写或桌面接入验收。测试全程为帮助、版本和只读查询，没有改动芯舟配置或发起模型请求。只有一台实体电脑不妨碍后续验收，可使用隔离 Windows VM 与芯舟测试 workspace；两者都必须记录候选身份，不能复用生产配置。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 26,
-          "firstLine": 40,
-          "lastLine": 40,
-          "text": "## Review Focus",
+          "firstLine": 42,
+          "lastLine": 42,
+          "text": "## Global Constraints",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 27,
-          "firstLine": 42,
-          "lastLine": 42,
-          "text": "1. 版本或 `help` 能打开，但未注册所需动作：不可写（任务 0、1）。",
+          "firstLine": 44,
+          "lastLine": 44,
+          "text": "- **分阶段约束：** 近期准备排期不代表读写接口已验收。按本计划所列的 workspace、schema、动作能力和远端账本门槛逐段启用；缺项时明确显示不可用，不把本地功能包装成芯舟服务能力。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 28,
-          "firstLine": 43,
-          "lastLine": 43,
-          "text": "2. 同显示名的两个工作区，或预览后配置版本改变：不把操作送到另一目标，不沿用旧预览（任务 1、2）。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "firstLine": 45,
+          "lastLine": 45,
+          "text": "- 2026-12-14 的本机复制包提供 `embit` CLI 与 `chipdeck` 兼容入口，但不是公开发行版。`model.manage` 的 list、inspect、validate 仍走本地 `--data-root`；未知 workspace 未被拒绝。`task.status` 只查本地任务账本。没有同版配置输入 schema、完整动作实现或远端权威回查，具体结果见本计划「本机预检记录」。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 29,
-          "firstLine": 44,
-          "lastLine": 44,
-          "text": "3. 读取和预览触发了推理：计数必须为零；只有显式授权的 `test` 可以外发（任务 1、2）。",
+          "firstLine": 46,
+          "lastLine": 46,
+          "text": "- 任务 0 就绪前不得实现绑定假定协议的客户端。任务 1–2 还要求 Clasho 桌面基线存在。产品源码文件和测试命令随桌面基线确定后写入对应执行任务，不把计划中的 CLI 示例当成现有程序。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 30,
-          "firstLine": 45,
-          "lastLine": 45,
-          "text": "4. 应用已提交但回执丢失、Clasho 重启或读回失败：原操作查得到，实际改动不重复（任务 2）。",
+          "firstLine": 47,
+          "lastLine": 47,
+          "text": "- 只使用显式选择、可核验的芯舟安装产物和隔离工作区。结构化进程参数，不走 shell；不调用旧 WPF 入口，不写芯舟配置文件、数据库或内部 Host 通道。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 31,
-          "firstLine": 46,
-          "lastLine": 46,
-          "text": "5. 回滚目标凭据已撤销：历史仍可查看，不能恢复执行权（任务 2）。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "firstLine": 48,
+          "lastLine": 48,
+          "text": "- 密钥只由芯舟受控入口录入。Clasho 使用可重绑定的 `CredentialRef`，不从密钥正文生成参数、临时输入、导出或日志。测试端点、夹具外发和预算须事先授权，不使用生产配置或工程内容。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 32,
-          "firstLine": 48,
-          "lastLine": 48,
-          "text": "## 任务 0：证明公开配置接口就绪",
+          "firstLine": 49,
+          "lastLine": 49,
+          "text": "- 不改变操作员的验证策略。新增测试进入评审前不能当作操作员基线。`task_verify` 未运行配置检查就记未验证。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 33,
-          "firstLine": 50,
-          "lastLine": 50,
-          "text": "**产物：** 一份脱敏兼容证据，记录芯舟发行版本或授权测试包标识、CLI SHA-256、公开契约版本、工作区身份、支持动作和实际回执格式。未通过时记录具体缺口，不假定有任何可写入口。",
+          "firstLine": 51,
+          "lastLine": 51,
+          "text": "## Review Focus",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 34,
-          "firstLine": 52,
-          "lastLine": 52,
-          "text": "- [ ] 核对候选包身份与对应的同版帮助、命令 schema。先运行 `chipdeck help --command model.manage` 和 `chipdeck help --command task.status`；确认前者登记 `list`、`inspect`、`validate`、`effective`、`draft`、`test`、`publish`、`bind-role`、`rollback`，后者支持按原操作查状态。检查同版契约是否能获得可核对的目标工作区身份；如果不能，只读调研，不启用写动作。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "firstLine": 53,
+          "lastLine": 53,
+          "text": "1. 版本或 `help` 能打开，但未注册所需动作：不可写（任务 0、1）。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 35,
-          "firstLine": 53,
-          "lastLine": 53,
-          "text": "- [ ] 在预置两个已发布直连配置和一个明确原角色绑定的隔离工作区运行只读入口：`chipdeck command model.manage --workspace <隔离工作区ID> --action list --limit 1 --json`；按实际分页回执继续读第二项，再用 `--action inspect --id <列表返回的ID>` 读取对应发布版。成功以退出状态和合法 JSON 同时判定，核对两项与原配置一致；读另一个未知工作区应拒绝，不能退到最近工作区。读操作不应访问测试上游或改变权威配置 revision。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "firstLine": 54,
+          "lastLine": 54,
+          "text": "2. 同显示名的两个工作区，或预览后配置版本改变：不把操作送到另一目标，不沿用旧预览（任务 1、2）。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 36,
-          "firstLine": 54,
-          "lastLine": 54,
-          "text": "- [ ] 用同版 schema 生成 `effective` 和 `validate` 的 typed 输入；验证一个原角色的实际继承，以及一个无权或无效配置的明确拒绝。按同版说明分别准备支持的变更和探测预览；记录预览目标、期望版本、权限、冻结摘要和原操作回查契约。只公布证据结构和脱敏值，不公布凭据引用背后的秘密。",
+          "firstLine": 55,
+          "lastLine": 55,
+          "text": "3. 读取和预览触发了推理：计数必须为零；只有显式授权的 `test` 可以外发（任务 1、2）。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 37,
-          "firstLine": 55,
-          "lastLine": 55,
-          "text": "- [ ] CLI、任一必需动作、公开 schema 或身份／回查证明不足时，本任务记受阻。把缺口交给芯舟现有配置服务与命令登记工作（F11、S01／S02／S04）；不在 Clasho 拼内部参数、启动旧包或引入私有 API。完成只读检查不代表写链已验收。",
+          "firstLine": 56,
+          "lastLine": 56,
+          "text": "4. 应用已提交但回执丢失、Clasho 重启或读回失败：原操作查得到，实际改动不重复（任务 2）。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8293,7 +8293,7 @@
           "index": 38,
           "firstLine": 57,
           "lastLine": 57,
-          "text": "## 任务 1：Clasho 查询与变更预览",
+          "text": "5. 回滚目标凭据已撤销：历史仍可查看，不能恢复执行权（任务 2）。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8302,7 +8302,7 @@
           "index": 39,
           "firstLine": 59,
           "lastLine": 59,
-          "text": "**输入：** 任务 0 的同版兼容证据、Clasho 桌面基线。**负责边界：** 一个芯舟 CLI 适配器和一个 Clasho 设置面板；配置校验、预览、身份和版本规则仍复用芯舟，不复制其存储或模型路由器。",
+          "text": "## 任务 0：证明公开配置接口就绪",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8311,52 +8311,52 @@
           "index": 40,
           "firstLine": 61,
           "lastLine": 61,
-          "text": "- [ ] 在「外部配置 → 芯舟」连接用户选定的安装和工作区。应用进程按已核验的二进制身份调用允许的命令；查询结果须过同版 schema 校验。用户取消选择、包被换掉、JSON 损坏、能力只登记未实现时显示原因并禁用相关操作。新工作区连接不能继承旧预览或旧成功状态。",
+          "text": "**产物：** 一份脱敏兼容证据，记录芯舟发行版本或授权测试包标识、CLI SHA-256、公开契约版本、工作区身份、支持动作和实际回执格式。未通过时记录具体缺口，不假定有任何可写入口。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 41,
+          "firstLine": 63,
+          "lastLine": 63,
+          "text": "- [ ] 核对候选包身份与对应的同版帮助、命令 schema。先运行 `chipdeck help --command model.manage` 和 `chipdeck help --command task.status`；确认前者登记 `list`、`inspect`、`validate`、`effective`、`draft`、`test`、`publish`、`bind-role`、`rollback`，后者支持按原操作查状态。检查同版契约是否能获得可核对的目标工作区身份；如果不能，只读调研，不启用写动作。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
-          "index": 41,
-          "firstLine": 62,
-          "lastLine": 62,
-          "text": "- [ ] 保存草稿、发布、绑定、回滚分别调用 `model.manage` 的对应 action，以 `--input-file <typed JSON> --preview --json` 获取冻结预览。输入文件限于执行期的本机私有目录，按芯舟规定的大小、版本和类型约束生成，不含秘密；调用后释放。界面显示目标、前后值、版本、受影响角色、在途请求不变和所需授权。探测预览另外显示阶段、外发和预算，不自动执行。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
-        },
-        {
-          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 42,
-          "firstLine": 63,
-          "lastLine": 63,
-          "text": "- [ ] 最小 UI 验收：同一个显示名的两个工作区可正确区分；当前草稿不会伪装成芯舟已发布状态；切换版本或取消预览后不能沿用原预览。用芯舟只读接口复核原配置与角色未变，测试源站接收数为零；芯舟自己的预览缓存不计为业务配置写入。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "firstLine": 64,
+          "lastLine": 64,
+          "text": "- [ ] 在预置两个已发布直连配置和一个明确原角色绑定的隔离工作区运行只读入口：`chipdeck command model.manage --workspace <隔离工作区ID> --action list --limit 1 --json`；按实际分页回执继续读第二项，再用 `--action inspect --id <列表返回的ID>` 读取对应发布版。成功以退出状态和合法 JSON 同时判定，核对两项与原配置一致；读另一个未知工作区应拒绝，不能退到最近工作区。读操作不应访问测试上游或改变权威配置 revision。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 43,
           "firstLine": 65,
           "lastLine": 65,
-          "text": "## 任务 2：一次授权提交、读回、回查与回滚",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- [ ] 用同版 schema 生成 `effective` 和 `validate` 的 typed 输入；验证一个原角色的实际继承，以及一个无权或无效配置的明确拒绝。按同版说明分别准备支持的变更和探测预览；记录预览目标、期望版本、权限、冻结摘要和原操作回查契约。只公布证据结构和脱敏值，不公布凭据引用背后的秘密。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 44,
-          "firstLine": 67,
-          "lastLine": 67,
-          "text": "**输入：** 任务 1 的兼容连接和冻结预览。**产物：** 隔离工作区下完整读写证据，含每个动作的原操作标识、权威回执、应用后的版本、回滚验证；不用 Clasho 自己的成功提示代替。",
+          "firstLine": 66,
+          "lastLine": 66,
+          "text": "- [ ] CLI、任一必需动作、公开 schema 或身份／回查证明不足时，本任务记受阻。把缺口交给芯舟现有配置服务与命令登记工作（F11、S01／S02／S04）；不在 Clasho 拼内部参数、启动旧包或引入私有 API。完成只读检查不代表写链已验收。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 45,
-          "firstLine": 69,
-          "lastLine": 69,
-          "text": "- [ ] 使用原 action、原 `--preview-id`／`--preview-digest`、独立的 `--operation-id` 执行每一个明确确认的动作；授权不足交由芯舟确认。在首次应用前记录包和工作区身份、动作、冻结引用和非秘密操作 ID；本地恢复记录不可写时不提交。切工作区、改草稿、改版本或改授权后，不重用旧预览。",
+          "firstLine": 68,
+          "lastLine": 68,
+          "text": "## 任务 1：Clasho 查询与变更预览",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8365,33 +8365,96 @@
           "index": 46,
           "firstLine": 70,
           "lastLine": 70,
-          "text": "- [ ] 用测试工作区保存可发送的直连配置草稿；按芯舟同版发布要求，显式确认有界的 `test` 阶段、夹具与预算，再发布并将一个项目角色从原配置切到新配置。每步核对实际回执及后续读回；`accepted` 或退出码 0 均不能独立作为「已应用」。向受控端点验证一个新请求使用新绑定，切换前已派发的请求仍使用旧绑定。除显式执行探测和验证新请求外，不应有推理流量。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "text": "**输入：** 任务 0 的同版兼容证据、Clasho 桌面基线。**负责边界：** 一个芯舟 CLI 适配器和一个 Clasho 设置面板；配置校验、预览、身份和版本规则仍复用芯舟，不复制其存储或模型路由器。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 47,
-          "firstLine": 71,
-          "lastLine": 71,
-          "text": "- [ ] 写入后在 Clasho 尚未取得回执时中断其连接，再重开界面。先经公开状态命令按原 `OperationId` 查权威记录；未确认时保持「结果未确认」。如同版服务需要显式恢复，且用户确认恢复原操作，只能沿芯舟同一操作 ID 的恢复契约，不重新提供表单或新预览。账本和配置 revision 证明写入只生效一次；读回失败不能触发自动提交。",
+          "firstLine": 72,
+          "lastLine": 72,
+          "text": "- [ ] 在「外部配置 → 芯舟」连接用户选定的安装和工作区。应用进程按已核验的二进制身份调用允许的命令；查询结果须过同版 schema 校验。用户取消选择、包被换掉、JSON 损坏、能力只登记未实现时显示原因并禁用相关操作。新工作区连接不能继承旧预览或旧成功状态。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 48,
-          "firstLine": 72,
-          "lastLine": 72,
-          "text": "- [ ] 分别验收过期预览、权限撤销及配置发布后角色绑定失败：前两种不写配置、不触发探测；后一种明确显示「已发布，绑定未生效」，不伪报全部回滚。正常回滚用原配置内容和原角色绑定各自的新预览及独立操作，最终由芯舟读回验证原有行为恢复，不要求 revision 倒退。撤销账号后，回滚不得恢复其执行权。",
+          "firstLine": 73,
+          "lastLine": 73,
+          "text": "- [ ] 保存草稿、发布、绑定、回滚分别调用 `model.manage` 的对应 action，以 `--input-file <typed JSON> --preview --json` 获取冻结预览。输入文件限于执行期的本机私有目录，按芯舟规定的大小、版本和类型约束生成，不含秘密；调用后释放。界面显示目标、前后值、版本、受影响角色、在途请求不变和所需授权。探测预览另外显示阶段、外发和预算，不自动执行。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
           "index": 49,
-          "firstLine": 73,
-          "lastLine": 73,
+          "firstLine": 74,
+          "lastLine": 74,
+          "text": "- [ ] 最小 UI 验收：同一个显示名的两个工作区可正确区分；当前草稿不会伪装成芯舟已发布状态；切换版本或取消预览后不能沿用原预览。用芯舟只读接口复核原配置与角色未变，测试源站接收数为零；芯舟自己的预览缓存不计为业务配置写入。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 50,
+          "firstLine": 76,
+          "lastLine": 76,
+          "text": "## 任务 2：一次授权提交、读回、回查与回滚",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 51,
+          "firstLine": 78,
+          "lastLine": 78,
+          "text": "**输入：** 任务 1 的兼容连接和冻结预览。**产物：** 隔离工作区下完整读写证据，含每个动作的原操作标识、权威回执、应用后的版本、回滚验证；不用 Clasho 自己的成功提示代替。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 52,
+          "firstLine": 80,
+          "lastLine": 80,
+          "text": "- [ ] 使用原 action、原 `--preview-id`／`--preview-digest`、独立的 `--operation-id` 执行每一个明确确认的动作；授权不足交由芯舟确认。在首次应用前记录包和工作区身份、动作、冻结引用和非秘密操作 ID；本地恢复记录不可写时不提交。切工作区、改草稿、改版本或改授权后，不重用旧预览。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 53,
+          "firstLine": 81,
+          "lastLine": 81,
+          "text": "- [ ] 用测试工作区保存可发送的直连配置草稿；按芯舟同版发布要求，显式确认有界的 `test` 阶段、夹具与预算，再发布并将一个项目角色从原配置切到新配置。每步核对实际回执及后续读回；`accepted` 或退出码 0 均不能独立作为「已应用」。向受控端点验证一个新请求使用新绑定，切换前已派发的请求仍使用旧绑定。除显式执行探测和验证新请求外，不应有推理流量。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 54,
+          "firstLine": 82,
+          "lastLine": 82,
+          "text": "- [ ] 写入后在 Clasho 尚未取得回执时中断其连接，再重开界面。先经公开状态命令按原 `OperationId` 查权威记录；未确认时保持「结果未确认」。如同版服务需要显式恢复，且用户确认恢复原操作，只能沿芯舟同一操作 ID 的恢复契约，不重新提供表单或新预览。账本和配置 revision 证明写入只生效一次；读回失败不能触发自动提交。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 55,
+          "firstLine": 83,
+          "lastLine": 83,
+          "text": "- [ ] 分别验收过期预览、权限撤销及配置发布后角色绑定失败：前两种不写配置、不触发探测；后一种明确显示「已发布，绑定未生效」，不伪报全部回滚。正常回滚用原配置内容和原角色绑定各自的新预览及独立操作，最终由芯舟读回验证原有行为恢复，不要求 revision 倒退。撤销账号后，回滚不得恢复其执行权。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-chipdeck-config-client.md",
+          "index": 56,
+          "firstLine": 84,
+          "lastLine": 84,
           "text": "- [ ] 对照一次允许和一次被拒绝的工作区，核对独立源站计数、芯舟版本变化与原操作账本。实际设置界面须可完成整条流程；CLI 单独验收不算 Clasho 已接入。完成后仍不自动接管芯舟现有项目，不恢复 ChipDeck 模型反代或迁移已移出的旧功能。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
@@ -8400,7 +8463,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 29277,
+      "bytes": 29286,
       "lines": 186,
       "statements": [
         {
@@ -8489,7 +8552,7 @@
           "index": 10,
           "firstLine": 19,
           "lastLine": 19,
-          "text": "- 独立于 [阶段 0](2026-12-06-clasho-phase0.md)、[首条 Pi 桌面预览](2026-12-07-clasho-pi-desktop-preview.md) 和[芯舟客户端（停车场）](2026-12-06-clasho-chipdeck-config-client.md)；不能用本计划的结果放行模型或网络功能。",
+          "text": "- 独立于 [阶段 0](2026-12-06-clasho-phase0.md)、[首条 Pi 桌面预览](2026-12-07-clasho-pi-desktop-preview.md) 和[芯舟配置客户端（近期准备）](2026-12-06-clasho-chipdeck-config-client.md)；不能用本计划的结果放行模型或网络功能。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -10383,7 +10446,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
-      "bytes": 11571,
+      "bytes": 11583,
       "lines": 93,
       "statements": [
         {
@@ -10427,7 +10490,7 @@
           "index": 5,
           "firstLine": 9,
           "lastLine": 9,
-          "text": "**Spec:** [分期交付 · 首条 Pi 桌面预览](../specs/2026-12-06-clasho-design.md#分期交付与放行矩阵)、[Pi／OMP 接管契约](../specs/2026-12-06-clasho-design.md#piomp-接管契约)、[交付声明 · Pi 桌面预览](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)、[工作台 Agent 界面](../specs/2026-12-06-clasho-workbench.md#41-agent)。前置：[阶段 0](2026-12-06-clasho-phase0.md)。不替代 [桌面阅读器](2026-12-06-clasho-desktop-reader.md) 或 [芯舟停车场](2026-12-06-clasho-chipdeck-config-client.md)。",
+          "text": "**Spec:** [分期交付 · 首条 Pi 桌面预览](../specs/2026-12-06-clasho-design.md#分期交付与放行矩阵)、[Pi／OMP 接管契约](../specs/2026-12-06-clasho-design.md#piomp-接管契约)、[交付声明 · Pi 桌面预览](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)、[工作台 Agent 界面](../specs/2026-12-06-clasho-workbench.md#41-agent)。前置：[阶段 0](2026-12-06-clasho-phase0.md)。不替代 [桌面阅读器](2026-12-06-clasho-desktop-reader.md) 或 [芯舟配置客户端计划](2026-12-06-clasho-chipdeck-config-client.md)。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -12699,7 +12762,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
-      "bytes": 13676,
+      "bytes": 13778,
       "lines": 65,
       "statements": [
         {
@@ -12770,7 +12833,7 @@
           "index": 8,
           "firstLine": 12,
           "lastLine": 12,
-          "text": "| 渠道试请求和芯舟 | [渠道试请求](./2026-12-06-clasho-design.md#渠道试请求)和[芯舟接入计划（停车场）](../plans/2026-12-06-clasho-chipdeck-config-client.md) | 试请求依赖核心转发、归因和受管后端限选；芯舟依赖可核验的同版公开配置接口，公开命令就绪前不进近期主线。二者不进入阶段 0，也不互作运行证据。 |",
+          "text": "| 渠道试请求和芯舟 | [渠道试请求](./2026-12-06-clasho-design.md#渠道试请求)和[芯舟客户端计划（近期并行准备）](../plans/2026-12-06-clasho-chipdeck-config-client.md) | 试请求依赖核心转发、归因和受管后端限选；芯舟兼容性与隔离验收现在可并行开始，实际读取等待按 workspace 路由的公开接口，写入等待同版 schema、可用写动作和远端权威操作回查。二者不进入阶段 0，也不互作运行证据。 |",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -13093,7 +13156,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
-      "bytes": 77545,
+      "bytes": 77980,
       "lines": 458,
       "statements": [
         {
@@ -14748,7 +14811,7 @@
           "index": 184,
           "firstLine": 333,
           "lastLine": 333,
-          "text": "`<chipdeck-root>` 是芯舟（ChipDeck）项目，不是 Convia 的源码根，也不是可直接写入的配置目录。Convia 在同一窗口提供芯舟的**外部配置客户端**：首条链覆盖直连 API 来源、模型与参数配置、项目／角色绑定、验证和回滚。工具链、工程目标等其他配置按芯舟公开的纯配置命令逐项接入；缺少明确能力的项目不显示为可编辑，不把会执行构建、调试、烧录或脚本的命令做成「保存设置」。芯舟仍独立运行其工程工作流，不需要依赖 Convia 才能启动。",
+          "text": "`<chipdeck-root>` 是芯舟项目根目录，项目当前名称为 Embit，并保留 `chipdeck` 兼容命令；它不是 Convia 的源码根，也不是可直接写入的配置目录。Convia 在同一窗口提供芯舟的**外部配置客户端**：首条链覆盖直连 API 来源、模型与参数配置、项目／角色绑定、验证和回滚。工具链、工程目标等其他配置按芯舟公开的纯配置命令逐项接入；缺少明确能力的项目不显示为可编辑，不把会执行构建、调试、烧录或脚本的命令做成「保存设置」。芯舟仍独立运行其工程工作流，不需要依赖 Convia 才能启动。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -14865,7 +14928,7 @@
           "index": 197,
           "firstLine": 353,
           "lastLine": 353,
-          "text": "反例：直接改芯舟数据库后说「已应用」。正确做法是让芯舟提交并读回版本；公开命令尚不可用时，客户端明确不可写。依据：芯舟 `docs/CHIPDECK-COMMANDS.md` 的 `model.manage` 与原操作恢复约定、`docs/superpowers/specs/2026-12-05-model-configuration.md` 的配置服务契约，以及 `docs/AGENT-PLATFORM-HANDOFF.md` 的范围决定。截至设计核对，命令手册标注为待实现约定，不是已验证的外部入口。上述路径以 `<chipdeck-root>` 为基准，仅是本机参考记录，不是 Convia 的运行依赖。",
+          "text": "反例：直接改芯舟数据库后说「已应用」。正确做法是让芯舟提交并读回版本；接口尚未达到对应阶段门槛时，客户端禁用该阶段。依据：芯舟 `docs/CHIPDECK-COMMANDS.md` 的 `model.manage` 与原操作恢复约定、`docs/superpowers/specs/2026-12-05-model-configuration.md` 的配置服务契约，以及 `docs/AGENT-PLATFORM-HANDOFF.md` 的范围决定。2026-12-14 的本机只读预检确认 Embit CLI 可启动，但本地 `model.manage` 未按 workspace 路由，`task.status` 只查本地任务记录；同版配置输入 schema、远端权威操作回查和写动作仍未就绪，详见[接入计划的本机预检记录](../plans/2026-12-06-clasho-chipdeck-config-client.md#本机预检记录2026-12-14)。上述路径以 `<chipdeck-root>` 为基准，仅是本机参考记录，不是 Convia 的运行依赖。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -14955,7 +15018,7 @@
           "index": 207,
           "firstLine": 369,
           "lastLine": 369,
-          "text": "**芯舟配置客户端独立排期（停车场）。** 按[配置客户端接入计划](../plans/2026-12-06-clasho-chipdeck-config-client.md)，公开命令就绪前不进入近期主线；就绪后先验证同版配置命令，再在隔离工作区验证读、预览、应用与回滚。不增加阶段 0／Pi 预览门槛，也不改变芯舟的既有实施批次。",
+          "text": "**芯舟配置客户端独立排期，近期先做接口兼容与本机隔离验收。** 按[配置客户端接入计划](../plans/2026-12-06-clasho-chipdeck-config-client.md)分阶段推进。只读兼容检查已证明本地 CLI 可运行，但尚未证明 workspace 路由、同版配置 schema 或远端权威操作回查；客户端读与写流程分别受这些门槛约束。不增加阶段 0／Pi 预览门槛，也不改变芯舟的既有实施批次。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -21192,7 +21255,7 @@
     },
     {
       "file": "docs/superpowers/specs/README.md",
-      "bytes": 3905,
+      "bytes": 3926,
       "lines": 27,
       "statements": [
         {
@@ -21317,7 +21380,7 @@
           "index": 14,
           "firstLine": 20,
           "lastLine": 20,
-          "text": "实施计划：[阶段 0](../plans/2026-12-06-clasho-phase0.md) · [首条 Pi 桌面预览](../plans/2026-12-07-clasho-pi-desktop-preview.md) · [桌面阅读器](../plans/2026-12-06-clasho-desktop-reader.md) · [Markdown 阅读](../plans/2026-12-07-clasho-markdown-reader.md) · [公益站签到（暂停）](../plans/2026-12-08-clasho-welfare-checkin.md) · [Zotero Reader 移植准入（已终止，存档）](../plans/2026-12-09-zotero-reader-admission.md) · [芯舟配置客户端（停车场）](../plans/2026-12-06-clasho-chipdeck-config-client.md)。",
+          "text": "实施计划：[阶段 0](../plans/2026-12-06-clasho-phase0.md) · [首条 Pi 桌面预览](../plans/2026-12-07-clasho-pi-desktop-preview.md) · [桌面阅读器](../plans/2026-12-06-clasho-desktop-reader.md) · [Markdown 阅读](../plans/2026-12-07-clasho-markdown-reader.md) · [公益站签到（暂停）](../plans/2026-12-08-clasho-welfare-checkin.md) · [Zotero Reader 移植准入（已终止，存档）](../plans/2026-12-09-zotero-reader-admission.md) · [芯舟配置客户端（近期准备，分阶段门槛）](../plans/2026-12-06-clasho-chipdeck-config-client.md)。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -23097,8 +23160,8 @@
   ],
   "counts": {
     "duplicate_code_or_type": 0,
-    "mechanism_enforceable": 348,
-    "subjective_judgement": 2192
+    "mechanism_enforceable": 354,
+    "subjective_judgement": 2193
   },
   "blindAblation": {
     "preregisteredRule": "Retain a larger text set only when its median total is at least 2 points above the smaller set; missing independent judge or required run means discard larger condition.",

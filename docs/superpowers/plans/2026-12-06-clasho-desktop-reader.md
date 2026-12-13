@@ -16,7 +16,7 @@
 
 - 一个主窗口、一个安装包；新增「文档」页，不能另开 SumatraPDF、浏览器窗口或常驻监听端口。
 - 本计划验收 PDF 本地精读，不改写原 PDF，不加打印、OCR、EPUB、文献库、Zotero 账户同步、云同步或系统文件关联。[Markdown 阅读](2026-12-07-clasho-markdown-reader.md)共用文档页，保留原计划与回归，不在首版加入其锚定批注。不发送文档或笔记给 Agent，不接触现有服务配置、系统代理、生产凭据或真实敏感文档。
-- 独立于 [阶段 0](2026-12-06-clasho-phase0.md)、[首条 Pi 桌面预览](2026-12-07-clasho-pi-desktop-preview.md) 和[芯舟客户端（停车场）](2026-12-06-clasho-chipdeck-config-client.md)；不能用本计划的结果放行模型或网络功能。
+- 独立于 [阶段 0](2026-12-06-clasho-phase0.md)、[首条 Pi 桌面预览](2026-12-07-clasho-pi-desktop-preview.md) 和[芯舟配置客户端（近期准备）](2026-12-06-clasho-chipdeck-config-client.md)；不能用本计划的结果放行模型或网络功能。
 - 产品门槛报告写入[权威树 `evidence/desktop-reader/`](../../../evidence/desktop-reader/)；合成探针与产品报告分目录，禁止互相替代。证据不随桌面文档镜像复制，本计划中的证据链接指向权威原件。
 - 已有浏览器预览继续走浏览器 `File` 对象；不把原生桥暴露给浏览器版本，不把 WebView DOM 文件选择当作桌面权限证据。
 - 测试、执行入口及策略遵循操作员基线。新用例先走审查；未获认可或 `task_verify run` 未实际覆盖，单列未验证。关闭权限控制来跑通测试不是通过。
