@@ -89,6 +89,18 @@ impl ManagedBackend {
         Err("managed_backend_not_running")
     }
 
+    pub(crate) fn managed_channel_update(
+        &self,
+        _channel_id: i64,
+        _name: &str,
+        _channel_type: i64,
+        _group: &str,
+        _models: &[String],
+        _base_url: &str,
+    ) -> Result<ManagedChannel, &'static str> {
+        Err("managed_backend_not_running")
+    }
+
     pub(crate) fn managed_channel_delete(&self, _channel_id: i64) -> Result<(), &'static str> {
         Err("managed_backend_not_running")
     }

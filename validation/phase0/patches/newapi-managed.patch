@@ -209,10 +209,10 @@ index 4342500..23e99fb 100644
  	t.Setenv("SESSION_COOKIE_SECURE", "")
 diff --git a/controller/managed_channel.go b/controller/managed_channel.go
 new file mode 100644
-index 0000000..fbe5927
+index 0000000..866012e
 --- /dev/null
 +++ b/controller/managed_channel.go
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,372 @@
 +package controller
 +
 +import (
@@ -249,6 +249,17 @@ index 0000000..fbe5927
 +	Username  string `json:"username"`
 +	Password  string `json:"password"`
 +	ChannelID int    `json:"channelId"`
++}
++
++type managedChannelUpdateRequest struct {
++	Username  string   `json:"username"`
++	Password  string   `json:"password"`
++	ChannelID int      `json:"channelId"`
++	Name      string   `json:"name"`
++	Type      int      `json:"type"`
++	Group     string   `json:"group"`
++	Models    []string `json:"models"`
++	BaseURL   string   `json:"baseUrl"`
 +}
 +
 +type managedChannelView struct {
@@ -359,6 +370,80 @@ index 0000000..fbe5927
 +		"data": gin.H{
 +			"changed": changed,
 +			"status":  channel.Status,
++		},
++	})
++}
++
++// ManagedChannelUpdate edits the routing-visible fields of one channel and
++// leaves its key, status and client token untouched. The channel row and its
++// ability rows change in one transaction, and success is the read-back view.
++func ManagedChannelUpdate(c *gin.Context) {
++	var request managedChannelUpdateRequest
++	if err := c.ShouldBindJSON(&request); err != nil ||
++		request.Username == "" || request.Password == "" {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	if !requireManagedRoot(c, request.Username, request.Password) {
++		return
++	}
++	request.Name = strings.TrimSpace(request.Name)
++	request.Group = strings.TrimSpace(request.Group)
++	valid := request.ChannelID > 0 && request.Name != "" &&
++		request.Type > 0 && request.Group != "" && len(request.Models) > 0
++	for _, name := range request.Models {
++		if strings.TrimSpace(name) == "" {
++			valid = false
++		}
++	}
++	if !valid {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "invalid_channel"})
++		return
++	}
++	existing, err := model.GetChannelById(request.ChannelID, true)
++	if err != nil || existing == nil {
++		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "managed_channel_not_found"})
++		return
++	}
++	existing.Name = request.Name
++	existing.Type = request.Type
++	existing.Group = request.Group
++	existing.Models = strings.Join(request.Models, ",")
++	baseURL := request.BaseURL
++	existing.BaseURL = &baseURL
++	// Update the routing fields and rebuild the ability rows in one
++	// transaction: a partial update must not leave abilities pointing at the
++	// old models or groups.
++	updateErr := model.DB.Transaction(func(tx *gorm.DB) error {
++		updates := map[string]any{
++			"name":     existing.Name,
++			"type":     existing.Type,
++			"group":    existing.Group,
++			"models":   existing.Models,
++			"base_url": baseURL,
++		}
++		if err := tx.Model(&model.Channel{}).
++			Where("id = ?", existing.Id).
++			Updates(updates).Error; err != nil {
++			return err
++		}
++		return existing.UpdateAbilities(tx)
++	})
++	if updateErr != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	model.BumpSyncTopic(model.SyncTopicChannels)
++	model.InitChannelCache()
++	stored, err := model.GetChannelById(request.ChannelID, false)
++	if err != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{
++		"success": true,
++		"data": gin.H{
++			"channel": managedChannelViewOf(stored),
 +		},
 +	})
 +}
@@ -502,10 +587,10 @@ index 0000000..fbe5927
 +}
 diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
 new file mode 100644
-index 0000000..0cd8378
+index 0000000..fef277c
 --- /dev/null
 +++ b/controller/managed_channel_test.go
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,392 @@
 +package controller
 +
 +import (
@@ -529,6 +614,7 @@ index 0000000..0cd8378
 +	router := gin.New()
 +	router.POST("/api/convia/channels", ManagedChannelList)
 +	router.POST("/api/convia/channel/status", ManagedChannelSetStatus)
++	router.POST("/api/convia/channel/update", ManagedChannelUpdate)
 +	router.POST("/api/convia/channel/delete", ManagedChannelDelete)
 +	router.POST("/api/convia/channel/create", ManagedChannelCreate)
 +	return router
@@ -766,6 +852,132 @@ index 0000000..0cd8378
 +	var abilities int64
 +	require.NoError(t, model.DB.Model(&model.Ability{}).Where("channel_id = ?", stored.Id).Count(&abilities).Error)
 +	require.Equal(t, int64(1), abilities)
++}
++
++func TestManagedChannelUpdateEditsRoutingAndPreservesSecrets(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++
++	var root model.User
++	require.NoError(t, model.DB.Where("role = ?", common.RoleRootUser).First(&root).Error)
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	createBody := `{` + creds + `,"clientToken":"tok-update-0001","name":"alpha","type":1,"group":"default","models":["gpt-4"],"baseUrl":"https://old.test","key":"sk-secret-alpha","status":2}`
++	recorder := postManagedChannel(t, router, "/api/convia/channel/create", createBody)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	var created struct {
++		Data struct {
++			Channel struct {
++				ID int `json:"id"`
++			} `json:"channel"`
++		} `json:"data"`
++	}
++	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &created))
++	channelID := created.Data.Channel.ID
++	require.Positive(t, channelID)
++
++	updateBody := `{` + creds + `,"channelId":` + itoa(channelID) + `,"name":"alpha-2","type":2,"group":"team-a","models":["gpt-4","gpt-4o"],"baseUrl":"https://new.test"}`
++	recorder = postManagedChannel(t, router, "/api/convia/channel/update", updateBody)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.NotContains(t, recorder.Body.String(), "sk-secret")
++	var updated struct {
++		Success bool `json:"success"`
++		Data    struct {
++			Channel struct {
++				ID      int    `json:"id"`
++				Name    string `json:"name"`
++				Status  int    `json:"status"`
++				Type    int    `json:"type"`
++				Group   string `json:"group"`
++				Models  string `json:"models"`
++				BaseURL string `json:"baseUrl"`
++			} `json:"channel"`
++		} `json:"data"`
++	}
++	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &updated))
++	require.True(t, updated.Success)
++	require.Equal(t, "alpha-2", updated.Data.Channel.Name)
++	require.Equal(t, 2, updated.Data.Channel.Type)
++	require.Equal(t, "team-a", updated.Data.Channel.Group)
++	require.Equal(t, "gpt-4,gpt-4o", updated.Data.Channel.Models)
++	require.Equal(t, "https://new.test", updated.Data.Channel.BaseURL)
++	require.Equal(t, 2, updated.Data.Channel.Status, "update must preserve the stored status")
++
++	stored, err := model.GetChannelById(channelID, true)
++	require.NoError(t, err)
++	require.Equal(t, "sk-secret-alpha", stored.Key, "update must not touch the channel key")
++	require.NotNil(t, stored.ConviaClientToken)
++	require.Equal(t, "tok-update-0001", *stored.ConviaClientToken)
++	var abilities int64
++	require.NoError(t, model.DB.Model(&model.Ability{}).Where("channel_id = ?", channelID).Count(&abilities).Error)
++	require.Equal(t, int64(2), abilities, "abilities must follow the new model list")
++
++	// Unknown channel, missing routing fields and wrong credentials are
++	// rejected without a write.
++	require.Equal(t, http.StatusNotFound,
++		postManagedChannel(t, router, "/api/convia/channel/update", `{`+creds+`,"channelId":9999,"name":"x","type":1,"group":"default","models":["gpt-4"]}`).Code)
++	require.Equal(t, http.StatusBadRequest,
++		postManagedChannel(t, router, "/api/convia/channel/update", `{`+creds+`,"channelId":`+itoa(channelID)+`,"name":"","type":1,"group":"default","models":["gpt-4"]}`).Code)
++	require.Equal(t, http.StatusBadRequest,
++		postManagedChannel(t, router, "/api/convia/channel/update", `{`+creds+`,"channelId":`+itoa(channelID)+`,"name":"x","type":1,"group":"","models":["gpt-4"]}`).Code)
++	require.Equal(t, http.StatusBadRequest,
++		postManagedChannel(t, router, "/api/convia/channel/update", `{`+creds+`,"channelId":`+itoa(channelID)+`,"name":"x","type":1,"group":"default","models":[]}`).Code)
++	require.Equal(t, http.StatusUnauthorized,
++		postManagedChannel(t, router, "/api/convia/channel/update", `{"username":"convia-root","password":"WrongSecret123","channelId":`+itoa(channelID)+`,"name":"x","type":1,"group":"default","models":["gpt-4"]}`).Code)
++
++	sessions, err := model.CountActiveUserSessions(root.Id, time.Now().Unix())
++	require.NoError(t, err)
++	require.Zero(t, sessions, "managed channel update must not issue a login session")
++}
++
++func TestManagedChannelUpdateRollsBackWhenAbilityWriteFails(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++	require.NoError(t, model.DB.Create(&model.Channel{
++		Name: "alpha", Key: "sk-secret-alpha", Status: common.ChannelStatusEnabled,
++		Type: 1, Group: "default", Models: "gpt-4",
++	}).Error)
++	var stored model.Channel
++	require.NoError(t, model.DB.Where("name = ?", "alpha").First(&stored).Error)
++	require.NoError(t, model.DB.Create(&model.Ability{
++		Group: "default", Model: "gpt-4", ChannelId: stored.Id,
++		Enabled: true,
++	}).Error)
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	body := `{` + creds + `,"channelId":` + itoa(stored.Id) + `,"name":"beta","type":1,"group":"team-b","models":["gpt-4o"],"baseUrl":"https://new.test"}`
++
++	// Force every ability insert to fail; the channel edit must roll back.
++	require.NoError(t, model.DB.Exec("CREATE TRIGGER convia_fail_ability_insert BEFORE INSERT ON abilities BEGIN SELECT RAISE(ABORT, 'forced ability failure'); END").Error)
++	recorder := postManagedChannel(t, router, "/api/convia/channel/update", body)
++	require.Equal(t, http.StatusInternalServerError, recorder.Code, recorder.Body.String())
++
++	rolledBack, err := model.GetChannelById(stored.Id, true)
++	require.NoError(t, err)
++	require.Equal(t, "alpha", rolledBack.Name)
++	require.Equal(t, "default", rolledBack.Group)
++	require.Equal(t, "gpt-4", rolledBack.Models)
++	require.Equal(t, "sk-secret-alpha", rolledBack.Key)
++	var oldAbilities int64
++	require.NoError(t, model.DB.Model(&model.Ability{}).Where("channel_id = ?", stored.Id).Count(&oldAbilities).Error)
++	require.Equal(t, int64(1), oldAbilities)
++
++	require.NoError(t, model.DB.Exec("DROP TRIGGER convia_fail_ability_insert").Error)
++	recorder = postManagedChannel(t, router, "/api/convia/channel/update", body)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++
++	applied, err := model.GetChannelById(stored.Id, true)
++	require.NoError(t, err)
++	require.Equal(t, "beta", applied.Name)
++	require.Equal(t, "team-b", applied.Group)
++	require.Equal(t, "gpt-4o", applied.Models)
++	var newAbilities int64
++	require.NoError(t, model.DB.Model(&model.Ability{}).Where("channel_id = ?", stored.Id).Count(&newAbilities).Error)
++	require.Equal(t, int64(1), newAbilities)
 +}
 +
 +func itoa(v int) string {
@@ -2344,16 +2556,17 @@ index d7e637e..c0f2012 100644
  	"GET /api/notice",
  	"GET /api/user-agreement",
 diff --git a/router/api-router.go b/router/api-router.go
-index 46195c2..280b10d 100644
+index 46195c2..5ab8382 100644
 --- a/router/api-router.go
 +++ b/router/api-router.go
-@@ -26,6 +26,11 @@ func SetApiRouter(router *gin.Engine) {
+@@ -26,6 +26,12 @@ func SetApiRouter(router *gin.Engine) {
  		apiRouter.GET("/setup", controller.GetSetup)
  		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
  		apiRouter.GET("/status", controller.GetStatus)
 +		apiRouter.POST("/convia/probe", anonymousRequestBodyLimit, controller.ManagedProbe)
 +		apiRouter.POST("/convia/channels", anonymousRequestBodyLimit, controller.ManagedChannelList)
 +		apiRouter.POST("/convia/channel/status", anonymousRequestBodyLimit, controller.ManagedChannelSetStatus)
++		apiRouter.POST("/convia/channel/update", anonymousRequestBodyLimit, controller.ManagedChannelUpdate)
 +		apiRouter.POST("/convia/channel/delete", anonymousRequestBodyLimit, controller.ManagedChannelDelete)
 +		apiRouter.POST("/convia/channel/create", anonymousRequestBodyLimit, controller.ManagedChannelCreate)
  		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
