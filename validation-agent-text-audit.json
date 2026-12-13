@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T20:04:53.729Z",
+  "generatedAt": "2026-12-13T23:31:42.329Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -18055,7 +18055,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 68111,
+      "bytes": 68228,
       "lines": 700,
       "statements": [
         {
@@ -18531,7 +18531,7 @@
           "index": 53,
           "firstLine": 78,
           "lastLine": 78,
-          "text": "- 详情编辑模型映射、分组、名称、类型和 Base URL。列表中的密钥配置状态由 NewAPI 按密钥是否为空计算，界面只显示已配置/未配置，不读取、不保存也不回显密钥内容。令牌引用的展示与重绑都需要可验证的凭据引用与保管契约，契约未定前不展示令牌引用，也不提供重绑写入口。打开「试请求」不发送请求；打开、切换模型或取消预览都保持零上游请求。",
+          "text": "- 详情编辑模型映射、分组、名称、类型和 Base URL。列表中的密钥配置状态由 NewAPI 按密钥是否为空计算，界面只显示已配置/未配置，不读取、不保存也不回显 NewAPI 中已存储的密钥内容；新增渠道时用户输入的密钥仅随创建请求提交给 NewAPI，提交后不回显。令牌引用的展示与重绑都需要可验证的凭据引用与保管契约，契约未定前不展示令牌引用，也不提供重绑写入口。打开「试请求」不发送请求；打开、切换模型或取消预览都保持零上游请求。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
