@@ -5930,6 +5930,32 @@
     "agentReadNote": "Reads the default provider and model from this tool’s local configuration. Does not modify a profile, launch an Agent, or send a request.",
     "agentReadError": "Could not read this tool’s configuration. Retry to check the current value.",
     "desktopRequired": "This action needs the Convia desktop app.",
+    "onboarding": {
+      "title": "Set up Convia",
+      "intro": "Choose one starting point. Nothing runs until you choose.",
+      "newTitle": "New managed configuration",
+      "newBody": "Create a managed NewAPI instance, an isolated data directory, and a protected administrator credential.",
+      "newUnavailable": "Unavailable in this build",
+      "newReason": "This build does not include an accepted managed backend.",
+      "existingTitle": "Connect existing NewAPI",
+      "existingBody": "Enter the address and credentials in Backend & channels. Clasho stays read-only toward the external instance.",
+      "existingAction": "Open Backend & channels",
+      "previewTitle": "Preview an existing backup",
+      "previewBody": "Select a SQL backup exported by this app. The preview reads counts only; it does not import or modify data.",
+      "previewAction": "Choose backup and preview",
+      "previewSummary": "{{name}}: {{rows}} rows",
+      "previewRow": "{{name}}: {{rows}} rows",
+      "applyUnavailable": "Apply import unavailable",
+      "applyReason": "This build only supports the read-only preview; nothing is imported into Convia.",
+      "skip": "Skip for now",
+      "open": "Open setup",
+      "saveFailed": "Could not save setup progress. Try again.",
+      "previewFailed": "Could not read that backup.",
+      "previewUnreadable": "The backup is not a readable SQL export.",
+      "previewUnsupported": "The backup has no recognized configuration tables.",
+      "previewTooLarge": "The backup is larger than 512 MiB.",
+      "previewTimeout": "The preview timed out. The backup may contain an abusive query."
+    },
     "provider": "Default provider",
     "verification": "Route verification",
     "channelsReason": "NewAPI channel management is not enabled in this build.",
@@ -6068,7 +6094,7 @@
       },
       "migration": {
         "title": "Migration & backups",
-        "reason": "Convia migration preview, independent-directory import and recovery are not available yet. Existing tool workflows remain under Tools & extensions."
+        "reason": "Preview an exported SQL backup here. Applying an import and recovery remain unavailable; existing tool workflows stay under Tools & extensions."
       },
       "updates": {
         "title": "Updates",

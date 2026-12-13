@@ -5929,6 +5929,32 @@
     "agentReadNote": "Liest den Standardanbieter und das Standardmodell aus der lokalen Konfiguration dieses Tools. Ändert kein Profil, startet keinen Agent und sendet keine Anfrage.",
     "agentReadError": "Die Konfiguration dieses Tools konnte nicht gelesen werden. Versuchen Sie es erneut, um den aktuellen Wert zu prüfen.",
     "desktopRequired": "Diese Aktion erfordert die Convia-Desktop-App.",
+    "onboarding": {
+      "title": "Convia einrichten",
+      "intro": "Einen Startpunkt wählen. Vor der Auswahl läuft nichts.",
+      "newTitle": "Neue verwaltete Konfiguration",
+      "newBody": "Verwaltete NewAPI-Instanz, separates Datenverzeichnis und geschütztes Administrator-Kennwort anlegen.",
+      "newUnavailable": "In diesem Build nicht verfügbar",
+      "newReason": "Dieser Build enthält kein akzeptiertes verwaltetes Backend.",
+      "existingTitle": "Vorhandenes NewAPI verbinden",
+      "existingBody": "Adresse und Zugangsdaten unter „Backend & Kanäle“ eingeben. Clasho bleibt gegenüber der externen Instanz schreibgeschützt.",
+      "existingAction": "Backend & Kanäle öffnen",
+      "previewTitle": "Vorhandenes Backup ansehen",
+      "previewBody": "Ein von dieser App exportiertes SQL-Backup wählen. Die Vorschau liest nur Zähler; sie importiert oder ändert nichts.",
+      "previewAction": "Backup wählen und ansehen",
+      "previewSummary": "{{name}}: {{rows}} Zeilen",
+      "previewRow": "{{name}}: {{rows}} Zeilen",
+      "applyUnavailable": "Import anwenden nicht verfügbar",
+      "applyReason": "Dieser Build unterstützt nur die schreibgeschützte Vorschau; es wird nichts in Convia importiert.",
+      "skip": "Vorerst überspringen",
+      "open": "Einrichtung öffnen",
+      "saveFailed": "Einrichtungsfortschritt konnte nicht gespeichert werden. Erneut versuchen.",
+      "previewFailed": "Das Backup konnte nicht gelesen werden.",
+      "previewUnreadable": "Das Backup ist kein lesbarer SQL-Export.",
+      "previewUnsupported": "Das Backup enthält keine erkannten Konfigurationstabellen.",
+      "previewTooLarge": "Das Backup ist größer als 512 MiB.",
+      "previewTimeout": "Die Vorschau hat das Zeitlimit überschritten. Das Backup enthält möglicherweise eine missbräuchliche Abfrage."
+    },
     "provider": "Standardanbieter",
     "verification": "Routenverifizierung",
     "channelsReason": "Die NewAPI-Kanalverwaltung ist in diesem Build nicht aktiviert.",
@@ -6068,7 +6094,7 @@
       },
       "migration": {
         "title": "Migration & Sicherungen",
-        "reason": "Migrationsvorschau, Import in ein separates Verzeichnis und Wiederherstellung für Convia sind noch nicht verfügbar. Bestehende Abläufe bleiben unter Werkzeuge & Erweiterungen."
+        "reason": "Hier lässt sich ein exportiertes SQL-Backup ansehen. Import und Wiederherstellung bleiben nicht verfügbar; bestehende Abläufe bleiben unter Werkzeuge & Erweiterungen."
       },
       "updates": {
         "title": "Updates",

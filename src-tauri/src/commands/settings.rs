@@ -1,6 +1,11 @@
 use crate::error::AppError;
 use tauri::{AppHandle, Emitter};
 
+#[tauri::command]
+pub fn mark_clasho_onboarding_seen() -> Result<(), String> {
+    crate::settings::mark_clasho_onboarding_seen().map_err(|error| error.to_string())
+}
+
 /// 应用更新下载进度（通过 `update-download-progress` 事件发给前端）。
 #[derive(Clone, serde::Serialize)]
 struct UpdateDownloadProgress {

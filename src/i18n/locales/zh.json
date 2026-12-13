@@ -5930,6 +5930,32 @@
     "agentReadNote": "从此工具的本地配置中读取默认供应商和模型。不会修改配置文件、启动 Agent 或发送请求。",
     "agentReadError": "无法读取此工具的配置。请重试以检查当前值。",
     "desktopRequired": "此操作需要 Convia 桌面应用。",
+    "onboarding": {
+      "title": "开始使用 Convia",
+      "intro": "选择一个起点。选择前不会执行任何操作。",
+      "newTitle": "全新配置",
+      "newBody": "创建 Convia 托管 NewAPI、独立数据目录和受保护的管理员凭据。",
+      "newUnavailable": "此版本不可用",
+      "newReason": "此版本未包含通过验收的托管后端。",
+      "existingTitle": "连接现有 NewAPI",
+      "existingBody": "在「后端与渠道」输入地址和凭据。Clasho 对外部实例保持只读。",
+      "existingAction": "打开「后端与渠道」",
+      "previewTitle": "预览现有备份",
+      "previewBody": "选择一个由本应用导出的 SQL 备份。预览只读取数量，不会导入或修改数据。",
+      "previewAction": "选择备份并预览",
+      "previewSummary": "{{name}}：共 {{rows}} 行",
+      "previewRow": "{{name}}：{{rows}} 行",
+      "applyUnavailable": "应用导入不可用",
+      "applyReason": "此版本只支持只读预览，不会向 Convia 导入任何数据。",
+      "skip": "暂时跳过",
+      "open": "打开首次启动向导",
+      "saveFailed": "无法保存向导进度，请重试。",
+      "previewFailed": "无法读取该备份。",
+      "previewUnreadable": "该备份不是可读取的 SQL 导出文件。",
+      "previewUnsupported": "该备份没有可识别的配置表。",
+      "previewTooLarge": "备份超过 512 MiB。",
+      "previewTimeout": "预览超时。备份可能包含恶意查询。"
+    },
     "provider": "默认供应商",
     "verification": "路由验证",
     "channelsReason": "此版本未启用 NewAPI 渠道管理。",
@@ -6068,7 +6094,7 @@
       },
       "migration": {
         "title": "迁移与备份",
-        "reason": "Convia 的迁移预览、独立目录导入与恢复尚未提供。既有工具工作流仍在「工具与扩展」中。"
+        "reason": "可在这里预览已导出的 SQL 备份。应用导入与恢复仍不可用；既有工具工作流仍在「工具与扩展」中。"
       },
       "updates": {
         "title": "更新",

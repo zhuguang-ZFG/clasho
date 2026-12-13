@@ -1,0 +1,52 @@
+/* First-run setup dialog and its three read-only starting points. */
+.wb-onboarding-body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 24px 12px;
+}
+
+.wb-onboarding-options {
+  display: grid;
+  gap: 12px;
+}
+
+.wb-onboarding-option {
+  display: grid;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.wb-onboarding-option h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.wb-onboarding-option p,
+.wb-onboarding-option ul {
+  margin: 0;
+}
+
+.wb-onboarding-option ul {
+  padding-left: 1.25rem;
+}
+
+.wb-onboarding-option [aria-live] {
+  display: grid;
+  gap: 4px;
+}
+
+.wb-onboarding-option .wb-action {
+  margin-top: 4px;
+  justify-self: start;
+}
+
+.wb-onboarding-option .wb-action:disabled {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  cursor: not-allowed;
+}

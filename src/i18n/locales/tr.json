@@ -5929,6 +5929,32 @@
     "agentReadNote": "Bu aracın yerel yapılandırmasından varsayılan sağlayıcıyı ve modeli okur. Bir profili değiştirmez, Ajan başlatmaz veya istek göndermez.",
     "agentReadError": "Bu aracın yapılandırması okunamadı. Güncel değeri denetlemek için yeniden deneyin.",
     "desktopRequired": "Bu işlem için Convia masaüstü uygulaması gerekir.",
+    "onboarding": {
+      "title": "Convia'yı kur",
+      "intro": "Bir başlangıç noktası seçin. Seçim yapılana kadar hiçbir şey çalışmaz.",
+      "newTitle": "Yeni yönetilen yapılandırma",
+      "newBody": "Yönetilen NewAPI, ayrı veri dizini ve korumalı yönetici kimlik bilgisi oluşturun.",
+      "newUnavailable": "Bu derlemede kullanılamıyor",
+      "newReason": "Bu derleme kabul edilmiş yönetilen arka uç içermiyor.",
+      "existingTitle": "Mevcut NewAPI'yi bağla",
+      "existingBody": "Adresi ve kimlik bilgilerini «Arka uç ve kanallar» bölümüne girin. Clasho harici örneğe karşı salt okunur kalır.",
+      "existingAction": "«Arka uç ve kanallar»ı aç",
+      "previewTitle": "Mevcut yedeği önizle",
+      "previewBody": "Bu uygulamanın dışa aktardığı bir SQL yedeğini seçin. Önizleme yalnızca sayıları okur; içe aktarmaz veya değiştirmez.",
+      "previewAction": "Yedek seç ve önizle",
+      "previewSummary": "{{name}}: {{rows}} satır",
+      "previewRow": "{{name}}: {{rows}} satır",
+      "applyUnavailable": "İçe aktarmayı uygula kullanılamıyor",
+      "applyReason": "Bu derleme yalnızca salt okunur önizlemeyi destekler; Convia'ya hiçbir şey aktarılmaz.",
+      "skip": "Şimdilik atla",
+      "open": "Kurulumu aç",
+      "saveFailed": "Kurulum ilerlemesi kaydedilemedi. Yeniden deneyin.",
+      "previewFailed": "Bu yedek okunamadı.",
+      "previewUnreadable": "Yedek okunabilir bir SQL dışa aktarımı değil.",
+      "previewUnsupported": "Yedekte tanınan yapılandırma tablosu yok.",
+      "previewTooLarge": "Yedek 512 MiB'den büyük.",
+      "previewTimeout": "Önizleme zaman aşımına uğradı. Yedek kötü niyetli bir sorgu içerebilir."
+    },
     "provider": "Varsayılan sağlayıcı",
     "verification": "Yol doğrulama",
     "channelsReason": "NewAPI kanal yönetimi bu derlemede etkin değil.",
@@ -6068,7 +6094,7 @@
       },
       "migration": {
         "title": "Taşıma ve yedekler",
-        "reason": "Convia taşıma önizlemesi, ayrı dizine içe aktarma ve kurtarma henüz sunulmuyor. Mevcut iş akışları Araçlar ve uzantılar bölümünde korunuyor."
+        "reason": "Dışa aktarılan bir SQL yedeğini burada önizleyin. İçe aktarmayı uygulama ve kurtarma kullanılamıyor; mevcut iş akışları Araçlar ve uzantılar bölümünde kalıyor."
       },
       "updates": {
         "title": "Güncellemeler",
