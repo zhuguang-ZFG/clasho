@@ -513,9 +513,11 @@ describe("managed channel list", () => {
     });
     render(<ManagedChannelList desktop />);
     await screen.findByText("workbench.managedChannelCreated");
-    expect(
-      screen.getByLabelText("workbench.managedChannelFieldName"),
-    ).toHaveValue("gamma");
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("workbench.managedChannelFieldName"),
+      ).toHaveValue("gamma"),
+    );
     expect(
       calls.find(
         ({ command }) => command === "managed_channel_apply_create_operation",
