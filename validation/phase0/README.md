@@ -1,5 +1,7 @@
 # 阶段 0 实验准备源码
 
+> 下文记录 2026-12-08 准备源码的状态，未运行的说明只适用于该阶段。2026-12-09 的隔离 VM 已通过四个 verifier，详见[阶段 0 证据](../../evidence/phase0/README.md)。仅系统代理接管、非 AI 客户端实际命中代理和经该代理验证连通性仍为 `unverified`。本目录的模板与离线单测不能复现那次实测。
+
 当前实现输入预检、脱敏用例记录器、HTTPS 计数源，以及 bootstrap、egress、no-replay 和 Windows 恢复的离线 harness。恢复候选的 `network_recovery.ps1 self-test` 覆盖模拟值比较和临时目录中的原子 journal 往返；live 路径 `apply` / `recover` / `watchdog` 仅在同时提供隔离适配器 allowlist（`-AllowlistPath`）等参数时运行，否则保持 fail-closed（exit 3），且 live 路径尚未在本机或 VM 实测。**没有运行或放行 P0-1～P0-4**。这些 harness 只验证候选计划或调用方提供的观测，不运行 NewAPI/Mihomo，不修改网络、不启动常驻进程、不建立监听、不读取现有系统网络配置或改变证书信任。
 
 在项目根目录运行：

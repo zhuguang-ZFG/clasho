@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T16:33:06.434Z",
+  "generatedAt": "2026-12-13T16:43:22.050Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -10250,7 +10250,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-07-clasho-markdown-reader.md",
-      "bytes": 3001,
+      "bytes": 3012,
       "lines": 23,
       "statements": [
         {
@@ -10294,7 +10294,7 @@
           "index": 5,
           "firstLine": 9,
           "lastLine": 9,
-          "text": "**规格：** [本地文档阅读](../specs/2026-12-06-clasho-design.md#本地文档阅读)、[原生阅读器契约](../specs/2026-12-06-clasho-native-reader.md#4-类型化文件接口)。[PDF 精读计划](2026-12-06-clasho-desktop-reader.md)于 2026-12-09 改为 Zotero Reader 路线；本 Markdown 计划仍为只读，不新增锚定批注或源编辑，也不以 Markdown 回归放行 PDF 精读。共享标签、原生文件层和离页生命周期变更后须重跑本计划场景；位置结构按原生契约 §5 的 Markdown `scrollRatio` 分支，不使用 PDF 页数或页码。",
+          "text": "**规格：** [本地文档阅读](../specs/2026-12-06-clasho-design.md#本地文档阅读)、[原生阅读器契约](../specs/2026-12-06-clasho-native-reader.md#4-类型化文件接口)。[PDF 精读计划](2026-12-06-clasho-desktop-reader.md)的 Zotero Reader 路线已于 2026-12-10 终止，精读挂起。Markdown 保持只读，不新增锚定批注或源编辑，也不以 Markdown 回归放行 PDF 精读。共享标签、原生文件层和离页生命周期变更后须重跑本计划场景。位置结构按原生契约 §5 的 Markdown `scrollRatio` 分支，不使用 PDF 页数或页码。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -10383,7 +10383,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
-      "bytes": 11287,
+      "bytes": 11571,
       "lines": 93,
       "statements": [
         {
@@ -10445,7 +10445,7 @@
           "index": 7,
           "firstLine": 13,
           "lastLine": 13,
-          "text": "- **阶段 0 未放行则本计划整轨 `unverified`**，不得用部分桌面 UI 或上游 CC Switch 代理能力冒充 Pi 预览通过。",
+          "text": "- 阶段 0 四个 verifier 必须按任务 0 通过并绑定同一组输入，缺项或漂移时本计划整轨保持 `unverified`。P0-4 的三项补验和风险记录按[交付契约 §5](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)执行。不得用部分桌面 UI 或上游 CC Switch 代理能力冒充 Pi 预览通过。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -10895,7 +10895,7 @@
           "index": 57,
           "firstLine": 84,
           "lastLine": 84,
-          "text": "- [ ] 按实际界面验收与本链相关的工作台条目（Agent 详情中的真实请求和用量归因、保存／验证分离、错误可见性）；浏览器或静态原型不替代。",
+          "text": "- [ ] 在实际工作台核对 Agent 详情中的真实请求标识、任务 4 的渠道归因、保存与验证状态以及错误提示。独立「请求与用量」页暂停期间不要求跳转。浏览器或静态原型不能替代桌面验收。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -10949,7 +10949,7 @@
           "index": 63,
           "firstLine": 92,
           "lastLine": 92,
-          "text": "- [ ] 放行后才能启动设计稿下一阶段「网络联合预览」的专项计划；未放行前不切换、停止或卸载用户旧工具。",
+          "text": "- [ ] 网络联合预览保持暂停，Pi 放行不会自动恢复该计划，也无需等待该计划再推进 OMP。未放行前不切换、停止或卸载用户旧工具。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         }
@@ -12699,7 +12699,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-delivery.md",
-      "bytes": 13646,
+      "bytes": 13676,
       "lines": 65,
       "statements": [
         {
@@ -12977,7 +12977,7 @@
           "index": 31,
           "firstLine": 48,
           "lastLine": 48,
-          "text": "| 退出、升级或卸载 | 从干净账户验收无历史安装；从每条受支持的旧组合验收快照、迁移失败、指针前后中断、应用新数据后的恢复。若候选包含系统网络接管，则在获批隔离 VM 中验证网络设置写回与读回、停止自有组件和待恢复入口；卸载不接管或删除无关文件、用户历史或旧软件。 |",
+          "text": "| 退出、升级或卸载 | 从干净账户验收无历史安装。从每条受支持的旧组合验收快照、迁移失败、指针前后中断、应用新数据后的恢复。所有候选均须验证停止自有组件和保留待恢复入口，卸载不接管或删除无关文件、用户历史或旧软件。包含系统网络接管的候选还须在获批隔离 VM 中验证网络设置写回与读回。 |",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -17992,7 +17992,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 67435,
+      "bytes": 67534,
       "lines": 700,
       "statements": [
         {
@@ -18351,7 +18351,7 @@
           "index": 40,
           "firstLine": 59,
           "lastLine": 59,
-          "text": "- 可以跳过引导进入工作台；未配置的网关和网络显示「未配置」「不可用」或「未确认」，不能显示绿色就绪。文档能力独立依赖随包资源与本机平台，不因跳过引导或未启动网关而禁用。引导可从设置重新进入。",
+          "text": "- 可以跳过引导进入工作台。未配置的网关显示「未配置」「不可用」或「未确认」，不能显示绿色就绪。网络暂停期间不显示网络状态。文档能力独立依赖随包资源与本机平台，不因跳过引导或未启动网关而禁用。引导可从设置重新进入。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -18450,9 +18450,9 @@
           "index": 51,
           "firstLine": 76,
           "lastLine": 76,
-          "text": "> 2026-12-12：渠道页当前只读取已连接外部实例的渠道与近 7 天用量，并显示管理/模型能力；托管渠道、编辑、停用与试请求仍未实现，对应操作不提供。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、编辑与试请求不计入该基线。各项运行能力仍须按固定候选和实测证据验收。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
@@ -18963,7 +18963,7 @@
           "index": 108,
           "firstLine": 157,
           "lastLine": 157,
-          "text": "「公益签到」恢复时的形态是设置目录中的一个面板（§4.6），不新增主导航第 7 项。面板只操作本机私有数据：打开面板不发起签到、不自动导入、不扫描浏览器目录、不改变网关或网络状态。",
+          "text": "「公益签到」恢复时作为设置目录中的一个面板（§4.6），不新增主导航项。面板只操作本机私有数据。打开面板不发起签到、不自动导入、不扫描浏览器目录、不改变网关或网络状态。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -23097,8 +23097,8 @@
   ],
   "counts": {
     "duplicate_code_or_type": 0,
-    "mechanism_enforceable": 347,
-    "subjective_judgement": 2193
+    "mechanism_enforceable": 348,
+    "subjective_judgement": 2192
   },
   "blindAblation": {
     "preregisteredRule": "Retain a larger text set only when its median total is at least 2 points above the smaller set; missing independent judge or required run means discard larger condition.",
