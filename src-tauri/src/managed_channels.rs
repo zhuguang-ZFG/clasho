@@ -45,6 +45,21 @@ pub(crate) struct ManagedChannelCreateFields {
     pub status: i64,
 }
 
+/// Update fields bound into the operation digest. The channel key, stored
+/// status and client token are deliberately absent: an update cannot change
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManagedChannelUpdateFields {
+    pub channel_id: i64,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub channel_type: i64,
+    pub group: String,
+    pub models: Vec<String>,
+    pub base_url: String,
+}
+
 impl From<ManagedChannel> for ManagedChannelView {
     fn from(channel: ManagedChannel) -> Self {
         Self {
@@ -89,6 +104,10 @@ pub(crate) trait ChannelStatusClient {
         fields: &ManagedChannelCreateFields,
         key: &str,
     ) -> Result<ManagedChannel, &'static str>;
+    fn update_channel(
+        &self,
+        fields: &ManagedChannelUpdateFields,
+    ) -> Result<ManagedChannel, &'static str>;
 }
 
 impl ChannelStatusClient for ManagedBackend {
@@ -121,6 +140,20 @@ impl ChannelStatusClient for ManagedBackend {
                 key: key.to_string(),
                 status: fields.status,
             },
+        )
+    }
+
+    fn update_channel(
+        &self,
+        fields: &ManagedChannelUpdateFields,
+    ) -> Result<ManagedChannel, &'static str> {
+        self.managed_channel_update(
+            fields.channel_id,
+            &fields.name,
+            fields.channel_type,
+            &fields.group,
+            &fields.models,
+            &fields.base_url,
         )
     }
 }
@@ -673,6 +706,209 @@ fn apply_channel_create_at<C: ChannelStatusClient>(
     }
 }
 
+fn update_digest(fields: &ManagedChannelUpdateFields) -> String {
+    // Versioned JSON encoding: separator-free and bound to the channel id,
+    // so a different channel or field set cannot collide with this intent.
+    let payload = serde_json::json!({
+        "v": 1,
+        "channelId": fields.channel_id,
+        "name": fields.name,
+        "type": fields.channel_type,
+        "group": fields.group,
+        "models": fields.models,
+        "baseUrl": fields.base_url,
+    });
+    let mut hasher = Sha256::new();
+    hasher.update(b"clasho-managed-channel-update-v1");
+    hasher.update(serde_json::to_vec(&payload).expect("update digest payload must serialize"));
+    format!("{:x}", hasher.finalize())
+}
+
+fn validate_update_fields(fields: &ManagedChannelUpdateFields) -> bool {
+    fields.channel_id > 0
+        && !fields.name.trim().is_empty()
+        && fields.channel_type > 0
+        && !fields.group.trim().is_empty()
+        && !fields.models.is_empty()
+        && fields.models.iter().all(|model| !model.trim().is_empty())
+}
+
+fn update_fields_match(view: &ManagedChannel, fields: &ManagedChannelUpdateFields) -> bool {
+    view.id == fields.channel_id
+        && view.name == fields.name
+        && view.channel_type == fields.channel_type
+        && view.group == fields.group
+        && view.models == fields.models.join(",")
+        && view.base_url == fields.base_url
+}
+
+fn register_channel_update_intent_at(
+    config_root: &Path,
+    fields: &ManagedChannelUpdateFields,
+    intent_key: &str,
+) -> Result<String, String> {
+    if !validate_update_fields(fields) {
+        return Err("invalid_channel_update".to_string());
+    }
+    crate::operation_identity::register_intent(
+        config_root,
+        intent_key,
+        crate::operation_identity::KIND_MANAGED_CHANNEL_UPDATE,
+        &channel_subject(fields.channel_id),
+        &update_digest(fields),
+    )
+    .map(|record| record.operation_id)
+    .map_err(|error| error.code().to_string())
+}
+
+fn mark_update_applied(
+    config_root: &Path,
+    operation_id: &str,
+    channel_id: i64,
+) -> Result<(), String> {
+    crate::operation_identity::mark_applied(
+        config_root,
+        operation_id,
+        &format!("managed-channel:{channel_id}:updated"),
+    )
+    .map(|_| ())
+    .map_err(|_| "operation_outcome_unknown".to_string())
+}
+
+fn finish_update_rejected(
+    config_root: &Path,
+    operation_id: &str,
+) -> Result<ManagedChannelView, String> {
+    match crate::operation_identity::mark_rejected(config_root, operation_id) {
+        Ok(_) => Err("managed_backend_rejected".to_string()),
+        Err(_) => {
+            let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+            Err("operation_outcome_unknown".to_string())
+        }
+    }
+}
+
+fn finish_update_unknown(
+    config_root: &Path,
+    operation_id: &str,
+) -> Result<ManagedChannelView, String> {
+    let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+    Err("operation_outcome_unknown".to_string())
+}
+
+fn reconcile_channel_update<C: ChannelStatusClient>(
+    config_root: &Path,
+    client: &C,
+    operation_id: &str,
+    fields: &ManagedChannelUpdateFields,
+) -> Result<ManagedChannelView, String> {
+    match client.list_channels() {
+        Ok(channels) => match channels
+            .iter()
+            .find(|channel| channel.id == fields.channel_id)
+        {
+            Some(view) if update_fields_match(view, fields) => {
+                mark_update_applied(config_root, operation_id, fields.channel_id)?;
+                Ok(view.clone().into())
+            }
+            _ => finish_update_unknown(config_root, operation_id),
+        },
+        Err(_) => finish_update_unknown(config_root, operation_id),
+    }
+}
+
+fn dispatch_channel_update<C: ChannelStatusClient>(
+    config_root: &Path,
+    client: &C,
+    operation_id: &str,
+    fields: &ManagedChannelUpdateFields,
+) -> Result<ManagedChannelView, String> {
+    crate::operation_identity::mark_submitted(config_root, operation_id)
+        .map_err(|error| error.code().to_string())?;
+    match client.update_channel(fields) {
+        Ok(view) if update_fields_match(&view, fields) => {
+            mark_update_applied(config_root, operation_id, fields.channel_id)?;
+            Ok(view.into())
+        }
+        Ok(_) => finish_update_unknown(config_root, operation_id),
+        Err("managed_backend_rejected" | "managed_channel_not_found") => {
+            finish_update_rejected(config_root, operation_id)
+        }
+        Err(_) => reconcile_channel_update(config_root, client, operation_id, fields),
+    }
+}
+
+fn apply_channel_update_at<C: ChannelStatusClient>(
+    config_root: &Path,
+    client: &C,
+    operation_id: &str,
+    fields: &ManagedChannelUpdateFields,
+) -> Result<ManagedChannelView, String> {
+    let record = crate::operation_identity::load_operation(config_root, operation_id)
+        .map_err(|error| error.code().to_string())?;
+    if record.kind != crate::operation_identity::KIND_MANAGED_CHANNEL_UPDATE
+        || record.subject != channel_subject(fields.channel_id)
+        || record.input_digest != update_digest(fields)
+    {
+        return Err("operation_conflict".to_string());
+    }
+    if matches!(
+        record.state,
+        crate::operation_identity::OperationState::Registered
+            | crate::operation_identity::OperationState::Submitted
+            | crate::operation_identity::OperationState::OutcomeUnknown
+    ) && crate::operation_identity::has_live_operation(
+        config_root,
+        crate::operation_identity::KIND_MANAGED_CHANNEL_UPDATE,
+        &record.subject,
+        operation_id,
+    )
+    .map_err(|error| error.code().to_string())?
+    {
+        return Err("operation_locked".to_string());
+    }
+
+    match record.state {
+        crate::operation_identity::OperationState::Applied => match client.list_channels() {
+            Ok(channels) => match channels
+                .iter()
+                .find(|channel| channel.id == fields.channel_id)
+            {
+                Some(view) if update_fields_match(view, fields) => Ok(view.clone().into()),
+                _ => Err("operation_conflict".to_string()),
+            },
+            Err(_) => Err("operation_outcome_unknown".to_string()),
+        },
+        crate::operation_identity::OperationState::Rejected => {
+            Err("operation_conflict".to_string())
+        }
+        crate::operation_identity::OperationState::Registered => {
+            dispatch_channel_update(config_root, client, operation_id, fields)
+        }
+        crate::operation_identity::OperationState::Submitted
+        | crate::operation_identity::OperationState::OutcomeUnknown => {
+            // Read back before dispatching again: matching fields prove the
+            // earlier attempt landed. Still-old values mean it did not, so an
+            // idempotent update completes the original operation. A failed
+            // read-back never dispatches.
+            match client.list_channels() {
+                Ok(channels) => match channels
+                    .iter()
+                    .find(|channel| channel.id == fields.channel_id)
+                {
+                    Some(view) if update_fields_match(view, fields) => {
+                        mark_update_applied(config_root, operation_id, fields.channel_id)?;
+                        Ok(view.clone().into())
+                    }
+                    Some(_) => dispatch_channel_update(config_root, client, operation_id, fields),
+                    None => finish_update_unknown(config_root, operation_id),
+                },
+                Err(_) => finish_update_unknown(config_root, operation_id),
+            }
+        }
+    }
+}
+
 /// List managed channels without key material. Read-only.
 #[tauri::command]
 pub(crate) fn managed_channel_list(
@@ -789,6 +1025,36 @@ pub(crate) fn managed_channel_apply_create_operation(
     )
 }
 
+/// Register one explicit channel-update intent before any backend write.
+#[tauri::command]
+pub(crate) fn managed_channel_register_update_intent(
+    webview: Webview,
+    input: ManagedChannelUpdateFields,
+    intent_key: String,
+) -> Result<ManagedChannelIntent, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    register_channel_update_intent_at(&crate::config::get_app_config_dir(), &input, &intent_key)
+        .map(|operation_id| ManagedChannelIntent { operation_id })
+}
+
+/// Update the channel bound to a registered intent. Retries reconcile by
+/// list read-back and never resend a completed update blindly.
+#[tauri::command]
+pub(crate) fn managed_channel_apply_update_operation(
+    webview: Webview,
+    backend: State<'_, Arc<ManagedBackend>>,
+    operation_id: String,
+    input: ManagedChannelUpdateFields,
+) -> Result<ManagedChannelView, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    apply_channel_update_at(
+        &crate::config::get_app_config_dir(),
+        backend.as_ref(),
+        &operation_id,
+        &input,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -804,6 +1070,8 @@ mod tests {
         delete_calls: StdMutex<Vec<i64>>,
         create_results: StdMutex<std::collections::VecDeque<Result<ManagedChannel, &'static str>>>,
         create_calls: StdMutex<Vec<bool>>,
+        update_results: StdMutex<std::collections::VecDeque<Result<ManagedChannel, &'static str>>>,
+        update_calls: StdMutex<Vec<ManagedChannelUpdateFields>>,
     }
 
     impl FakeClient {
@@ -819,6 +1087,8 @@ mod tests {
                 delete_calls: StdMutex::new(Vec::new()),
                 create_results: StdMutex::new(std::collections::VecDeque::new()),
                 create_calls: StdMutex::new(Vec::new()),
+                update_results: StdMutex::new(std::collections::VecDeque::new()),
+                update_calls: StdMutex::new(Vec::new()),
             }
         }
         fn channel(status: i64) -> ManagedChannel {
@@ -853,6 +1123,27 @@ mod tests {
                 status: 1,
             }
         }
+        fn updated_channel() -> ManagedChannel {
+            ManagedChannel {
+                id: 7,
+                name: "alpha-2".to_string(),
+                status: 2,
+                channel_type: 2,
+                group: "team-a".to_string(),
+                models: "gpt-4,gpt-4o".to_string(),
+                base_url: "https://new.test".to_string(),
+            }
+        }
+        fn update_fields() -> ManagedChannelUpdateFields {
+            ManagedChannelUpdateFields {
+                channel_id: 7,
+                name: "alpha-2".to_string(),
+                channel_type: 2,
+                group: "team-a".to_string(),
+                models: vec!["gpt-4".to_string(), "gpt-4o".to_string()],
+                base_url: "https://new.test".to_string(),
+            }
+        }
     }
 
     impl ChannelStatusClient for FakeClient {
@@ -883,12 +1174,182 @@ mod tests {
                 .pop_front()
                 .unwrap_or(Err("managed_backend_unavailable"))
         }
+        fn update_channel(
+            &self,
+            fields: &ManagedChannelUpdateFields,
+        ) -> Result<ManagedChannel, &'static str> {
+            self.update_calls.lock().unwrap().push(fields.clone());
+            self.update_results
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Err("managed_backend_unavailable"))
+        }
     }
 
     fn load_state(root: &Path, operation_id: &str) -> OperationState {
         crate::operation_identity::load_operation(root, operation_id)
             .unwrap()
             .state
+    }
+
+    #[test]
+    fn update_register_and_apply_records_applied_after_readback() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Ok(vec![FakeClient::updated_channel()]), Ok(1));
+        client
+            .update_results
+            .get_mut()
+            .unwrap()
+            .push_back(Ok(FakeClient::updated_channel()));
+        let fields = FakeClient::update_fields();
+        let operation_id =
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0001")
+                .unwrap();
+        let again = register_channel_update_intent_at(config.path(), &fields, "intent-update-0001")
+            .unwrap();
+        assert_eq!(operation_id, again);
+
+        let result =
+            apply_channel_update_at(config.path(), &client, &operation_id, &fields).unwrap();
+        assert_eq!(result.name, "alpha-2");
+        assert_eq!(result.group, "team-a");
+        assert_eq!(result.models, "gpt-4,gpt-4o");
+        assert_eq!(result.base_url, "https://new.test");
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+        assert_eq!(client.update_calls.lock().unwrap().len(), 1);
+
+        // Retry after Applied reconciles by read-back without a second write.
+        let retry =
+            apply_channel_update_at(config.path(), &client, &operation_id, &fields).unwrap();
+        assert_eq!(retry.name, "alpha-2");
+        assert_eq!(client.update_calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn update_readback_mismatch_stays_outcome_unknown_and_blocks_new_intent() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Ok(vec![FakeClient::channel(2)]), Ok(1));
+        client
+            .update_results
+            .get_mut()
+            .unwrap()
+            .push_back(Ok(FakeClient::channel(2)));
+        let fields = FakeClient::update_fields();
+        let operation_id =
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0002")
+                .unwrap();
+
+        assert_eq!(
+            apply_channel_update_at(config.path(), &client, &operation_id, &fields).unwrap_err(),
+            "operation_outcome_unknown"
+        );
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::OutcomeUnknown
+        );
+        assert_eq!(
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0003")
+                .unwrap_err(),
+            "operation_locked"
+        );
+    }
+
+    #[test]
+    fn update_definitive_rejection_marks_rejected() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Ok(vec![]), Ok(1));
+        client
+            .update_results
+            .get_mut()
+            .unwrap()
+            .push_back(Err("managed_channel_not_found"));
+        let fields = FakeClient::update_fields();
+        let operation_id =
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0004")
+                .unwrap();
+
+        assert_eq!(
+            apply_channel_update_at(config.path(), &client, &operation_id, &fields).unwrap_err(),
+            "managed_backend_rejected"
+        );
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Rejected
+        );
+    }
+
+    #[test]
+    fn update_transport_failure_reconciles_by_list_readback() {
+        let config = tempdir().unwrap();
+        // The lost response landed when the list is read back: resolve to
+        // Applied without a second update dispatch.
+        let mut client = FakeClient::new(Ok(vec![FakeClient::updated_channel()]), Ok(1));
+        client
+            .update_results
+            .get_mut()
+            .unwrap()
+            .push_back(Err("managed_backend_unavailable"));
+        let fields = FakeClient::update_fields();
+        let operation_id =
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0005")
+                .unwrap();
+
+        let result =
+            apply_channel_update_at(config.path(), &client, &operation_id, &fields).unwrap();
+        assert_eq!(result.name, "alpha-2");
+        assert_eq!(
+            load_state(config.path(), &operation_id),
+            OperationState::Applied
+        );
+        assert_eq!(client.update_calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn update_digest_binds_channel_and_fields() {
+        let config = tempdir().unwrap();
+        let client = FakeClient::new(Ok(vec![]), Ok(1));
+        let fields = FakeClient::update_fields();
+        let operation_id =
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0006")
+                .unwrap();
+
+        let mut changed = fields.clone();
+        changed.name = "other".to_string();
+        assert_eq!(
+            apply_channel_update_at(config.path(), &client, &operation_id, &changed).unwrap_err(),
+            "operation_conflict"
+        );
+        assert!(client.update_calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn update_rejects_incomplete_fields() {
+        let config = tempdir().unwrap();
+        let mut fields = FakeClient::update_fields();
+        fields.group = "  ".to_string();
+        assert_eq!(
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0007")
+                .unwrap_err(),
+            "invalid_channel_update"
+        );
+        fields = FakeClient::update_fields();
+        fields.models = vec![];
+        assert_eq!(
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0008")
+                .unwrap_err(),
+            "invalid_channel_update"
+        );
+        fields = FakeClient::update_fields();
+        fields.channel_id = 0;
+        assert_eq!(
+            register_channel_update_intent_at(config.path(), &fields, "intent-update-0009")
+                .unwrap_err(),
+            "invalid_channel_update"
+        );
     }
 
     #[test]

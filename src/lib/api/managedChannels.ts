@@ -31,11 +31,20 @@ export interface ManagedChannelCreateFields {
   status: number;
 }
 
+export interface ManagedChannelUpdateFields {
+  channelId: number;
+  name: string;
+  type: number;
+  group: string;
+  models: string[];
+  baseUrl: string;
+}
+
 export interface StoredManagedChannelIntent {
   channelId: number | null;
-  action: "status" | "delete" | "create";
+  action: "status" | "delete" | "create" | "update";
   targetStatus: number | null;
-  fields?: ManagedChannelCreateFields;
+  fields?: ManagedChannelCreateFields | ManagedChannelUpdateFields;
   intentKey: string;
 }
 
@@ -84,6 +93,28 @@ function isCreateFields(value: unknown): value is ManagedChannelCreateFields {
   );
 }
 
+function isUpdateFields(value: unknown): value is ManagedChannelUpdateFields {
+  return (
+    isRecord(value) &&
+    typeof value.channelId === "number" &&
+    Number.isInteger(value.channelId) &&
+    value.channelId > 0 &&
+    typeof value.name === "string" &&
+    value.name.trim().length > 0 &&
+    typeof value.type === "number" &&
+    Number.isInteger(value.type) &&
+    value.type > 0 &&
+    typeof value.group === "string" &&
+    value.group.trim().length > 0 &&
+    Array.isArray(value.models) &&
+    value.models.length > 0 &&
+    value.models.every(
+      (model) => typeof model === "string" && model.trim().length > 0,
+    ) &&
+    typeof value.baseUrl === "string"
+  );
+}
+
 function isStoredIntent(value: unknown): value is StoredManagedChannelIntent {
   if (
     !isRecord(value) ||
@@ -104,6 +135,11 @@ function isStoredIntent(value: unknown): value is StoredManagedChannelIntent {
   ) {
     return false;
   }
+  if (action === "update") {
+    return (
+      isUpdateFields(value.fields) && value.fields.channelId === value.channelId
+    );
+  }
   if (action === "delete") {
     return value.targetStatus === null || value.targetStatus === undefined;
   }
@@ -121,6 +157,15 @@ function normalizeStoredIntent(
     return {
       channelId: null,
       action: "create",
+      targetStatus: null,
+      fields: value.fields,
+      intentKey: value.intentKey,
+    };
+  }
+  if (value.action === "update") {
+    return {
+      channelId: value.channelId,
+      action: "update",
       targetStatus: null,
       fields: value.fields,
       intentKey: value.intentKey,
@@ -267,6 +312,44 @@ export async function applyManagedChannelCreateOperation(
   );
   if (!isManagedChannel(result)) {
     throw new Error("managed_channel_create_invalid");
+  }
+  return result;
+}
+
+export async function registerManagedChannelUpdateIntent(
+  fields: ManagedChannelUpdateFields,
+  intentKey: string,
+): Promise<ManagedChannelIntent> {
+  const result = await invoke<unknown>(
+    "managed_channel_register_update_intent",
+    {
+      input: fields,
+      intentKey,
+    },
+  );
+  if (
+    !isRecord(result) ||
+    typeof result.operationId !== "string" ||
+    !result.operationId.trim()
+  ) {
+    throw new Error("managed_channel_intent_invalid");
+  }
+  return { operationId: result.operationId };
+}
+
+export async function applyManagedChannelUpdateOperation(
+  operationId: string,
+  fields: ManagedChannelUpdateFields,
+): Promise<ManagedChannel> {
+  const result = await invoke<unknown>(
+    "managed_channel_apply_update_operation",
+    {
+      operationId,
+      input: fields,
+    },
+  );
+  if (!isManagedChannel(result)) {
+    throw new Error("managed_channel_update_invalid");
   }
   return result;
 }

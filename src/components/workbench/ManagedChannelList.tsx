@@ -5,6 +5,7 @@ import {
   applyManagedChannelCreateOperation,
   applyManagedChannelDeleteOperation,
   applyManagedChannelOperation,
+  applyManagedChannelUpdateOperation,
   clearManagedChannelPendingIntent,
   createManagedChannelIntentKey,
   listManagedChannels,
@@ -12,20 +13,22 @@ import {
   registerManagedChannelCreateIntent,
   registerManagedChannelDeleteIntent,
   registerManagedChannelIntent,
+  registerManagedChannelUpdateIntent,
   saveManagedChannelPendingIntent,
   CHANNEL_STATUS_ENABLED,
   CHANNEL_STATUS_MANUALLY_DISABLED,
   type ManagedChannel,
   type ManagedChannelCreateFields,
+  type ManagedChannelUpdateFields,
 } from "@/lib/api/managedChannels";
 
 type ManagedError = "ApplyError" | "ApplyUnknown" | "loadError";
 
 type PendingIntent = {
   channelId: number | null;
-  action: "status" | "delete" | "create";
+  action: "status" | "delete" | "create" | "update";
   targetStatus: number | null;
-  fields?: ManagedChannelCreateFields;
+  fields?: ManagedChannelCreateFields | ManagedChannelUpdateFields;
   intentKey: string;
   operationId: string | null;
 };
@@ -35,11 +38,26 @@ const definiteRejections: Record<string, true> = {
   invalid_channel_create: true,
   invalid_channel_id: true,
   invalid_channel_status: true,
+  invalid_channel_update: true,
   managed_backend_rejected: true,
   managed_channel_not_found: true,
   operation_conflict: true,
   operation_not_found: true,
 };
+
+function updateViewMatches(
+  view: ManagedChannel,
+  fields: ManagedChannelUpdateFields,
+): boolean {
+  return (
+    view.id === fields.channelId &&
+    view.name === fields.name &&
+    view.type === fields.type &&
+    view.group === fields.group &&
+    view.models === fields.models.join(",") &&
+    view.baseUrl === fields.baseUrl
+  );
+}
 
 function statusLabelKey(status: number): string {
   if (status === CHANNEL_STATUS_ENABLED) {
@@ -64,9 +82,9 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [loading, setLoading] = useState(desktop);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ManagedError | null>(null);
-  const [notice, setNotice] = useState<"status" | "delete" | "create" | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<
+    "status" | "delete" | "create" | "update" | null
+  >(null);
   const fieldId = useId();
   const [formName, setFormName] = useState("");
   const [formType, setFormType] = useState("1");
@@ -76,6 +94,12 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [formKey, setFormKey] = useState("");
   const [formStatus, setFormStatus] = useState("1");
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editType, setEditType] = useState("1");
+  const [editGroup, setEditGroup] = useState("");
+  const [editModels, setEditModels] = useState("");
+  const [editBaseUrl, setEditBaseUrl] = useState("");
   const [pending, setPending] = useState<PendingIntent | null>(null);
   const [applyLocked, setApplyLocked] = useState(false);
   // The resume path only owns an intent that was already on disk when this
@@ -95,31 +119,41 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
       setError(null);
       try {
         if (!intent.operationId) {
-          intent.operationId =
-            intent.action === "delete"
-              ? (
-                  await registerManagedChannelDeleteIntent(
-                    intent.channelId as number,
-                    intent.intentKey,
-                  )
-                ).operationId
-              : intent.action === "create"
-                ? (
-                    await registerManagedChannelCreateIntent(
-                      intent.fields as ManagedChannelCreateFields,
-                      intent.intentKey,
-                    )
-                  ).operationId
-                : (
-                    await registerManagedChannelIntent(
-                      intent.channelId as number,
-                      intent.targetStatus as number,
-                      intent.intentKey,
-                    )
-                  ).operationId;
+          if (intent.action === "delete") {
+            intent.operationId = (
+              await registerManagedChannelDeleteIntent(
+                intent.channelId as number,
+                intent.intentKey,
+              )
+            ).operationId;
+          } else if (intent.action === "create") {
+            intent.operationId = (
+              await registerManagedChannelCreateIntent(
+                intent.fields as ManagedChannelCreateFields,
+                intent.intentKey,
+              )
+            ).operationId;
+          } else if (intent.action === "update") {
+            intent.operationId = (
+              await registerManagedChannelUpdateIntent(
+                intent.fields as ManagedChannelUpdateFields,
+                intent.intentKey,
+              )
+            ).operationId;
+          } else {
+            intent.operationId = (
+              await registerManagedChannelIntent(
+                intent.channelId as number,
+                intent.targetStatus as number,
+                intent.intentKey,
+              )
+            ).operationId;
+          }
         }
         if (intent.action === "create") {
-          const fields = intent.fields;
+          const fields = intent.fields as
+            | ManagedChannelCreateFields
+            | undefined;
           if (!fields) throw new Error("operation_outcome_unknown");
           const view = await applyManagedChannelCreateOperation(
             intent.operationId,
@@ -140,6 +174,18 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
           if (!result.deleted || result.channelId !== intent.channelId) {
             throw new Error("operation_outcome_unknown");
           }
+        } else if (intent.action === "update") {
+          const fields = intent.fields as
+            | ManagedChannelUpdateFields
+            | undefined;
+          if (!fields) throw new Error("operation_outcome_unknown");
+          const view = await applyManagedChannelUpdateOperation(
+            intent.operationId,
+            fields,
+          );
+          if (!updateViewMatches(view, fields)) {
+            throw new Error("operation_outcome_unknown");
+          }
         } else {
           const result = await applyManagedChannelOperation(
             intent.operationId,
@@ -154,6 +200,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
         setPending(null);
         setApplyLocked(false);
         setArmedDeleteId(null);
+        setEditingId(null);
         setNotice(intent.action);
         await loadChannels();
       } catch (failure) {
@@ -210,12 +257,22 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     const intent: PendingIntent = { ...storedIntent, operationId: null };
     setPending(intent);
     if (intent.action === "create" && intent.fields) {
-      setFormName(intent.fields.name);
-      setFormType(String(intent.fields.type));
-      setFormGroup(intent.fields.group);
-      setFormModels(intent.fields.models.join(", "));
-      setFormBaseUrl(intent.fields.baseUrl);
-      setFormStatus(String(intent.fields.status));
+      const fields = intent.fields as ManagedChannelCreateFields;
+      setFormName(fields.name);
+      setFormType(String(fields.type));
+      setFormGroup(fields.group);
+      setFormModels(fields.models.join(", "));
+      setFormBaseUrl(fields.baseUrl);
+      setFormStatus(String(fields.status));
+    }
+    if (intent.action === "update" && intent.fields) {
+      const fields = intent.fields as ManagedChannelUpdateFields;
+      setEditingId(fields.channelId);
+      setEditName(fields.name);
+      setEditType(String(fields.type));
+      setEditGroup(fields.group);
+      setEditModels(fields.models.join(", "));
+      setEditBaseUrl(fields.baseUrl);
     }
     void executeApply(intent);
   }, [desktop, executeApply, ready, storedIntent]);
@@ -312,6 +369,93 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     void executeApply(ensureCreateIntent(fields), formKey);
   };
 
+  const currentUpdateFields = (): ManagedChannelUpdateFields | null => {
+    if (editingId === null) return null;
+    return {
+      channelId: editingId,
+      name: editName.trim(),
+      type: Number.parseInt(editType, 10),
+      group: editGroup.trim(),
+      models: editModels
+        .split(",")
+        .map((model) => model.trim())
+        .filter(Boolean),
+      baseUrl: editBaseUrl.trim(),
+    };
+  };
+
+  const hasCompleteUpdateFields = (
+    fields: ManagedChannelUpdateFields | null,
+  ): fields is ManagedChannelUpdateFields =>
+    fields !== null &&
+    fields.name.length > 0 &&
+    fields.group.length > 0 &&
+    Number.isInteger(fields.type) &&
+    fields.type > 0 &&
+    fields.models.length > 0;
+
+  const beginEdit = (channel: ManagedChannel) => {
+    if (!desktop || busy) return;
+    setEditingId(channel.id);
+    setEditName(channel.name);
+    setEditType(String(channel.type));
+    setEditGroup(channel.group);
+    setEditModels(
+      channel.models
+        .split(",")
+        .map((model) => model.trim())
+        .filter(Boolean)
+        .join(", "),
+    );
+    setEditBaseUrl(channel.baseUrl);
+  };
+
+  const cancelEdit = () => {
+    if (busy) return;
+    setEditingId(null);
+  };
+
+  const ensureUpdateIntent = (
+    fields: ManagedChannelUpdateFields,
+  ): PendingIntent => {
+    if (
+      pending?.action === "update" &&
+      pending.fields &&
+      JSON.stringify(pending.fields) === JSON.stringify(fields)
+    ) {
+      return pending;
+    }
+    const intent: PendingIntent = {
+      channelId: fields.channelId,
+      action: "update",
+      targetStatus: null,
+      fields,
+      intentKey: createManagedChannelIntentKey(),
+      operationId: null,
+    };
+    setPending(intent);
+    saveManagedChannelPendingIntent({
+      channelId: fields.channelId,
+      action: "update",
+      targetStatus: null,
+      fields,
+      intentKey: intent.intentKey,
+    });
+    return intent;
+  };
+
+  const submitUpdate = () => {
+    if (!desktop || busy) return;
+    const fields = currentUpdateFields();
+    if (!hasCompleteUpdateFields(fields)) return;
+    const samePending =
+      pending?.action === "update" &&
+      pending.fields &&
+      JSON.stringify(pending.fields) === JSON.stringify(fields);
+    if (applyLocked && !samePending) return;
+    void executeApply(ensureUpdateIntent(fields));
+  };
+
   const confirmDelete = (channel: ManagedChannel) => {
     if (!desktop || busy) return;
     if (applyLocked && pending?.action !== "delete") return;
@@ -325,7 +469,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
       ? t("workbench.managedChannelDeleted")
       : notice === "create"
         ? t("workbench.managedChannelCreated")
-        : notice === "status"
+        : notice === "status" || notice === "update"
           ? t("workbench.managedChannelUpdated")
           : "";
 
@@ -342,6 +486,16 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     !Number.isInteger(createFields.type) ||
     createFields.type <= 0 ||
     (!formKey && !sameCreatePending);
+  const editFields = currentUpdateFields();
+  const sameUpdatePending =
+    editFields !== null &&
+    pending?.action === "update" &&
+    pending.fields !== undefined &&
+    JSON.stringify(pending.fields) === JSON.stringify(editFields);
+  const editSaveDisabled =
+    busy ||
+    !hasCompleteUpdateFields(editFields) ||
+    (applyLocked && !sameUpdatePending);
 
   return (
     <div className="wb-managed-channels">
@@ -451,6 +605,80 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
               {t("workbench.managedChannelCreateSubmit")}
             </button>
           </form>
+          {editingId !== null && (
+            <form
+              className="wb-managed-channel-edit"
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitUpdate();
+              }}
+            >
+              <h4>{t("workbench.managedChannelEditTitle")}</h4>
+              <label htmlFor={`${fieldId}-edit-name`}>
+                {t("workbench.managedChannelFieldName")}
+              </label>
+              <input
+                id={`${fieldId}-edit-name`}
+                value={editName}
+                disabled={busy}
+                onChange={(event) => setEditName(event.target.value)}
+              />
+              <label htmlFor={`${fieldId}-edit-type`}>
+                {t("workbench.managedChannelFieldType")}
+              </label>
+              <input
+                id={`${fieldId}-edit-type`}
+                type="number"
+                min="1"
+                value={editType}
+                disabled={busy}
+                onChange={(event) => setEditType(event.target.value)}
+              />
+              <label htmlFor={`${fieldId}-edit-group`}>
+                {t("workbench.managedChannelFieldGroup")}
+              </label>
+              <input
+                id={`${fieldId}-edit-group`}
+                value={editGroup}
+                disabled={busy}
+                onChange={(event) => setEditGroup(event.target.value)}
+              />
+              <label htmlFor={`${fieldId}-edit-models`}>
+                {t("workbench.managedChannelFieldModels")}
+              </label>
+              <input
+                id={`${fieldId}-edit-models`}
+                value={editModels}
+                disabled={busy}
+                onChange={(event) => setEditModels(event.target.value)}
+              />
+              <label htmlFor={`${fieldId}-edit-base-url`}>
+                {t("workbench.managedChannelFieldBaseUrl")}
+              </label>
+              <input
+                id={`${fieldId}-edit-base-url`}
+                value={editBaseUrl}
+                disabled={busy}
+                onChange={(event) => setEditBaseUrl(event.target.value)}
+              />
+              <p>{t("workbench.managedChannelEditKeepsKey")}</p>
+              <button
+                type="submit"
+                className="wb-action"
+                disabled={editSaveDisabled}
+              >
+                {t("workbench.managedChannelEditSave")}
+              </button>
+              <button
+                type="button"
+                className="wb-action"
+                disabled={busy}
+                onClick={cancelEdit}
+              >
+                {t("workbench.managedChannelEditCancel")}
+              </button>
+            </form>
+          )}
           {channels.length === 0 ? (
             <p>{t("workbench.managedChannelsEmpty")}</p>
           ) : (
@@ -502,6 +730,14 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                               : t("workbench.managedChannelEnable")}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="wb-action"
+                          disabled={toggleDisabled}
+                          onClick={() => beginEdit(channel)}
+                        >
+                          {t("workbench.managedChannelEdit")}
+                        </button>
                         <button
                           type="button"
                           className="wb-action"

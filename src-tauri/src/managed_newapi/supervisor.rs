@@ -631,6 +631,82 @@ impl ManagedBackend {
         })
     }
 
+    /// Updates the routing-visible fields of one managed channel and returns
+    /// the read-back row. The stored key, status and client token are not
+    /// part of this request and stay untouched.
+    pub(crate) fn managed_channel_update(
+        &self,
+        channel_id: i64,
+        name: &str,
+        channel_type: i64,
+        group: &str,
+        models: &[String],
+        base_url: &str,
+    ) -> Result<ManagedChannel, &'static str> {
+        let mut extra = serde_json::Map::new();
+        let mut insert = |key: &str, value: serde_json::Value| {
+            extra.insert(key.to_string(), value);
+        };
+        insert("channelId", serde_json::Value::Number(channel_id.into()));
+        insert("name", serde_json::Value::String(name.to_string()));
+        insert("type", serde_json::Value::Number(channel_type.into()));
+        insert("group", serde_json::Value::String(group.to_string()));
+        insert(
+            "models",
+            serde_json::Value::Array(
+                models
+                    .iter()
+                    .map(|model| serde_json::Value::String(model.clone()))
+                    .collect(),
+            ),
+        );
+        insert("baseUrl", serde_json::Value::String(base_url.to_string()));
+        let (code, body) = self.managed_api_post("/api/convia/channel/update", extra)?;
+        match code {
+            200 => {}
+            401 | 403 => return Err("managed_authentication_failed"),
+            404 => return Err("managed_channel_not_found"),
+            400 => return Err("managed_backend_rejected"),
+            _ => return Err("managed_backend_unavailable"),
+        }
+        #[derive(serde::Deserialize)]
+        struct RawChannel {
+            id: i64,
+            name: String,
+            status: i64,
+            #[serde(rename = "type")]
+            channel_type: i64,
+            group: Option<String>,
+            #[serde(default)]
+            models: Option<String>,
+            #[serde(default, rename = "baseUrl")]
+            base_url: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Envelope {
+            success: bool,
+            data: UpdateData,
+        }
+        #[derive(serde::Deserialize)]
+        struct UpdateData {
+            channel: RawChannel,
+        }
+        let envelope: Envelope =
+            serde_json::from_slice(&body).map_err(|_| "managed_backend_unavailable")?;
+        if !envelope.success {
+            return Err("managed_backend_rejected");
+        }
+        Ok(ManagedChannel {
+            id: envelope.data.channel.id,
+            name: envelope.data.channel.name,
+            status: envelope.data.channel.status,
+            channel_type: envelope.data.channel.channel_type,
+            group: envelope.data.channel.group.unwrap_or_default(),
+            models: envelope.data.channel.models.unwrap_or_default(),
+            base_url: envelope.data.channel.base_url.unwrap_or_default(),
+        })
+    }
+
     pub(crate) fn managed_channel_delete(&self, channel_id: i64) -> Result<(), &'static str> {
         let mut extra = serde_json::Map::new();
         extra.insert(

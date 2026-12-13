@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ManagedChannelList } from "@/components/workbench/ManagedChannelList";
 import {
@@ -293,6 +299,238 @@ describe("managed channel list", () => {
     expect(
       localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
     ).toBeNull();
+  });
+
+  it("edits channel fields through one registered update intent", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_update_intent: (args) => {
+        expect(args.input).toMatchObject({
+          channelId: 7,
+          name: "alpha-2",
+          type: 2,
+          group: "team-a",
+          models: ["gpt-4", "gpt-4o"],
+          baseUrl: "https://new.test",
+        });
+        return { operationId: "operation-channel-update-1" };
+      },
+      managed_channel_apply_update_operation: () => ({
+        id: 7,
+        name: "alpha-2",
+        status: 1,
+        type: 2,
+        group: "team-a",
+        models: "gpt-4,gpt-4o",
+        baseUrl: "https://new.test",
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+    const editForm = screen
+      .getByText("workbench.managedChannelEditTitle")
+      .closest("form");
+    expect(editForm).not.toBeNull();
+    expect(
+      within(editForm as HTMLElement).getByText(
+        "workbench.managedChannelEditKeepsKey",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.change(
+      within(editForm as HTMLElement).getByLabelText(
+        "workbench.managedChannelFieldName",
+      ),
+      { target: { value: "alpha-2" } },
+    );
+    fireEvent.change(
+      within(editForm as HTMLElement).getByLabelText(
+        "workbench.managedChannelFieldType",
+      ),
+      { target: { value: "2" } },
+    );
+    fireEvent.change(
+      within(editForm as HTMLElement).getByLabelText(
+        "workbench.managedChannelFieldGroup",
+      ),
+      { target: { value: "team-a" } },
+    );
+    fireEvent.change(
+      within(editForm as HTMLElement).getByLabelText(
+        "workbench.managedChannelFieldModels",
+      ),
+      { target: { value: "gpt-4, gpt-4o" } },
+    );
+    fireEvent.change(
+      within(editForm as HTMLElement).getByLabelText(
+        "workbench.managedChannelFieldBaseUrl",
+      ),
+      { target: { value: "https://new.test" } },
+    );
+    fireEvent.click(
+      within(editForm as HTMLElement).getByRole("button", {
+        name: "workbench.managedChannelEditSave",
+      }),
+    );
+    await screen.findByText("workbench.managedChannelUpdated");
+
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_register_update_intent",
+      )?.args.input,
+    ).toMatchObject({ channelId: 7, name: "alpha-2" });
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_apply_update_operation",
+      )?.args,
+    ).toMatchObject({
+      operationId: "operation-channel-update-1",
+      input: { channelId: 7, name: "alpha-2" },
+    });
+    expect(
+      screen.queryByText("workbench.managedChannelEditTitle"),
+    ).not.toBeInTheDocument();
+    expect(
+      localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
+    ).toBeNull();
+    expect(
+      calls.filter(({ command }) => command === "managed_channel_list"),
+    ).toHaveLength(2);
+  });
+
+  it("resumes a stored update intent by the original operation", async () => {
+    localStorage.setItem(
+      "convia.managedChannel.pendingIntent.v1",
+      JSON.stringify({
+        channelId: 7,
+        action: "update",
+        targetStatus: null,
+        fields: {
+          channelId: 7,
+          name: "alpha-2",
+          type: 2,
+          group: "team-a",
+          models: ["gpt-4"],
+          baseUrl: "https://new.test",
+        },
+        intentKey: "intent-update-restart",
+      }),
+    );
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_update_intent: () => ({
+        operationId: "operation-channel-update-restart",
+      }),
+      managed_channel_apply_update_operation: () => ({
+        id: 7,
+        name: "alpha-2",
+        status: 1,
+        type: 2,
+        group: "team-a",
+        models: "gpt-4",
+        baseUrl: "https://new.test",
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("workbench.managedChannelUpdated");
+
+    const registration = calls.find(
+      ({ command }) => command === "managed_channel_register_update_intent",
+    );
+    expect(registration?.args.intentKey).toBe("intent-update-restart");
+    expect(registration?.args.input).toMatchObject({
+      channelId: 7,
+      group: "team-a",
+    });
+    expect(
+      calls.filter(
+        ({ command }) => command === "managed_channel_apply_update_operation",
+      ),
+    ).toHaveLength(1);
+    expect(
+      localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
+    ).toBeNull();
+    expect(
+      screen.queryByText("workbench.managedChannelEditTitle"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("retries an unconfirmed update with the same operation and fields", async () => {
+    let attempts = 0;
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_update_intent: () => ({
+        operationId: "operation-channel-update-unknown",
+      }),
+      managed_channel_apply_update_operation: () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new Error("operation_outcome_unknown");
+        }
+        return {
+          id: 7,
+          name: "alpha-2",
+          status: 1,
+          type: 1,
+          group: "default",
+          models: "gpt-4",
+          baseUrl: "",
+        };
+      },
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+    const editForm = screen
+      .getByText("workbench.managedChannelEditTitle")
+      .closest("form") as HTMLElement;
+    fireEvent.change(
+      within(editForm).getByLabelText("workbench.managedChannelFieldName"),
+      { target: { value: "alpha-2" } },
+    );
+    fireEvent.click(
+      within(editForm).getByRole("button", {
+        name: "workbench.managedChannelEditSave",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "workbench.managedChannelApplyUnknown",
+      ),
+    );
+    // The edit form stays open and the same operation can be retried.
+    expect(
+      screen.getByText("workbench.managedChannelEditTitle"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(editForm).getByRole("button", {
+        name: "workbench.managedChannelEditSave",
+      }),
+    );
+    await screen.findByText("workbench.managedChannelUpdated");
+
+    const registrations = calls.filter(
+      ({ command }) => command === "managed_channel_register_update_intent",
+    );
+    expect(registrations).toHaveLength(1);
+    const applies = calls.filter(
+      ({ command }) => command === "managed_channel_apply_update_operation",
+    );
+    expect(applies).toHaveLength(2);
+    expect(applies[1].args.operationId).toBe(
+      "operation-channel-update-unknown",
+    );
   });
 
   it("does not resume an intent saved after mount", async () => {
