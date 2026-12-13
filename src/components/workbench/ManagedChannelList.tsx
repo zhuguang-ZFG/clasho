@@ -697,6 +697,13 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                   <li key={channel.id}>
                     <span>{channel.name}</span>{" "}
                     <span>{t(statusLabelKey(channel.status))}</span>{" "}
+                    <span>
+                      {t(
+                        channel.keyConfigured
+                          ? "workbench.managedChannelKeyConfigured"
+                          : "workbench.managedChannelKeyMissing",
+                      )}
+                    </span>{" "}
                     {armedDeleteId === channel.id ? (
                       <>
                         <button

@@ -5991,6 +5991,8 @@
     "managedChannelEditSave": "Сохранить изменения",
     "managedChannelEditCancel": "Отмена",
     "managedChannelEditKeepsKey": "Сохранение не меняет API-ключ и состояние.",
+    "managedChannelKeyConfigured": "API-ключ настроен",
+    "managedChannelKeyMissing": "API-ключ отсутствует",
     "managedBackendStart": "Запустить управляемый бэкенд",
     "managedBackendStop": "Остановить управляемый бэкенд",
     "managedBackendInstance": "Экземпляр",

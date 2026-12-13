@@ -11,6 +11,7 @@ export interface ManagedChannel {
   group: string;
   models: string;
   baseUrl: string;
+  keyConfigured: boolean;
 }
 
 export interface ManagedChannelIntent {
@@ -69,7 +70,8 @@ function isManagedChannel(value: unknown): value is ManagedChannel {
     Number.isInteger(value.status) &&
     typeof value.type === "number" &&
     Number.isInteger(value.type) &&
-    typeof value.group === "string"
+    typeof value.group === "string" &&
+    typeof value.keyConfigured === "boolean"
   );
 }
 

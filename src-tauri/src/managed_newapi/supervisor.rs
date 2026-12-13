@@ -86,6 +86,7 @@ pub(crate) struct ManagedChannel {
     pub group: String,
     pub models: String,
     pub base_url: String,
+    pub key_configured: bool,
 }
 
 /// Fields for one managed channel creation. The key is used only to build
@@ -484,6 +485,8 @@ impl ManagedBackend {
             models: Option<String>,
             #[serde(default, rename = "baseUrl")]
             base_url: Option<String>,
+            #[serde(default, rename = "keyConfigured")]
+            key_configured: bool,
         }
         #[derive(serde::Deserialize)]
         struct Envelope {
@@ -506,6 +509,7 @@ impl ManagedBackend {
                 group: channel.group.unwrap_or_default(),
                 models: channel.models.unwrap_or_default(),
                 base_url: channel.base_url.unwrap_or_default(),
+                key_configured: channel.key_configured,
             })
             .collect())
     }
@@ -605,6 +609,8 @@ impl ManagedBackend {
             models: Option<String>,
             #[serde(default, rename = "baseUrl")]
             base_url: Option<String>,
+            #[serde(default, rename = "keyConfigured")]
+            key_configured: bool,
         }
         #[derive(serde::Deserialize)]
         struct Envelope {
@@ -628,6 +634,7 @@ impl ManagedBackend {
             group: envelope.data.channel.group.unwrap_or_default(),
             models: envelope.data.channel.models.unwrap_or_default(),
             base_url: envelope.data.channel.base_url.unwrap_or_default(),
+            key_configured: envelope.data.channel.key_configured,
         })
     }
 
@@ -681,6 +688,8 @@ impl ManagedBackend {
             models: Option<String>,
             #[serde(default, rename = "baseUrl")]
             base_url: Option<String>,
+            #[serde(default, rename = "keyConfigured")]
+            key_configured: bool,
         }
         #[derive(serde::Deserialize)]
         struct Envelope {
@@ -704,6 +713,7 @@ impl ManagedBackend {
             group: envelope.data.channel.group.unwrap_or_default(),
             models: envelope.data.channel.models.unwrap_or_default(),
             base_url: envelope.data.channel.base_url.unwrap_or_default(),
+            key_configured: envelope.data.channel.key_configured,
         })
     }
 

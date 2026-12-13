@@ -29,6 +29,7 @@ pub(crate) struct ManagedChannel {
     pub group: String,
     pub models: String,
     pub base_url: String,
+    pub key_configured: bool,
 }
 
 pub(crate) struct ManagedChannelCreate {

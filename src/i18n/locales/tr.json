@@ -5993,6 +5993,8 @@
     "managedChannelEditSave": "Değişiklikleri kaydet",
     "managedChannelEditCancel": "İptal",
     "managedChannelEditKeepsKey": "Kaydetmek API anahtarını ve durumu değiştirmez.",
+    "managedChannelKeyConfigured": "API anahtarı yapılandırıldı",
+    "managedChannelKeyMissing": "API anahtarı yok",
     "managedBackendStart": "Yönetilen arka ucu başlat",
     "managedBackendStop": "Yönetilen arka ucu durdur",
     "managedBackendInstance": "Örnek",

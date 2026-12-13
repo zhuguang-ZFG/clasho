@@ -49,6 +49,7 @@ const channelsFixture: ManagedChannel[] = [
     group: "default",
     models: "gpt-4",
     baseUrl: "",
+    keyConfigured: true,
   },
   {
     id: 8,
@@ -58,6 +59,7 @@ const channelsFixture: ManagedChannel[] = [
     group: "default",
     models: "gpt-4",
     baseUrl: "",
+    keyConfigured: false,
   },
 ];
 
@@ -324,6 +326,7 @@ describe("managed channel list", () => {
         group: "team-a",
         models: "gpt-4,gpt-4o",
         baseUrl: "https://new.test",
+        keyConfigured: true,
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -435,6 +438,7 @@ describe("managed channel list", () => {
         group: "team-a",
         models: "gpt-4",
         baseUrl: "https://new.test",
+        keyConfigured: true,
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -482,6 +486,7 @@ describe("managed channel list", () => {
           group: "default",
           models: "gpt-4",
           baseUrl: "",
+          keyConfigured: true,
         };
       },
     });
@@ -710,6 +715,7 @@ describe("managed channel list", () => {
         group: "default",
         models: "gpt-4",
         baseUrl: "",
+        keyConfigured: true,
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -796,6 +802,7 @@ describe("managed channel list", () => {
           group: "default",
           models: "gpt-4",
           baseUrl: "",
+          keyConfigured: true,
         };
       },
     });
@@ -837,6 +844,7 @@ describe("managed channel list", () => {
           group: "default",
           models: "gpt-4",
           baseUrl: "",
+          keyConfigured: true,
         };
       },
     });
