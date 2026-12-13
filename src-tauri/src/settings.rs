@@ -641,6 +641,9 @@ pub struct AppSettings {
     /// dialog still get the tour once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub onboarding_tour_seen: Option<bool>,
+    /// User has seen or skipped the Convia first-run setup panel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clasho_onboarding_seen: Option<bool>,
     /// User has confirmed the one-time "new layout" dialog shown to upgrading users
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_layout_notice_confirmed: Option<bool>,
@@ -838,6 +841,7 @@ impl Default for AppSettings {
             failover_confirmed: None,
             first_run_notice_confirmed: None,
             onboarding_tour_seen: None,
+            clasho_onboarding_seen: None,
             new_layout_notice_confirmed: None,
             whats_new_seen_version: None,
             common_config_confirmed: None,
@@ -1208,6 +1212,14 @@ pub fn update_settings(mut new_settings: AppSettings) -> Result<(), AppError> {
     save_settings_file(&new_settings)?;
     *guard = new_settings;
     Ok(())
+}
+
+pub fn mark_clasho_onboarding_seen() -> Result<(), AppError> {
+    mutate_settings(|settings| {
+        settings.clasho_onboarding_seen = Some(true);
+        // Completing this setup is not the legacy tour; leave that flag alone
+        // instead of claiming a tour the user never saw.
+    })
 }
 
 fn mutate_settings<F>(mutator: F) -> Result<(), AppError>
@@ -1721,6 +1733,24 @@ mod tests {
             Some("updated-provider")
         );
         assert!(!settings_store().is_poisoned());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn clasho_onboarding_flag_persists_without_skipping_the_legacy_tour() {
+        let test_name =
+            "settings::tests::clasho_onboarding_flag_persists_without_skipping_the_legacy_tour";
+        if !crate::sync_utils::in_isolated_process(test_name) {
+            return;
+        }
+        mark_clasho_onboarding_seen().unwrap();
+        assert_eq!(get_settings().clasho_onboarding_seen, Some(true));
+        assert_eq!(get_settings().onboarding_tour_seen, None);
+        assert_eq!(
+            AppSettings::load_from_file().clasho_onboarding_seen,
+            Some(true)
+        );
+        assert_eq!(AppSettings::load_from_file().onboarding_tour_seen, None);
     }
 
     #[test]

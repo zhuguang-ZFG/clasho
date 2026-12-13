@@ -19,11 +19,13 @@ export function WorkbenchSettings({
   snapshot,
   openEditor,
   onNavigateToAgent,
+  onOpenOnboarding,
 }: {
   desktop: boolean;
   snapshot: WorkbenchSnapshot | null;
   openEditor: (kind: "tools" | "preferences") => void;
   onNavigateToAgent: () => void;
+  onOpenOnboarding: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -40,7 +42,7 @@ export function WorkbenchSettings({
         }
         const editor =
           id === "general" ? "preferences" : id === "tools" ? "tools" : null;
-        const unavailable = ["external", "migration", "updates"].includes(id);
+        const unavailable = ["external", "updates"].includes(id);
         const titleId = `wb-settings-${id}-title`;
         return (
           <section
@@ -71,6 +73,17 @@ export function WorkbenchSettings({
                   }}
                 >
                   {t(`workbench.${editor}`)} <ArrowRight aria-hidden="true" />
+                </button>
+              </>
+            ) : id === "migration" ? (
+              <>
+                <p>{t("workbench.settingsGroups.migration.reason")}</p>
+                <button
+                  type="button"
+                  className="wb-action"
+                  onClick={onOpenOnboarding}
+                >
+                  {t("workbench.onboarding.open")}
                 </button>
               </>
             ) : unavailable ? (

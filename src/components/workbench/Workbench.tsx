@@ -35,8 +35,10 @@ import { setZoom, stepZoom } from "@/lib/interfacePrefs";
 import { DRAG_REGION_ATTR, isLinux, isWindows } from "@/lib/platform";
 import { usePiCurrentState } from "@/lib/query/pi";
 import { useSettingsQuery } from "@/lib/query/settings";
+import { markClashoOnboardingSeen } from "@/lib/api/onboarding";
 import { isTextEditableTarget } from "@/utils/domUtils";
 import { ChannelsPane } from "./ChannelsPane";
+import { OnboardingDialog } from "./OnboardingDialog";
 import { ReaderPane, type LeaveReader } from "./ReaderPane";
 import { WorkbenchSettings } from "./WorkbenchSettings";
 import { ManagedBackendCard } from "./ManagedBackendCard";
@@ -89,6 +91,9 @@ export function Workbench({
   const { t } = useTranslation();
   const desktop = isTauri();
   const hasLocalSessions = desktop && isWindows();
+  const settingsQuery = useSettingsQuery();
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [readingSnapshot, setReadingSnapshot] = useState(false);
   const sections = snapshot?.navigation.sections ?? offlineSections;
@@ -131,6 +136,23 @@ export function Workbench({
     } else if (entry && leaveGuard.current) leaveGuard.current(commit);
     else commit();
   };
+
+  const completeOnboarding = async (destination?: "backends") => {
+    await markClashoOnboardingSeen();
+    setOnboardingOpen(false);
+    setOnboardingDismissed(true);
+    // The flag is already persisted; a failed settings refresh must not keep
+    // the completed setup open or block the requested destination.
+    void settingsQuery.refetch().catch(() => undefined);
+    if (destination === "backends") navigate("settings");
+  };
+
+  useEffect(() => {
+    if (onboardingDismissed) return;
+    if (!settingsQuery.data) return;
+    if (settingsQuery.data.clashoOnboardingSeen === true) return;
+    setOnboardingOpen(true);
+  }, [settingsQuery.data, onboardingDismissed]);
 
   useTrayNavigation(
     (navigation) => navigate("settings", { kind: "tray", navigation }),
@@ -537,6 +559,7 @@ export function Workbench({
                   snapshot={snapshot}
                   openEditor={(kind) => navigate("settings", { kind })}
                   onNavigateToAgent={() => navigate("agent")}
+                  onOpenOnboarding={() => setOnboardingOpen(true)}
                 />
               </>
             )}
@@ -565,6 +588,7 @@ export function Workbench({
         </main>
       )}
       {desktop && <DeepLinkImportDialog beforeOpen={closeReader} />}
+      <OnboardingDialog open={onboardingOpen} onDone={completeOnboarding} />
     </div>
   );
 }

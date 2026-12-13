@@ -141,6 +141,120 @@ fn read_sql_file_bounded(source_path: &Path, max_bytes: u64) -> Result<String, A
     })
 }
 
+#[derive(Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlImportPreviewTable {
+    pub name: String,
+    pub rows: u64,
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlImportPreview {
+    pub source_name: String,
+    pub tables: Vec<SqlImportPreviewTable>,
+    pub total_rows: u64,
+}
+
+const LEGACY_PREVIEW_TABLES: [&str; 8] = [
+    "providers",
+    "provider_endpoints",
+    "mcp_servers",
+    "prompts",
+    "skills",
+    "skill_repos",
+    "profiles",
+    "settings",
+];
+
+/// Read a CC Switch SQL text dump without touching the live database or the
+/// source file. The dump runs in a disposable SQLite file under the same
+/// authorizer and execution deadline as an actual import; only row counts leave
+/// this function.
+pub(crate) fn preview_sql_file(source_path: &Path) -> Result<SqlImportPreview, AppError> {
+    let sql_raw = read_sql_file_bounded(source_path, MAX_SQL_IMPORT_BYTES)?;
+    let sql_content = sql_raw.trim_start_matches('\u{feff}');
+    Database::validate_cc_switch_sql_export(sql_content)?;
+
+    let source_name = source_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| name.chars().take(120).collect::<String>())
+        .ok_or_else(|| AppError::InvalidInput("SQL 文件名不是有效 UTF-8".to_string()))?;
+
+    let temp_file = NamedTempFile::new().map_err(|e| AppError::IoContext {
+        context: "创建 SQL 预览临时数据库失败".to_string(),
+        source: e,
+    })?;
+    let temp_conn =
+        Connection::open(temp_file.path()).map_err(|e| AppError::Database(e.to_string()))?;
+
+    let deadline = Instant::now().checked_add(SQL_IMPORT_EXECUTION_TIMEOUT);
+    temp_conn.authorizer(Some(import_authorizer));
+    if let Some(deadline) = deadline {
+        temp_conn.progress_handler(
+            SQL_IMPORT_PROGRESS_OPCODES,
+            Some(move || Instant::now() > deadline),
+        );
+    }
+    let batch_result = temp_conn.execute_batch(sql_content);
+    temp_conn.progress_handler(0, None::<fn() -> bool>);
+    temp_conn
+        .authorizer(None::<fn(rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Authorization>);
+    batch_result.map_err(|e| {
+        if matches!(
+            e,
+            rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error {
+                    code: rusqlite::ErrorCode::OperationInterrupted,
+                    ..
+                },
+                _
+            )
+        ) {
+            AppError::localized(
+                "backup.sql.execution_timeout",
+                "SQL 预览执行超时，文件可能包含异常循环语句",
+                "SQL preview timed out; the file may contain an abusive query",
+            )
+        } else {
+            AppError::Database(format!("执行 SQL 预览失败: {e}"))
+        }
+    })?;
+    if !temp_conn.is_autocommit() {
+        let _ = temp_conn.execute_batch("ROLLBACK;");
+        return Err(AppError::localized(
+            "backup.sql.incomplete_transaction",
+            "SQL 备份事务未完成，文件可能已截断。",
+            "The SQL backup transaction is incomplete; the file may be truncated.",
+        ));
+    }
+    Database::validate_imported_schema(&temp_conn)?;
+
+    let mut tables = Vec::new();
+    for name in LEGACY_PREVIEW_TABLES {
+        if !Database::table_exists(&temp_conn, name)? {
+            continue;
+        }
+        let quoted_table = Database::quote_identifier(name);
+        let rows: i64 = temp_conn
+            .query_row(&format!("SELECT COUNT(*) FROM {quoted_table}"), [], |row| {
+                row.get(0)
+            })
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        tables.push(SqlImportPreviewTable {
+            name: name.to_owned(),
+            rows: u64::try_from(rows).unwrap_or_default(),
+        });
+    }
+    let total_rows = tables.iter().map(|table| table.rows).sum();
+    Ok(SqlImportPreview {
+        source_name,
+        tables,
+        total_rows,
+    })
+}
+
 /// Tables whose data rows are skipped when exporting for WebDAV sync.
 const SYNC_SKIP_TABLES: &[&str] = &[
     "proxy_request_logs",

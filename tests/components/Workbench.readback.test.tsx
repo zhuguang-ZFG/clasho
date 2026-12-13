@@ -10,7 +10,10 @@ vi.mock("@/components/DeepLinkImportDialog", () => ({
   DeepLinkImportDialog: () => null,
 }));
 vi.mock("@/lib/query/settings", () => ({
-  useSettingsQuery: () => ({ data: {} }),
+  useSettingsQuery: () => ({
+    data: { clashoOnboardingSeen: true },
+    refetch: vi.fn(),
+  }),
 }));
 vi.mock("@/lib/platform", () => ({
   isWindows: () => false,

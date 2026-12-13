@@ -135,6 +135,54 @@ pub async fn open_zip_file_dialog<R: tauri::Runtime>(
     Ok(result.map(|p| p.to_string()))
 }
 
+// ─── Read-only legacy import preview ────────────────────────
+
+fn preview_error_code(error: AppError) -> &'static str {
+    match error {
+        AppError::Localized { key, .. }
+            if matches!(
+                key,
+                "backup.sql.invalid_format"
+                    | "backup.sql.invalid_schema"
+                    | "backup.sql.disallowed_schema_objects"
+            ) =>
+        {
+            "legacy_import_unsupported"
+        }
+        AppError::Localized {
+            key: "backup.sql.too_large",
+            ..
+        } => "legacy_import_too_large",
+        AppError::Localized {
+            key: "backup.sql.execution_timeout",
+            ..
+        } => "legacy_import_timeout",
+        _ => "legacy_import_unreadable",
+    }
+}
+
+#[tauri::command]
+pub async fn legacy_import_preview<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Option<crate::database::backup::SqlImportPreview>, String> {
+    let result = app
+        .dialog()
+        .file()
+        .add_filter("SQL", &["sql"])
+        .blocking_pick_file();
+    let Some(path) = result else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(path.to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::database::backup::preview_sql_file(&path).map_err(preview_error_code)
+    })
+    .await
+    .map_err(|_| "legacy_import_unreadable".to_owned())?
+    .map(Some)
+    .map_err(str::to_owned)
+}
+
 // ─── Database backup management ─────────────────────────────
 
 /// Manually create a database backup
@@ -247,11 +295,167 @@ pub async fn reveal_backup_location(handle: tauri::AppHandle, id: String) -> Res
 
 #[cfg(test)]
 mod tests {
-    use super::run_with_database_restore_lock;
+    use super::{preview_error_code, run_with_database_restore_lock};
+    use crate::database::backup::{preview_sql_file, SqlImportPreviewTable};
+    use crate::error::AppError;
     use crate::services::sync_protocol::sync_mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn previews_exported_sql_text_counts_without_modifying_the_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("backup.sql");
+        let dump = "-- CC Switch SQLite 导出
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE providers (id TEXT);
+INSERT INTO providers VALUES ('a'), ('b');
+CREATE TABLE provider_endpoints (id TEXT);
+CREATE TABLE mcp_servers (id TEXT);
+CREATE TABLE prompts (id TEXT);
+CREATE TABLE skills (id TEXT);
+CREATE TABLE skill_repos (id TEXT);
+CREATE TABLE profiles (id TEXT);
+INSERT INTO profiles VALUES ('p');
+CREATE TABLE settings (key TEXT, value TEXT);
+INSERT INTO settings VALUES ('k', 'v');
+CREATE TABLE unrelated (id TEXT);
+COMMIT;
+";
+        std::fs::write(&path, dump).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let preview = preview_sql_file(&path).unwrap();
+        assert_eq!(preview.source_name, "backup.sql");
+        assert_eq!(
+            preview.tables,
+            vec![
+                SqlImportPreviewTable {
+                    name: "providers".into(),
+                    rows: 2,
+                },
+                SqlImportPreviewTable {
+                    name: "provider_endpoints".into(),
+                    rows: 0,
+                },
+                SqlImportPreviewTable {
+                    name: "mcp_servers".into(),
+                    rows: 0,
+                },
+                SqlImportPreviewTable {
+                    name: "prompts".into(),
+                    rows: 0,
+                },
+                SqlImportPreviewTable {
+                    name: "skills".into(),
+                    rows: 0,
+                },
+                SqlImportPreviewTable {
+                    name: "skill_repos".into(),
+                    rows: 0,
+                },
+                SqlImportPreviewTable {
+                    name: "profiles".into(),
+                    rows: 1,
+                },
+                SqlImportPreviewTable {
+                    name: "settings".into(),
+                    rows: 1,
+                },
+            ]
+        );
+        assert_eq!(preview.total_rows, 4);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let serialized = serde_json::to_string(&preview).unwrap();
+        assert!(!serialized.contains(directory.path().to_string_lossy().as_ref()));
+    }
+
+    #[test]
+    fn rejects_files_that_are_not_cc_switch_sql_exports() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("unknown.sql");
+        std::fs::write(&path, "CREATE TABLE unrelated (id TEXT);").unwrap();
+        assert_eq!(
+            preview_error_code(preview_sql_file(&path).unwrap_err()),
+            "legacy_import_unsupported"
+        );
+    }
+
+    #[test]
+    fn rejects_a_header_valid_dump_that_misses_required_tables() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("truncated.sql");
+        std::fs::write(
+            &path,
+            "-- CC Switch SQLite 导出
+BEGIN TRANSACTION;
+CREATE TABLE providers (id TEXT);
+COMMIT;
+",
+        )
+        .unwrap();
+        assert_eq!(
+            preview_error_code(preview_sql_file(&path).unwrap_err()),
+            "legacy_import_unsupported"
+        );
+    }
+
+    #[test]
+    fn rejects_attach_statements_before_they_create_the_target_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("attach.sql");
+        let attached = directory.path().join("outside.db");
+        let attached_sql = attached.to_string_lossy().replace('\\', "/");
+        std::fs::write(
+            &path,
+            format!(
+                "-- CC Switch SQLite 导出
+BEGIN TRANSACTION;
+CREATE TABLE providers (id TEXT);
+CREATE TABLE provider_endpoints (id TEXT);
+CREATE TABLE mcp_servers (id TEXT);
+CREATE TABLE prompts (id TEXT);
+CREATE TABLE skills (id TEXT);
+CREATE TABLE skill_repos (id TEXT);
+CREATE TABLE settings (key TEXT, value TEXT);
+ATTACH DATABASE '{attached_sql}' AS outside;
+COMMIT;
+"
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            preview_error_code(preview_sql_file(&path).unwrap_err()),
+            "legacy_import_unreadable"
+        );
+        assert!(!attached.exists());
+    }
+
+    #[test]
+    fn maps_preview_timeout_errors_to_their_own_frontend_code() {
+        assert_eq!(
+            preview_error_code(AppError::localized(
+                "backup.sql.execution_timeout",
+                "timed out",
+                "timed out"
+            )),
+            "legacy_import_timeout"
+        );
+    }
+
+    #[test]
+    fn maps_preview_size_errors_to_the_stable_frontend_code() {
+        assert_eq!(
+            preview_error_code(AppError::localized(
+                "backup.sql.too_large",
+                "too large",
+                "too large"
+            )),
+            "legacy_import_too_large"
+        );
+    }
 
     #[tokio::test]
     async fn manual_restore_starts_blocking_work_after_global_lock_acquisition() {

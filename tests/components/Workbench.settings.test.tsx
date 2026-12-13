@@ -26,7 +26,10 @@ vi.mock("@/components/DeepLinkImportDialog", () => ({
   DeepLinkImportDialog: () => null,
 }));
 vi.mock("@/lib/query/settings", () => ({
-  useSettingsQuery: () => ({ data: {} }),
+  useSettingsQuery: () => ({
+    data: { clashoOnboardingSeen: true },
+    refetch: vi.fn(),
+  }),
 }));
 vi.mock("@/lib/query/pi", () => ({
   usePiCurrentState: () => ({ refetch: vi.fn() }),
@@ -94,6 +97,7 @@ describe("workbench settings directory", () => {
         desktop={false}
         openEditor={vi.fn()}
         onNavigateToAgent={vi.fn()}
+        onOpenOnboarding={vi.fn()}
         snapshot={{
           schemaVersion: 1,
           snapshotId: "build-snapshot",
@@ -140,7 +144,7 @@ describe("workbench settings directory", () => {
         .getByRole("navigation")
         .querySelectorAll("[data-workbench-section]"),
     ).toHaveLength(4);
-    for (const group of ["external", "migration", "updates"]) {
+    for (const group of ["external", "updates"]) {
       const region = screen.getByRole("region", {
         name: `workbench.settingsGroups.${group}.title`,
       });
@@ -150,6 +154,20 @@ describe("workbench settings directory", () => {
       expect(within(region).queryByRole("button")).not.toBeInTheDocument();
       expect(within(region).queryByRole("link")).not.toBeInTheDocument();
     }
+    const migration = screen.getByRole("region", {
+      name: "workbench.settingsGroups.migration.title",
+    });
+    expect(
+      within(migration).getByText("workbench.settingsGroups.migration.reason"),
+    ).toBeVisible();
+    expect(
+      within(migration).queryByText("workbench.unavailable"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(migration).getByRole("button", {
+        name: "workbench.onboarding.open",
+      }),
+    ).toBeVisible();
     const backends = screen.getByRole("region", {
       name: "workbench.settingsGroups.backends.title",
     });
