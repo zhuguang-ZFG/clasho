@@ -1,6 +1,6 @@
 # Convia
 
-Windows 桌面工作台：AI 閘道、網路代理與本機閱讀放進同一個視窗，不再用多個舊客戶端拼接。本儲存庫是**開發原始碼快照**，不是可安裝版本。
+Windows 桌面工作台，用於管理 AI 閘道與閱讀本機文件。網路代理仍是暫停中的產品目標。本儲存庫是**開發原始碼快照**，不是可安裝版本。
 
 [English](README.md) · [简体中文](README_ZH.md) · **繁體中文** · [日本語](README_JA.md) · [한국어](README_KO.md) · [Türkçe](README_TR.md) · [Русский](README_RU.md) · [Deutsch](README_DE.md) · [更新日誌](CHANGELOG.md)
 

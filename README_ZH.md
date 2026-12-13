@@ -1,6 +1,6 @@
 # Convia
 
-Windows 桌面工作台：AI 网关、网络代理与本地阅读放进一个窗口，不再用多个旧客户端拼接。本仓库是**开发源码快照**，不是可安装版本。
+Windows 桌面工作台，用于管理 AI 网关和阅读本地文档。网络代理仍是暂停中的产品目标。本仓库是**开发源码快照**，不是可安装版本。
 
 [English](README.md) · **简体中文** · [繁體中文](README_ZH-TW.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · [Türkçe](README_TR.md) · [Русский](README_RU.md) · [Deutsch](README_DE.md) · [更新日志](CHANGELOG.md)
 

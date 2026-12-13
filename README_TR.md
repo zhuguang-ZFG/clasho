@@ -1,6 +1,6 @@
 # Convia
 
-AI ağ geçitlerini, ağ vekilliğini ve yerel okumayı tek pencerede toplayan bir Windows masaüstü çalışma ortamı. Birkaç eski istemciyi birbirine eklemek yerine tek uygulama kullanılır. Bu depo bir **geliştirme kaynak anlık görüntüsüdür**, kurulabilir bir sürüm değildir.
+AI ağ geçitlerini yönetmek ve yerel belgeleri okumak için Windows masaüstü çalışma ortamı. Ağ vekilliği askıya alınmış bir ürün hedefi olarak kalır. Bu depo bir **geliştirme kaynak anlık görüntüsüdür**, kurulabilir bir sürüm değildir.
 
 [English](README.md) · [简体中文](README_ZH.md) · [繁體中文](README_ZH-TW.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · **Türkçe** · [Русский](README_RU.md) · [Deutsch](README_DE.md) · [Değişiklik günlüğü](CHANGELOG.md)
 

@@ -1,6 +1,6 @@
 # Convia
 
-Windows-Desktop-Arbeitsumgebung für KI-Gateways, Netzwerk-Proxy und lokales Lesen in einem Fenster — statt mehrerer zusammengeflickter Altclients. Dieses Repository ist ein **Quellcode-Schnappschuss der Entwicklung**, keine installierbare Version.
+Windows-Desktop-Arbeitsumgebung für KI-Gateways und lokales Lesen. Netzwerk-Proxy bleibt ein pausiertes Produktziel. Dieses Repository ist ein **Quellcode-Schnappschuss der Entwicklung**, keine installierbare Version.
 
 [English](README.md) · [简体中文](README_ZH.md) · [繁體中文](README_ZH-TW.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · [Türkçe](README_TR.md) · [Русский](README_RU.md) · **Deutsch** · [Änderungsprotokoll](CHANGELOG.md)
 

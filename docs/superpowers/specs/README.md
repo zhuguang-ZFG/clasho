@@ -5,13 +5,13 @@
 ## 权威树与工作树副本
 
 - **权威规格/计划树**：`docs/superpowers/`（本目录所属树）。项目根说明见 [`../../../README.md`](../../../README.md)。
-- **桌面工作树镜像**：`.worktrees/clasho-public/docs/superpowers/` 必须与权威树同内容。改规格先改权威树，再同步镜像；发现 DIFF 以权威树为准。
+- **桌面工作树镜像**：`.worktrees/clasho-public/docs/superpowers/` 的产品范围、行为要求和验收条件须与权威树一致。改规格先改权威树，再同步镜像。发布镜像允许把本机绝对路径换成占位符、移除本地 Agent 执行提示语，并按仓库属性规范化行尾；这些变换不得改动产品要求，差异记录在 `.spec-sync/`。
 - 根目录 `<workspace-root>` 本身没有 `.git`；桌面源码在 worktree 中。worktree 根 `README*.md` 已按交付契约 §3 换成 Convia 说明，保留 CC Switch 的 MIT 署名；上游 README、徽章、赞助页与发行链接不再随仓库发布。
 
 | 规格 | 定义与验收归属 |
 |---|---|
 | [产品总规格](./2026-12-06-clasho-design.md) | 产品边界、Agent／NewAPI／Mihomo、请求交付与归因、迁移恢复、芯舟及旧工具退役。 |
-| [工作台界面契约](./2026-12-06-clasho-workbench.md) | 六区导航、首次启动、状态与操作身份、双状态托盘、阅读器挂载区和 Windows 交互验收。 |
+| [工作台界面契约](./2026-12-06-clasho-workbench.md) | 当前四区导航、首次启动、状态与操作身份、单一 Agent 网关状态、阅读器挂载区和 Windows 交互验收；网络与请求页面条款仅作恢复目标。 |
 | [Windows 原生阅读器契约](./2026-12-06-clasho-native-reader.md) | 同窗子 WebView／ACL、只读文件会话、精读存储／版本关联／导出、基础 P1–P6 与精读 R1–R5。 |
 | [内置 NewAPI 集成契约](./2026-12-06-clasho-newapi-integration.md) | 托管实例的固定分发与私有数据、一次性管理员初始化、启动身份与就绪核验、外部实例边界与状态机。 |
 | [公益站签到与书签导入（暂停）](./2026-12-08-clasho-welfare-checkin.md) | 站点适配器框架与站点准入、Chrome 书签候选导入、逐站授权与凭据、每日幂等调度、状态机与首版排除项。 |
