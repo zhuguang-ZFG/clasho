@@ -20,6 +20,15 @@ pub(crate) struct Snapshot {
     pub(crate) last_verified_unix: Option<u64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ManagedChannel {
+    pub id: i64,
+    pub name: String,
+    pub status: i64,
+    pub channel_type: i64,
+    pub group: String,
+}
+
 #[derive(Default)]
 pub(crate) struct ManagedBackend {
     _private: (),
@@ -63,4 +72,16 @@ impl ManagedBackend {
     }
 
     pub(crate) fn shutdown(&self) {}
+
+    pub(crate) fn managed_channel_list(&self) -> Result<Vec<ManagedChannel>, &'static str> {
+        Err("managed_backend_not_running")
+    }
+
+    pub(crate) fn managed_channel_set_status(
+        &self,
+        _channel_id: i64,
+        _status: i64,
+    ) -> Result<i64, &'static str> {
+        Err("managed_backend_not_running")
+    }
 }

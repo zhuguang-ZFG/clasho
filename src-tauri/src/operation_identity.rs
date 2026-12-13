@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub(crate) const KIND_PI_TAKEOVER_APPLY: &str = "pi_takeover.apply";
+pub(crate) const KIND_MANAGED_CHANNEL_SET_STATUS: &str = "managed_channel.set_status";
 
 const SCHEMA_VERSION: u32 = 1;
 const INTENT_KEY_MIN_LEN: usize = 16;

@@ -49,6 +49,7 @@ mod main_window;
 // The managed NewAPI backend is controlled only through explicit Tauri
 // status/start/stop commands; platform-specific supervision lives in the module.
 mod external_newapi;
+mod managed_channels;
 #[allow(dead_code)]
 mod managed_newapi;
 mod mcode_config;
@@ -1832,6 +1833,9 @@ pub fn run() {
             commands::take_startup_attach_failures,
             tray::take_tray_navigation,
             workbench::get_workbench_snapshot,
+            managed_channels::managed_channel_list,
+            managed_channels::managed_channel_register_intent,
+            managed_channels::managed_channel_apply_operation,
             commands::managed_newapi::managed_newapi_status,
             commands::managed_newapi::managed_newapi_start,
             commands::managed_newapi::managed_newapi_stop,
