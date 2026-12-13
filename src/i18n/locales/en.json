@@ -5994,6 +5994,8 @@
     "managedChannelEditSave": "Save changes",
     "managedChannelEditCancel": "Cancel",
     "managedChannelEditKeepsKey": "Saving keeps the API key and status unchanged.",
+    "managedChannelKeyConfigured": "API key configured",
+    "managedChannelKeyMissing": "API key missing",
     "managedBackendStart": "Start managed backend",
     "managedBackendStop": "Stop managed backend",
     "managedBackendInstance": "Instance",

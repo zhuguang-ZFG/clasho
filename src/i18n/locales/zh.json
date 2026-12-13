@@ -5994,6 +5994,8 @@
     "managedChannelEditSave": "保存修改",
     "managedChannelEditCancel": "取消",
     "managedChannelEditKeepsKey": "保存不会改变 API 密钥和状态。",
+    "managedChannelKeyConfigured": "API 密钥已配置",
+    "managedChannelKeyMissing": "未配置 API 密钥",
     "managedBackendStart": "启动托管后端",
     "managedBackendStop": "停止托管后端",
     "managedBackendInstance": "实例",

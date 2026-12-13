@@ -5993,6 +5993,8 @@
     "managedChannelEditSave": "변경 사항 저장",
     "managedChannelEditCancel": "취소",
     "managedChannelEditKeepsKey": "저장해도 API 키와 상태는 변경되지 않습니다.",
+    "managedChannelKeyConfigured": "API 키 설정됨",
+    "managedChannelKeyMissing": "API 키 없음",
     "managedBackendStart": "관리형 백엔드 시작",
     "managedBackendStop": "관리형 백엔드 중지",
     "managedBackendInstance": "인스턴스",

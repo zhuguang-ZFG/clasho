@@ -209,10 +209,10 @@ index 4342500..23e99fb 100644
  	t.Setenv("SESSION_COOKIE_SECURE", "")
 diff --git a/controller/managed_channel.go b/controller/managed_channel.go
 new file mode 100644
-index 0000000..866012e
+index 0000000..c1ba185
 --- /dev/null
 +++ b/controller/managed_channel.go
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,403 @@
 +package controller
 +
 +import (
@@ -263,13 +263,27 @@ index 0000000..866012e
 +}
 +
 +type managedChannelView struct {
-+	ID      int    `json:"id"`
-+	Name    string `json:"name"`
-+	Status  int    `json:"status"`
-+	Type    int    `json:"type"`
-+	Group   string `json:"group"`
-+	Models  string `json:"models"`
-+	BaseURL string `json:"baseUrl"`
++	ID            int    `json:"id"`
++	Name          string `json:"name"`
++	Status        int    `json:"status"`
++	Type          int    `json:"type"`
++	Group         string `json:"group"`
++	Models        string `json:"models"`
++	BaseURL       string `json:"baseUrl"`
++	KeyConfigured bool   `json:"keyConfigured"`
++}
++
++// managedChannelRow reads the list fields without loading the key itself:
++// the boolean is computed in SQL so key material never enters the process.
++type managedChannelRow struct {
++	ID            int
++	Name          string
++	Status        int
++	Type          int
++	Group         string
++	Models        string
++	BaseURL       *string
++	KeyConfigured bool
 +}
 +
 +type managedChannelCreateRequest struct {
@@ -291,13 +305,14 @@ index 0000000..866012e
 +		baseURL = *channel.BaseURL
 +	}
 +	return managedChannelView{
-+		ID:      channel.Id,
-+		Name:    channel.Name,
-+		Status:  channel.Status,
-+		Type:    channel.Type,
-+		Group:   channel.Group,
-+		Models:  channel.Models,
-+		BaseURL: baseURL,
++		ID:            channel.Id,
++		Name:          channel.Name,
++		Status:        channel.Status,
++		Type:          channel.Type,
++		Group:         channel.Group,
++		Models:        channel.Models,
++		BaseURL:       baseURL,
++		KeyConfigured: channel.Key != "",
 +	}
 +}
 +
@@ -324,14 +339,30 @@ index 0000000..866012e
 +	if !requireManagedRoot(c, request.Username, request.Password) {
 +		return
 +	}
-+	var channels []model.Channel
-+	if err := model.DB.Omit("key").Order("id ASC").Find(&channels).Error; err != nil {
++	var rows []managedChannelRow
++	if err := model.DB.Model(&model.Channel{}).
++		Select("id, name, status, type, `group`, models, base_url, (COALESCE(key, '') <> '') AS key_configured").
++		Order("id ASC").
++		Find(&rows).Error; err != nil {
 +		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
 +		return
 +	}
-+	views := make([]managedChannelView, 0, len(channels))
-+	for i := range channels {
-+		views = append(views, managedChannelViewOf(&channels[i]))
++	views := make([]managedChannelView, 0, len(rows))
++	for _, row := range rows {
++		baseURL := ""
++		if row.BaseURL != nil {
++			baseURL = *row.BaseURL
++		}
++		views = append(views, managedChannelView{
++			ID:            row.ID,
++			Name:          row.Name,
++			Status:        row.Status,
++			Type:          row.Type,
++			Group:         row.Group,
++			Models:        row.Models,
++			BaseURL:       baseURL,
++			KeyConfigured: row.KeyConfigured,
++		})
 +	}
 +	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
 +}
@@ -435,7 +466,7 @@ index 0000000..866012e
 +	}
 +	model.BumpSyncTopic(model.SyncTopicChannels)
 +	model.InitChannelCache()
-+	stored, err := model.GetChannelById(request.ChannelID, false)
++	stored, err := model.GetChannelById(request.ChannelID, true)
 +	if err != nil {
 +		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
 +		return
@@ -578,7 +609,7 @@ index 0000000..866012e
 +	}
 +	model.BumpSyncTopic(model.SyncTopicChannels)
 +	model.InitChannelCache()
-+	stored, err := model.GetChannelById(channel.Id, false)
++	stored, err := model.GetChannelById(channel.Id, true)
 +	if err != nil {
 +		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
 +		return
@@ -587,10 +618,10 @@ index 0000000..866012e
 +}
 diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
 new file mode 100644
-index 0000000..fef277c
+index 0000000..b2cb0d3
 --- /dev/null
 +++ b/controller/managed_channel_test.go
-@@ -0,0 +1,392 @@
+@@ -0,0 +1,403 @@
 +package controller
 +
 +import (
@@ -639,6 +670,10 @@ index 0000000..fef277c
 +		Name: "beta", Key: "sk-secret-beta", Status: common.ChannelStatusManuallyDisabled,
 +		Type: 1, Group: "default",
 +	}).Error)
++	require.NoError(t, model.DB.Create(&model.Channel{
++		Name: "gamma", Status: common.ChannelStatusEnabled,
++		Type: 1, Group: "default",
++	}).Error)
 +
 +	var root model.User
 +	require.NoError(t, model.DB.Where("role = ?", common.RoleRootUser).First(&root).Error)
@@ -657,19 +692,22 @@ index 0000000..fef277c
 +	var listEnvelope struct {
 +		Success bool `json:"success"`
 +		Data    []struct {
-+			ID     int    `json:"id"`
-+			Name   string `json:"name"`
-+			Status int    `json:"status"`
-+			Type   int    `json:"type"`
-+			Group  string `json:"group"`
++			ID            int    `json:"id"`
++			Name          string `json:"name"`
++			Status        int    `json:"status"`
++			Type          int    `json:"type"`
++			Group         string `json:"group"`
++			KeyConfigured bool   `json:"keyConfigured"`
 +		} `json:"data"`
 +	}
 +	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &listEnvelope))
 +	require.True(t, listEnvelope.Success)
-+	require.Len(t, listEnvelope.Data, 2)
++	require.Len(t, listEnvelope.Data, 3)
 +	require.Equal(t, "alpha", listEnvelope.Data[0].Name)
 +	require.Equal(t, common.ChannelStatusEnabled, listEnvelope.Data[0].Status)
++	require.True(t, listEnvelope.Data[0].KeyConfigured)
 +	require.Equal(t, common.ChannelStatusManuallyDisabled, listEnvelope.Data[1].Status)
++	require.False(t, listEnvelope.Data[2].KeyConfigured, "a channel without a key must report keyConfigured=false")
 +	alphaID := listEnvelope.Data[0].ID
 +
 +	// Wrong password and non-root user are rejected.
@@ -773,11 +811,12 @@ index 0000000..fef277c
 +		Data    struct {
 +			Created bool `json:"created"`
 +			Channel struct {
-+				ID      int    `json:"id"`
-+				Name    string `json:"name"`
-+				Status  int    `json:"status"`
-+				Models  string `json:"models"`
-+				BaseURL string `json:"baseUrl"`
++				ID            int    `json:"id"`
++				Name          string `json:"name"`
++				Status        int    `json:"status"`
++				Models        string `json:"models"`
++				BaseURL       string `json:"baseUrl"`
++				KeyConfigured bool   `json:"keyConfigured"`
 +			} `json:"channel"`
 +		} `json:"data"`
 +	}
@@ -796,6 +835,7 @@ index 0000000..fef277c
 +	require.Positive(t, created.Data.Channel.ID)
 +	require.Equal(t, "gpt-4", created.Data.Channel.Models)
 +	require.Equal(t, "https://upstream.test", created.Data.Channel.BaseURL)
++	require.True(t, created.Data.Channel.KeyConfigured)
 +
 +	// Replay with the same token returns the same channel, even with a
 +	// different key and name: exactly one row exists afterwards.
@@ -886,13 +926,14 @@ index 0000000..fef277c
 +		Success bool `json:"success"`
 +		Data    struct {
 +			Channel struct {
-+				ID      int    `json:"id"`
-+				Name    string `json:"name"`
-+				Status  int    `json:"status"`
-+				Type    int    `json:"type"`
-+				Group   string `json:"group"`
-+				Models  string `json:"models"`
-+				BaseURL string `json:"baseUrl"`
++				ID            int    `json:"id"`
++				Name          string `json:"name"`
++				Status        int    `json:"status"`
++				Type          int    `json:"type"`
++				Group         string `json:"group"`
++				Models        string `json:"models"`
++				BaseURL       string `json:"baseUrl"`
++				KeyConfigured bool   `json:"keyConfigured"`
 +			} `json:"channel"`
 +		} `json:"data"`
 +	}
@@ -903,6 +944,7 @@ index 0000000..fef277c
 +	require.Equal(t, "team-a", updated.Data.Channel.Group)
 +	require.Equal(t, "gpt-4,gpt-4o", updated.Data.Channel.Models)
 +	require.Equal(t, "https://new.test", updated.Data.Channel.BaseURL)
++	require.True(t, updated.Data.Channel.KeyConfigured)
 +	require.Equal(t, 2, updated.Data.Channel.Status, "update must preserve the stored status")
 +
 +	stored, err := model.GetChannelById(channelID, true)

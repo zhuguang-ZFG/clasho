@@ -29,6 +29,7 @@ pub(crate) struct ManagedChannelView {
     pub group: String,
     pub models: String,
     pub base_url: String,
+    pub key_configured: bool,
 }
 
 /// Creation fields bound into the operation digest. The channel key is
@@ -70,6 +71,7 @@ impl From<ManagedChannel> for ManagedChannelView {
             group: channel.group,
             models: channel.models,
             base_url: channel.base_url,
+            key_configured: channel.key_configured,
         }
     }
 }
@@ -1100,6 +1102,7 @@ mod tests {
                 group: "default".to_string(),
                 models: "gpt-4".to_string(),
                 base_url: "https://upstream.test".to_string(),
+                key_configured: true,
             }
         }
         fn created_channel() -> ManagedChannel {
@@ -1111,6 +1114,7 @@ mod tests {
                 group: "default".to_string(),
                 models: "gpt-4".to_string(),
                 base_url: "https://upstream.test".to_string(),
+                key_configured: true,
             }
         }
         fn create_fields() -> ManagedChannelCreateFields {
@@ -1132,6 +1136,7 @@ mod tests {
                 group: "team-a".to_string(),
                 models: "gpt-4,gpt-4o".to_string(),
                 base_url: "https://new.test".to_string(),
+                key_configured: true,
             }
         }
         fn update_fields() -> ManagedChannelUpdateFields {
