@@ -209,10 +209,10 @@ index 4342500..23e99fb 100644
  	t.Setenv("SESSION_COOKIE_SECURE", "")
 diff --git a/controller/managed_channel.go b/controller/managed_channel.go
 new file mode 100644
-index 0000000..9564ef7
+index 0000000..fbe5927
 --- /dev/null
 +++ b/controller/managed_channel.go
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,287 @@
 +package controller
 +
 +import (
@@ -473,7 +473,16 @@ index 0000000..9564ef7
 +		Status:            request.Status,
 +		ConviaClientToken: &token,
 +	}
-+	if err := channel.Insert(); err != nil {
++	// Channel and abilities land in one transaction: a partial insert must
++	// never persist the token row, or a replay would report success for a
++	// channel that cannot be routed to.
++	insertErr := model.DB.Transaction(func(tx *gorm.DB) error {
++		if err := tx.Create(&channel).Error; err != nil {
++			return err
++		}
++		return channel.AddAbilities(tx)
++	})
++	if insertErr != nil {
 +		// A racing replay may have inserted the same token first.
 +		if lookupErr := model.DB.Where("convia_client_token = ?", token).First(&existing).Error; lookupErr == nil {
 +			respond(&existing, false)
@@ -482,6 +491,7 @@ index 0000000..9564ef7
 +		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
 +		return
 +	}
++	model.BumpSyncTopic(model.SyncTopicChannels)
 +	model.InitChannelCache()
 +	stored, err := model.GetChannelById(channel.Id, false)
 +	if err != nil {
@@ -492,10 +502,10 @@ index 0000000..9564ef7
 +}
 diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
 new file mode 100644
-index 0000000..5372603
+index 0000000..0cd8378
 --- /dev/null
 +++ b/controller/managed_channel_test.go
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,265 @@
 +package controller
 +
 +import (
@@ -725,6 +735,37 @@ index 0000000..5372603
 +	sessions, err := model.CountActiveUserSessions(root.Id, time.Now().Unix())
 +	require.NoError(t, err)
 +	require.Zero(t, sessions, "managed channel create must not issue a login session")
++}
++
++func TestManagedChannelCreateRollsBackWhenAbilityWriteFails(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	body := `{` + creds + `,"clientToken":"tok-atomic-0001","name":"alpha","type":1,"group":"default","models":["gpt-4"],"key":"sk-secret-alpha","status":1}`
++
++	// Force every ability insert to fail.
++	require.NoError(t, model.DB.Exec("CREATE TRIGGER convia_fail_ability_insert BEFORE INSERT ON abilities BEGIN SELECT RAISE(ABORT, 'forced ability failure'); END").Error)
++	recorder := postManagedChannel(t, router, "/api/convia/channel/create", body)
++	require.Equal(t, http.StatusInternalServerError, recorder.Code, recorder.Body.String())
++
++	// The rollback leaves no token row behind to replay as a success.
++	var channels int64
++	require.NoError(t, model.DB.Model(&model.Channel{}).Where("convia_client_token = ?", "tok-atomic-0001").Count(&channels).Error)
++	require.Zero(t, channels)
++
++	require.NoError(t, model.DB.Exec("DROP TRIGGER convia_fail_ability_insert").Error)
++	recorder = postManagedChannel(t, router, "/api/convia/channel/create", body)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.Contains(t, recorder.Body.String(), `"created":true`)
++
++	var stored model.Channel
++	require.NoError(t, model.DB.Where("convia_client_token = ?", "tok-atomic-0001").First(&stored).Error)
++	var abilities int64
++	require.NoError(t, model.DB.Model(&model.Ability{}).Where("channel_id = ?", stored.Id).Count(&abilities).Error)
++	require.Equal(t, int64(1), abilities)
 +}
 +
 +func itoa(v int) string {
