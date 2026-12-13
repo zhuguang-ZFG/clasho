@@ -6,7 +6,7 @@
 
 **Tech Stack:** Windows x64 桌面基线（权威文档树外的实现工作树 `.worktrees/clasho-public`，分支 `feat/clasho-workbench`）；阶段 0 锁定的 NewAPI／观测夹具；固定 [Pi 1.8.0](https://github.com/earendil-works/pi/tree/867444aa64f64a5dd69efe74a620530fa5fd37ea)（`867444aa64f64a5dd69efe74a620530fa5fd37ea`），另记录可执行文件或发行包 SHA-256。Python 3.12 `unittest`、现有 `task_verify` 基线。
 
-**Spec:** [分期交付 · 首条 Pi 桌面预览](../specs/2026-12-06-clasho-design.md#分期交付与放行矩阵)、[Pi／OMP 接管契约](../specs/2026-12-06-clasho-design.md#piomp-接管契约)、[交付声明 · Pi 桌面预览](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)、[工作台 Agent 界面](../specs/2026-12-06-clasho-workbench.md#41-agent)。前置：[阶段 0](2026-12-06-clasho-phase0.md)。不替代 [桌面阅读器](2026-12-06-clasho-desktop-reader.md) 或 [芯舟停车场](2026-12-06-clasho-chipdeck-config-client.md)。
+**Spec:** [分期交付 · 首条 Pi 桌面预览](../specs/2026-12-06-clasho-design.md#分期交付与放行矩阵)、[Pi／OMP 接管契约](../specs/2026-12-06-clasho-design.md#piomp-接管契约)、[交付声明 · Pi 桌面预览](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)、[工作台 Agent 界面](../specs/2026-12-06-clasho-workbench.md#41-agent)。前置：[阶段 0](2026-12-06-clasho-phase0.md)。不替代 [桌面阅读器](2026-12-06-clasho-desktop-reader.md) 或 [芯舟配置客户端计划](2026-12-06-clasho-chipdeck-config-client.md)。
 
 ## Global Constraints
 
