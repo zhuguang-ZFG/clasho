@@ -201,6 +201,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
         setApplyLocked(false);
         setArmedDeleteId(null);
         setEditingId(null);
+        if (intent.action === "create") setFormKey("");
         setNotice(intent.action);
         await loadChannels();
       } catch (failure) {
