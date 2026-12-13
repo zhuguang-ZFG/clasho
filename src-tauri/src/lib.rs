@@ -58,6 +58,7 @@ mod model_capabilities;
 mod omp_config;
 mod openclaw_config;
 mod opencode_config;
+mod operation_identity;
 mod panic_hook;
 mod pi_config;
 mod pi_takeover;
@@ -1723,7 +1724,8 @@ pub fn run() {
             commands::get_pi_session_discovery,
             pi_takeover::pi_takeover_status,
             pi_takeover::pi_takeover_preview,
-            pi_takeover::pi_takeover_apply,
+            pi_takeover::pi_takeover_register_intent,
+            pi_takeover::pi_takeover_apply_operation,
             pi_takeover::pi_takeover_restore,
             // Oh My Pi native provider and session views
             commands::get_omp_current_state,

@@ -6065,6 +6065,7 @@
       "statusError": "Status des verwalteten Profils konnte nicht gelesen werden.",
       "previewError": "Vorschau des verwalteten Profils konnte nicht erstellt werden.",
       "applyError": "Verwaltetes Profil konnte nicht angewendet werden.",
+      "applyUnknown": "Das Anwenden ist nicht bestätigt. Wiederhole denselben Vorgang; starte keine neue Absicht.",
       "restoreError": "Verwaltetes Profil konnte nicht deaktiviert werden.",
       "warnings": "Warnungen"
     },

@@ -6065,6 +6065,7 @@
       "statusError": "Yönetilen profil durumu okunamadı.",
       "previewError": "Yönetilen profil önizlenemedi.",
       "applyError": "Yönetilen profil uygulanamadı.",
+      "applyUnknown": "Uygulama sonucu doğrulanmadı. Aynı işlemi yeniden deneyin; yeni bir niyet başlatmayın.",
       "restoreError": "Yönetilen profil devre dışı bırakılamadı.",
       "warnings": "Uyarılar"
     },

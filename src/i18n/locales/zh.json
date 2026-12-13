@@ -6066,6 +6066,7 @@
       "statusError": "无法读取托管配置状态。",
       "previewError": "无法预览托管配置。",
       "applyError": "无法应用托管配置。",
+      "applyUnknown": "应用结果未确认。请重试同一操作，不要创建新的意图。",
       "restoreError": "无法恢复之前的配置。",
       "warnings": "警告"
     },

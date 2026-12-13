@@ -77,6 +77,12 @@ pub struct PiTakeoverPreview {
     pub verified: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PiTakeoverIntent {
+    pub operation_id: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PiTakeoverPreviewRequest {
@@ -140,6 +146,7 @@ enum TakeoverError {
     PreviewMissing,
     ActiveConflict,
     InvalidGeneration,
+    OperationLocked,
 }
 
 impl TakeoverError {
@@ -152,6 +159,7 @@ impl TakeoverError {
             Self::PreviewMissing => "preview_missing",
             Self::ActiveConflict => "active_conflict",
             Self::InvalidGeneration => "invalid_generation",
+            Self::OperationLocked => "operation_locked",
         }
     }
 }
@@ -176,18 +184,26 @@ pub fn pi_takeover_preview(request: PiTakeoverPreviewRequest) -> Result<PiTakeov
     preview_at(&crate::config::get_app_config_dir(), request).map_err(|error| error.to_string())
 }
 
-/// Promote a preview into an immutable generation and point the profile at it.
+/// Register one explicit user intent before any managed profile write.
 #[tauri::command]
-pub fn pi_takeover_apply(
+pub fn pi_takeover_register_intent(
     profile_id: String,
     preview_id: String,
-) -> Result<PiTakeoverStatus, String> {
-    apply_at(
+    intent_key: String,
+) -> Result<PiTakeoverIntent, String> {
+    register_intent_at(
         &crate::config::get_app_config_dir(),
         &profile_id,
         &preview_id,
+        &intent_key,
     )
-    .map_err(|error| error.to_string())
+}
+
+/// Apply the preview bound to a registered intent. Retrying the same operation
+/// reconciles the active pointer and never creates a second generation.
+#[tauri::command]
+pub fn pi_takeover_apply_operation(operation_id: String) -> Result<PiTakeoverStatus, String> {
+    apply_operation_at(&crate::config::get_app_config_dir(), &operation_id)
 }
 
 /// Remove the active pointer while retaining every generation.
@@ -293,28 +309,14 @@ fn preview_at(
     })
 }
 
-fn apply_at(
-    config_root: &Path,
+fn read_preview_manifest(
+    root: &Path,
     profile_id: &str,
     preview_id: &str,
-) -> TakeoverResult<PiTakeoverStatus> {
-    apply_at_with_generation(config_root, profile_id, preview_id, &new_generation_id())
-}
-
-/// Same publish path as [`apply_at`] with a caller-supplied generation id so a
-/// pre-existing generation directory can be exercised deterministically.
-fn apply_at_with_generation(
-    config_root: &Path,
-    profile_id: &str,
-    preview_id: &str,
-    generation: &str,
-) -> TakeoverResult<PiTakeoverStatus> {
-    let root = profile_root(config_root, profile_id)?;
+) -> TakeoverResult<PreviewManifest> {
     if !is_lower_hex_64(preview_id) {
         return Err(TakeoverError::PreviewMissing);
     }
-
-    let _guard = takeover_lock();
     let preview_dir = root.join("previews").join(preview_id);
     let manifest_bytes =
         fs::read(preview_dir.join("preview.json")).map_err(|_| TakeoverError::PreviewMissing)?;
@@ -333,6 +335,72 @@ fn apply_at_with_generation(
     {
         return Err(TakeoverError::PreviewMissing);
     }
+    Ok(manifest)
+}
+
+fn register_intent_at(
+    config_root: &Path,
+    profile_id: &str,
+    preview_id: &str,
+    intent_key: &str,
+) -> Result<PiTakeoverIntent, String> {
+    let root = profile_root(config_root, profile_id).map_err(|error| error.to_string())?;
+    let _guard = takeover_lock();
+    let manifest =
+        read_preview_manifest(&root, profile_id, preview_id).map_err(|error| error.to_string())?;
+    if let Some(existing) = crate::operation_identity::find_intent(
+        config_root,
+        intent_key,
+        crate::operation_identity::KIND_PI_TAKEOVER_APPLY,
+        profile_id,
+        preview_id,
+    )
+    .map_err(|error| error.code().to_string())?
+    {
+        return Ok(PiTakeoverIntent {
+            operation_id: existing.operation_id,
+        });
+    }
+    let active_generation = read_active(&root)
+        .map_err(|error| error.to_string())?
+        .map(|record| record.generation);
+    if active_generation != manifest.active_generation {
+        return Err(TakeoverError::ActiveConflict.to_string());
+    }
+    crate::operation_identity::register_intent(
+        config_root,
+        intent_key,
+        crate::operation_identity::KIND_PI_TAKEOVER_APPLY,
+        profile_id,
+        preview_id,
+    )
+    .map(|record| PiTakeoverIntent {
+        operation_id: record.operation_id,
+    })
+    .map_err(|error| error.code().to_string())
+}
+
+#[cfg(test)]
+fn apply_at(
+    config_root: &Path,
+    profile_id: &str,
+    preview_id: &str,
+) -> TakeoverResult<PiTakeoverStatus> {
+    apply_at_with_generation(config_root, profile_id, preview_id, &new_generation_id())
+}
+
+/// Same publish path as [`apply_at`] with a caller-supplied generation id so a
+/// pre-existing generation directory can be exercised deterministically.
+fn apply_at_with_generation(
+    config_root: &Path,
+    profile_id: &str,
+    preview_id: &str,
+    generation: &str,
+) -> TakeoverResult<PiTakeoverStatus> {
+    let root = profile_root(config_root, profile_id)?;
+    let _guard = takeover_lock();
+    let preview_dir = root.join("previews").join(preview_id);
+    let manifest = read_preview_manifest(&root, profile_id, preview_id)?;
 
     let active_generation = read_active(&root)?.map(|record| record.generation);
     if active_generation != manifest.active_generation {
@@ -419,6 +487,150 @@ fn apply_at_with_generation(
     status_for_root(&root, profile_id)
 }
 
+fn operation_generation(operation_id: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"clasho-pi-takeover-operation-v1");
+    hasher.update((operation_id.len() as u64).to_le_bytes());
+    hasher.update(operation_id.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+fn apply_operation_at(config_root: &Path, operation_id: &str) -> Result<PiTakeoverStatus, String> {
+    let record = crate::operation_identity::load_operation(config_root, operation_id)
+        .map_err(|error| error.code().to_string())?;
+    if record.kind != crate::operation_identity::KIND_PI_TAKEOVER_APPLY {
+        return Err("operation_conflict".to_string());
+    }
+    if matches!(
+        record.state,
+        crate::operation_identity::OperationState::Registered
+            | crate::operation_identity::OperationState::Submitted
+            | crate::operation_identity::OperationState::OutcomeUnknown
+    ) && crate::operation_identity::has_live_operation(
+        config_root,
+        crate::operation_identity::KIND_PI_TAKEOVER_APPLY,
+        &record.subject,
+        operation_id,
+    )
+    .map_err(|error| error.code().to_string())?
+    {
+        return Err("operation_locked".to_string());
+    }
+    let root = profile_root(config_root, &record.subject).map_err(|error| error.to_string())?;
+    let target_generation = operation_generation(operation_id);
+    let active_generation = read_active(&root)
+        .map_err(|error| error.to_string())?
+        .map(|active| active.generation);
+
+    if record.state == crate::operation_identity::OperationState::Applied {
+        if active_generation.as_deref() == Some(target_generation.as_str()) {
+            return status_for_root(&root, &record.subject).map_err(|error| error.to_string());
+        }
+        return Err("operation_conflict".to_string());
+    }
+    if record.state == crate::operation_identity::OperationState::Rejected {
+        return Err("operation_conflict".to_string());
+    }
+    if active_generation.as_deref() == Some(target_generation.as_str()) {
+        match status_for_root(&root, &record.subject) {
+            Ok(status) if status.state == PiTakeoverState::Active && status.saved => {
+                if crate::operation_identity::mark_applied(
+                    config_root,
+                    operation_id,
+                    &target_generation,
+                )
+                .is_err()
+                {
+                    return Err("operation_outcome_unknown".to_string());
+                }
+                return Ok(status);
+            }
+            _ => {
+                let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+                return Err("operation_outcome_unknown".to_string());
+            }
+        }
+    }
+
+    let generation_dir = root.join("generations").join(&target_generation);
+    if generation_dir.exists() {
+        fs::remove_dir_all(&generation_dir).map_err(|_| "operation_outcome_unknown".to_string())?;
+    }
+    crate::operation_identity::mark_submitted(config_root, operation_id)
+        .map_err(|error| error.code().to_string())?;
+
+    match apply_at_with_generation(
+        config_root,
+        &record.subject,
+        &record.input_digest,
+        &target_generation,
+    ) {
+        Ok(status)
+            if status.active_generation.as_deref() == Some(target_generation.as_str())
+                && status.state == PiTakeoverState::Active
+                && status.saved =>
+        {
+            if crate::operation_identity::mark_applied(
+                config_root,
+                operation_id,
+                &target_generation,
+            )
+            .is_err()
+            {
+                return Err("operation_outcome_unknown".to_string());
+            }
+            Ok(status)
+        }
+        Ok(_) => {
+            let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+            Err("operation_outcome_unknown".to_string())
+        }
+        Err(error) => match read_active(&root) {
+            Ok(Some(active)) if active.generation == target_generation => {
+                match status_for_root(&root, &record.subject) {
+                    Ok(status) if status.state == PiTakeoverState::Active && status.saved => {
+                        if crate::operation_identity::mark_applied(
+                            config_root,
+                            operation_id,
+                            &target_generation,
+                        )
+                        .is_err()
+                        {
+                            return Err("operation_outcome_unknown".to_string());
+                        }
+                        Ok(status)
+                    }
+                    Ok(_) => {
+                        let _ = crate::operation_identity::mark_outcome_unknown(
+                            config_root,
+                            operation_id,
+                        );
+                        Err("operation_outcome_unknown".to_string())
+                    }
+                    Err(_) => {
+                        let _ = crate::operation_identity::mark_outcome_unknown(
+                            config_root,
+                            operation_id,
+                        );
+                        Err("operation_outcome_unknown".to_string())
+                    }
+                }
+            }
+            Ok(_) => {
+                let _ = fs::remove_dir_all(&generation_dir);
+                match crate::operation_identity::mark_rejected(config_root, operation_id) {
+                    Ok(_) => Err(error.to_string()),
+                    Err(_) => Err("operation_outcome_unknown".to_string()),
+                }
+            }
+            Err(_) => {
+                let _ = crate::operation_identity::mark_outcome_unknown(config_root, operation_id);
+                Err("operation_outcome_unknown".to_string())
+            }
+        },
+    }
+}
+
 /// Materialize the active generation into a fresh Pi agent directory.
 ///
 /// Pi is started with this directory as `PI_CODING_AGENT_DIR`, so it never
@@ -498,6 +710,16 @@ fn prepare_launch_at(
 fn restore_at(config_root: &Path, profile_id: &str) -> TakeoverResult<PiTakeoverStatus> {
     let root = profile_root(config_root, profile_id)?;
     let _guard = takeover_lock();
+    match crate::operation_identity::has_live_operation(
+        config_root,
+        crate::operation_identity::KIND_PI_TAKEOVER_APPLY,
+        profile_id,
+        "",
+    ) {
+        Ok(true) => return Err(TakeoverError::OperationLocked),
+        Ok(false) => {}
+        Err(_) => return Err(TakeoverError::ActiveConflict),
+    }
     match fs::remove_file(root.join("active.json")) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -918,6 +1140,7 @@ fn compute_preview_id(
     format!("{:x}", hasher.finalize())
 }
 
+#[cfg(test)]
 fn new_generation_id() -> String {
     format!(
         "{}-{}",
@@ -1270,6 +1493,244 @@ mod tests {
                 .expect("status")
                 .active_generation,
             generation
+        );
+    }
+
+    #[test]
+    fn operation_apply_is_idempotent_and_reuses_the_intent_identity() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let intent_key = "intent-operation-0001";
+
+        let first = register_intent_at(config.path(), "profile-1", &preview.preview_id, intent_key)
+            .expect("register");
+        let again = register_intent_at(config.path(), "profile-1", &preview.preview_id, intent_key)
+            .expect("same intent");
+        assert_eq!(first.operation_id, again.operation_id);
+
+        let first_status =
+            apply_operation_at(config.path(), &first.operation_id).expect("apply operation");
+        let generation = first_status
+            .active_generation
+            .clone()
+            .expect("active generation");
+        let generations = profile_root_for(config.path()).join("generations");
+        assert_eq!(
+            fs::read_dir(&generations).expect("generations").count(),
+            1,
+            "one operation must create exactly one generation"
+        );
+
+        let retried =
+            apply_operation_at(config.path(), &first.operation_id).expect("retry operation");
+        assert_eq!(retried.active_generation, Some(generation));
+        assert_eq!(
+            fs::read_dir(&generations).expect("generations").count(),
+            1,
+            "retry must not create another generation"
+        );
+        assert_eq!(
+            crate::operation_identity::load_operation(config.path(), &first.operation_id)
+                .expect("operation")
+                .state,
+            crate::operation_identity::OperationState::Applied
+        );
+    }
+
+    #[test]
+    fn register_recovers_a_bound_intent_after_the_active_pointer_switch() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let intent_key = "intent-operation-0005";
+        let registration =
+            register_intent_at(config.path(), "profile-1", &preview.preview_id, intent_key)
+                .expect("register");
+        crate::operation_identity::mark_submitted(config.path(), &registration.operation_id)
+            .expect("submit");
+        let target = operation_generation(&registration.operation_id);
+        apply_at_with_generation(config.path(), "profile-1", &preview.preview_id, &target)
+            .expect("simulate active pointer switch before ledger update");
+
+        let recovered =
+            register_intent_at(config.path(), "profile-1", &preview.preview_id, intent_key)
+                .expect("same intent must be recovered before active check");
+        assert_eq!(recovered.operation_id, registration.operation_id);
+        let status = apply_operation_at(config.path(), &recovered.operation_id)
+            .expect("reconcile applied operation");
+        assert_eq!(status.active_generation, Some(target));
+        assert_eq!(
+            crate::operation_identity::load_operation(config.path(), &recovered.operation_id)
+                .expect("operation")
+                .state,
+            crate::operation_identity::OperationState::Applied
+        );
+    }
+
+    #[test]
+    fn operation_apply_does_not_mark_applied_when_published_generation_is_invalid() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let registration = register_intent_at(
+            config.path(),
+            "profile-1",
+            &preview.preview_id,
+            "intent-operation-0006",
+        )
+        .expect("register");
+        crate::operation_identity::mark_submitted(config.path(), &registration.operation_id)
+            .expect("submit");
+        let target = operation_generation(&registration.operation_id);
+        apply_at_with_generation(config.path(), "profile-1", &preview.preview_id, &target)
+            .expect("simulate pointer switch before ledger update");
+        fs::write(
+            profile_root_for(config.path())
+                .join("generations")
+                .join(&target)
+                .join("models.json"),
+            b"not-json",
+        )
+        .expect("corrupt published generation");
+
+        assert_eq!(
+            apply_operation_at(config.path(), &registration.operation_id)
+                .expect_err("an invalid published generation must not be marked applied"),
+            "operation_outcome_unknown"
+        );
+        assert_eq!(
+            crate::operation_identity::load_operation(config.path(), &registration.operation_id)
+                .expect("operation")
+                .state,
+            crate::operation_identity::OperationState::OutcomeUnknown
+        );
+        assert_eq!(
+            restore_at(config.path(), "profile-1")
+                .expect_err("restore must stay blocked while the outcome is unknown"),
+            TakeoverError::OperationLocked
+        );
+    }
+
+    #[test]
+    fn operation_register_rejects_a_reused_intent_with_another_preview() {
+        let (config, source) = setup();
+        let first = preview_at(config.path(), request(source.path())).expect("first preview");
+        let mut second_request = request(source.path());
+        second_request.model_id = Some("second-model".to_string());
+        let second = preview_at(config.path(), second_request).expect("second preview");
+        assert_ne!(first.preview_id, second.preview_id);
+        let intent_key = "intent-operation-0002";
+
+        register_intent_at(config.path(), "profile-1", &first.preview_id, intent_key)
+            .expect("register first preview");
+        assert_eq!(
+            register_intent_at(config.path(), "profile-1", &second.preview_id, intent_key)
+                .expect_err("different preview must conflict"),
+            "intent_conflict"
+        );
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+    }
+
+    #[test]
+    fn operation_apply_rejects_pre_write_failure_and_unlocks_a_new_intent() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let intent_key = "intent-operation-0003";
+        let registration =
+            register_intent_at(config.path(), "profile-1", &preview.preview_id, intent_key)
+                .expect("register");
+        fs::write(
+            source.path().join("settings.json"),
+            r#"{ defaultProvider: 'different' }"#,
+        )
+        .expect("change source");
+
+        assert_eq!(
+            apply_operation_at(config.path(), &registration.operation_id)
+                .expect_err("source change must reject apply"),
+            "source_changed"
+        );
+        assert_eq!(
+            crate::operation_identity::load_operation(config.path(), &registration.operation_id)
+                .expect("operation")
+                .state,
+            crate::operation_identity::OperationState::Rejected
+        );
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+
+        let next = register_intent_at(
+            config.path(),
+            "profile-1",
+            &preview.preview_id,
+            "intent-operation-0004",
+        );
+        assert!(
+            next.is_ok(),
+            "a rejected operation must not lock the subject forever"
+        );
+    }
+
+    #[test]
+    fn restore_is_blocked_by_a_live_apply_operation() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let registration = register_intent_at(
+            config.path(),
+            "profile-1",
+            &preview.preview_id,
+            "intent-lock-0003",
+        )
+        .expect("register");
+        crate::operation_identity::mark_submitted(config.path(), &registration.operation_id)
+            .expect("submit");
+
+        assert_eq!(
+            restore_at(config.path(), "profile-1").expect_err("restore must be locked"),
+            TakeoverError::OperationLocked
+        );
+        crate::operation_identity::mark_rejected(config.path(), &registration.operation_id)
+            .expect("reject");
+        restore_at(config.path(), "profile-1").expect("restore after resolution");
+    }
+
+    #[test]
+    fn operation_apply_is_blocked_by_another_live_subject_operation() {
+        let (config, source) = setup();
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let first = register_intent_at(
+            config.path(),
+            "profile-1",
+            &preview.preview_id,
+            "intent-lock-0001",
+        )
+        .expect("first");
+        let second = register_intent_at(
+            config.path(),
+            "profile-1",
+            &preview.preview_id,
+            "intent-lock-0002",
+        )
+        .expect("second");
+        crate::operation_identity::mark_submitted(config.path(), &first.operation_id)
+            .expect("submit first");
+
+        assert_eq!(
+            apply_operation_at(config.path(), &second.operation_id)
+                .expect_err("another live operation must lock the subject"),
+            "operation_locked"
+        );
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+
+        crate::operation_identity::mark_rejected(config.path(), &first.operation_id)
+            .expect("reject first");
+        apply_operation_at(config.path(), &second.operation_id).expect("second can apply");
+    }
+
+    #[test]
+    fn operation_apply_rejects_an_unknown_operation_id() {
+        let (config, _source) = setup();
+        assert_eq!(
+            apply_operation_at(config.path(), &uuid::Uuid::new_v4().to_string())
+                .expect_err("unknown operation"),
+            "operation_not_found"
         );
     }
 
