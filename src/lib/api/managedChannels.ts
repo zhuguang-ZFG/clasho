@@ -22,8 +22,14 @@ export interface ManagedChannelStatusResult {
 
 export interface StoredManagedChannelIntent {
   channelId: number;
-  targetStatus: number;
+  action: "status" | "delete";
+  targetStatus: number | null;
   intentKey: string;
+}
+
+export interface ManagedChannelDeleteResult {
+  channelId: number;
+  deleted: boolean;
 }
 
 const PENDING_INTENT_KEY = "convia.managedChannel.pendingIntent.v1";
@@ -47,16 +53,38 @@ function isManagedChannel(value: unknown): value is ManagedChannel {
 }
 
 function isStoredIntent(value: unknown): value is StoredManagedChannelIntent {
+  if (
+    !isRecord(value) ||
+    typeof value.channelId !== "number" ||
+    !Number.isInteger(value.channelId) ||
+    value.channelId <= 0 ||
+    typeof value.intentKey !== "string" ||
+    !value.intentKey
+  ) {
+    return false;
+  }
+  // Intents stored before delete existed carry no action and are status flips.
+  const action = value.action === undefined ? "status" : value.action;
+  if (action === "delete") {
+    return value.targetStatus === null || value.targetStatus === undefined;
+  }
   return (
-    isRecord(value) &&
-    typeof value.channelId === "number" &&
-    Number.isInteger(value.channelId) &&
-    value.channelId > 0 &&
+    action === "status" &&
     (value.targetStatus === CHANNEL_STATUS_ENABLED ||
-      value.targetStatus === CHANNEL_STATUS_MANUALLY_DISABLED) &&
-    typeof value.intentKey === "string" &&
-    Boolean(value.intentKey)
+      value.targetStatus === CHANNEL_STATUS_MANUALLY_DISABLED)
   );
+}
+
+function normalizeStoredIntent(
+  value: StoredManagedChannelIntent,
+): StoredManagedChannelIntent {
+  return {
+    channelId: value.channelId,
+    action: value.action === "delete" ? "delete" : "status",
+    targetStatus:
+      value.action === "delete" ? null : (value.targetStatus ?? null),
+    intentKey: value.intentKey,
+  };
 }
 
 export async function listManagedChannels(): Promise<ManagedChannel[]> {
@@ -110,6 +138,51 @@ export async function applyManagedChannelOperation(
   };
 }
 
+export async function registerManagedChannelDeleteIntent(
+  channelId: number,
+  intentKey: string,
+): Promise<ManagedChannelIntent> {
+  const result = await invoke<unknown>(
+    "managed_channel_register_delete_intent",
+    {
+      channelId,
+      intentKey,
+    },
+  );
+  if (
+    !isRecord(result) ||
+    typeof result.operationId !== "string" ||
+    !result.operationId.trim()
+  ) {
+    throw new Error("managed_channel_intent_invalid");
+  }
+  return { operationId: result.operationId };
+}
+
+export async function applyManagedChannelDeleteOperation(
+  operationId: string,
+  channelId: number,
+): Promise<ManagedChannelDeleteResult> {
+  const result = await invoke<unknown>(
+    "managed_channel_apply_delete_operation",
+    {
+      operationId,
+      channelId,
+    },
+  );
+  if (
+    !isRecord(result) ||
+    typeof result.channelId !== "number" ||
+    result.deleted !== true
+  ) {
+    throw new Error("managed_channel_delete_invalid");
+  }
+  return {
+    channelId: result.channelId,
+    deleted: true,
+  };
+}
+
 export function saveManagedChannelPendingIntent(
   intent: StoredManagedChannelIntent,
 ): void {
@@ -125,7 +198,7 @@ export function loadManagedChannelPendingIntent(): StoredManagedChannelIntent | 
     const raw = localStorage.getItem(PENDING_INTENT_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    return isStoredIntent(parsed) ? parsed : null;
+    return isStoredIntent(parsed) ? normalizeStoredIntent(parsed) : null;
   } catch {
     return null;
   }

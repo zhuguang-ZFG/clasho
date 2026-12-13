@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { readManagedNewApiStatus } from "@/lib/api/managedNewApi";
 import {
+  applyManagedChannelDeleteOperation,
   applyManagedChannelOperation,
   clearManagedChannelPendingIntent,
   createManagedChannelIntentKey,
   listManagedChannels,
   loadManagedChannelPendingIntent,
+  registerManagedChannelDeleteIntent,
   registerManagedChannelIntent,
   saveManagedChannelPendingIntent,
   CHANNEL_STATUS_ENABLED,
@@ -18,13 +20,15 @@ type ManagedError = "ApplyError" | "ApplyUnknown" | "loadError";
 
 type PendingIntent = {
   channelId: number;
-  targetStatus: number;
+  action: "status" | "delete";
+  targetStatus: number | null;
   intentKey: string;
   operationId: string | null;
 };
 
 const definiteRejections: Record<string, true> = {
   intent_conflict: true,
+  invalid_channel_id: true,
   invalid_channel_status: true,
   managed_backend_rejected: true,
   managed_channel_not_found: true,
@@ -55,7 +59,8 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [loading, setLoading] = useState(desktop);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ManagedError | null>(null);
-  const [notice, setNotice] = useState(false);
+  const [notice, setNotice] = useState<"status" | "delete" | null>(null);
+  const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingIntent | null>(null);
   const [applyLocked, setApplyLocked] = useState(false);
   const resumeStarted = useRef(false);
@@ -71,25 +76,45 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
       setError(null);
       try {
         if (!intent.operationId) {
-          const registration = await registerManagedChannelIntent(
-            intent.channelId,
-            intent.targetStatus,
-            intent.intentKey,
-          );
-          intent.operationId = registration.operationId;
+          intent.operationId =
+            intent.action === "delete"
+              ? (
+                  await registerManagedChannelDeleteIntent(
+                    intent.channelId,
+                    intent.intentKey,
+                  )
+                ).operationId
+              : (
+                  await registerManagedChannelIntent(
+                    intent.channelId,
+                    intent.targetStatus as number,
+                    intent.intentKey,
+                  )
+                ).operationId;
         }
-        const result = await applyManagedChannelOperation(
-          intent.operationId,
-          intent.channelId,
-          intent.targetStatus,
-        );
-        if (result.status !== intent.targetStatus) {
-          throw new Error("operation_outcome_unknown");
+        if (intent.action === "delete") {
+          const result = await applyManagedChannelDeleteOperation(
+            intent.operationId,
+            intent.channelId,
+          );
+          if (!result.deleted || result.channelId !== intent.channelId) {
+            throw new Error("operation_outcome_unknown");
+          }
+        } else {
+          const result = await applyManagedChannelOperation(
+            intent.operationId,
+            intent.channelId,
+            intent.targetStatus as number,
+          );
+          if (result.status !== intent.targetStatus) {
+            throw new Error("operation_outcome_unknown");
+          }
         }
         clearManagedChannelPendingIntent();
         setPending(null);
         setApplyLocked(false);
-        setNotice(true);
+        setArmedDeleteId(null);
+        setNotice(intent.action);
         await loadChannels();
       } catch (failure) {
         const code = typeof failure === "string" ? failure : "";
@@ -104,7 +129,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
           }
           setError("ApplyError");
         }
-        setNotice(false);
+        setNotice(null);
       } finally {
         setBusy(false);
       }
@@ -148,21 +173,21 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     void executeApply(intent);
   }, [desktop, executeApply, ready]);
 
-  const toggle = (channel: ManagedChannel) => {
-    if (!desktop || busy) return;
-    if (applyLocked && pending?.channelId !== channel.id) return;
-    const targetStatus =
-      channel.status === CHANNEL_STATUS_ENABLED
-        ? CHANNEL_STATUS_MANUALLY_DISABLED
-        : CHANNEL_STATUS_ENABLED;
+  const ensureIntent = (
+    channelId: number,
+    action: "status" | "delete",
+    targetStatus: number | null,
+  ): PendingIntent => {
     let intent = pending;
     if (
       !intent ||
-      intent.channelId !== channel.id ||
+      intent.channelId !== channelId ||
+      intent.action !== action ||
       intent.targetStatus !== targetStatus
     ) {
       intent = {
-        channelId: channel.id,
+        channelId,
+        action,
         targetStatus,
         intentKey: createManagedChannelIntentKey(),
         operationId: null,
@@ -170,18 +195,38 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
       setPending(intent);
       saveManagedChannelPendingIntent({
         channelId: intent.channelId,
+        action: intent.action,
         targetStatus: intent.targetStatus,
         intentKey: intent.intentKey,
       });
     }
-    void executeApply(intent);
+    return intent;
+  };
+
+  const toggle = (channel: ManagedChannel) => {
+    if (!desktop || busy) return;
+    if (applyLocked && pending?.channelId !== channel.id) return;
+    const targetStatus =
+      channel.status === CHANNEL_STATUS_ENABLED
+        ? CHANNEL_STATUS_MANUALLY_DISABLED
+        : CHANNEL_STATUS_ENABLED;
+    void executeApply(ensureIntent(channel.id, "status", targetStatus));
+  };
+
+  const confirmDelete = (channel: ManagedChannel) => {
+    if (!desktop || busy) return;
+    if (applyLocked && pending?.action !== "delete") return;
+    setArmedDeleteId(null);
+    void executeApply(ensureIntent(channel.id, "delete", null));
   };
 
   const liveMessage = loading
     ? t("common.loading")
-    : notice
-      ? t("workbench.managedChannelUpdated")
-      : "";
+    : notice === "delete"
+      ? t("workbench.managedChannelDeleted")
+      : notice === "status"
+        ? t("workbench.managedChannelUpdated")
+        : "";
 
   return (
     <div className="wb-managed-channels">
@@ -219,17 +264,48 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
               <li key={channel.id}>
                 <span>{channel.name}</span>{" "}
                 <span>{t(statusLabelKey(channel.status))}</span>{" "}
-                {manageable && (
-                  <button
-                    type="button"
-                    className="wb-action"
-                    disabled={toggleDisabled}
-                    onClick={() => toggle(channel)}
-                  >
-                    {channel.status === CHANNEL_STATUS_ENABLED
-                      ? t("workbench.managedChannelDisable")
-                      : t("workbench.managedChannelEnable")}
-                  </button>
+                {armedDeleteId === channel.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className="wb-action"
+                      disabled={busy}
+                      onClick={() => confirmDelete(channel)}
+                    >
+                      {t("workbench.managedChannelDeleteConfirm")}
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-action"
+                      disabled={busy}
+                      onClick={() => setArmedDeleteId(null)}
+                    >
+                      {t("workbench.managedChannelDeleteCancel")}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {manageable && (
+                      <button
+                        type="button"
+                        className="wb-action"
+                        disabled={toggleDisabled}
+                        onClick={() => toggle(channel)}
+                      >
+                        {channel.status === CHANNEL_STATUS_ENABLED
+                          ? t("workbench.managedChannelDisable")
+                          : t("workbench.managedChannelEnable")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="wb-action"
+                      disabled={toggleDisabled}
+                      onClick={() => setArmedDeleteId(channel.id)}
+                    >
+                      {t("workbench.managedChannelDelete")}
+                    </button>
+                  </>
                 )}
               </li>
             );

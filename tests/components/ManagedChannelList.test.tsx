@@ -266,4 +266,120 @@ describe("managed channel list", () => {
       localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
     ).toBeNull();
   });
+
+  it("deletes a channel after an explicit two-step confirmation", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_delete_intent: (args) => {
+        const stored = JSON.parse(
+          localStorage.getItem("convia.managedChannel.pendingIntent.v1") ??
+            "null",
+        );
+        expect(stored).toMatchObject({
+          channelId: 7,
+          action: "delete",
+          intentKey: args.intentKey,
+        });
+        return { operationId: "operation-channel-delete-1" };
+      },
+      managed_channel_apply_delete_operation: () => ({
+        channelId: 7,
+        deleted: true,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelDelete",
+      })[0],
+    );
+    expect(
+      calls.some(
+        ({ command }) => command === "managed_channel_register_delete_intent",
+      ),
+    ).toBe(false);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedChannelDeleteConfirm",
+      }),
+    );
+    await screen.findByText("workbench.managedChannelDeleted");
+
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_register_delete_intent",
+      )?.args,
+    ).toMatchObject({ channelId: 7 });
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_apply_delete_operation",
+      )?.args,
+    ).toEqual({ operationId: "operation-channel-delete-1", channelId: 7 });
+    expect(
+      localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
+    ).toBeNull();
+  });
+
+  it("cancels an armed delete without registering", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelDelete",
+      })[0],
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedChannelDeleteCancel",
+      }),
+    );
+    expect(
+      screen.getAllByRole("button", { name: "workbench.managedChannelDelete" }),
+    ).toHaveLength(2);
+    expect(
+      calls.some(
+        ({ command }) => command === "managed_channel_register_delete_intent",
+      ),
+    ).toBe(false);
+  });
+
+  it("resumes a stored delete intent once the backend is ready", async () => {
+    localStorage.setItem(
+      "convia.managedChannel.pendingIntent.v1",
+      JSON.stringify({
+        channelId: 7,
+        action: "delete",
+        targetStatus: null,
+        intentKey: "intent-channel-delete-01",
+      }),
+    );
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_delete_intent: () => ({
+        operationId: "operation-channel-delete-restart",
+      }),
+      managed_channel_apply_delete_operation: () => ({
+        channelId: 7,
+        deleted: true,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("workbench.managedChannelDeleted");
+
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_channel_register_delete_intent",
+      )?.args,
+    ).toEqual({ channelId: 7, intentKey: "intent-channel-delete-01" });
+    expect(
+      localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
+    ).toBeNull();
+  });
 });

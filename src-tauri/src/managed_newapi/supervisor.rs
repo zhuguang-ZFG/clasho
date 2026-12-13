@@ -530,6 +530,37 @@ impl ManagedBackend {
         Ok(envelope.data.status)
     }
 
+    pub(crate) fn managed_channel_delete(&self, channel_id: i64) -> Result<(), &'static str> {
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "channelId".to_string(),
+            serde_json::Value::Number(channel_id.into()),
+        );
+        let (code, body) = self.managed_api_post("/api/convia/channel/delete", extra)?;
+        match code {
+            200 => {}
+            401 | 403 => return Err("managed_authentication_failed"),
+            404 => return Err("managed_channel_not_found"),
+            400 => return Err("managed_backend_rejected"),
+            _ => return Err("managed_backend_unavailable"),
+        }
+        #[derive(serde::Deserialize)]
+        struct Envelope {
+            success: bool,
+            data: DeleteData,
+        }
+        #[derive(serde::Deserialize)]
+        struct DeleteData {
+            deleted: bool,
+        }
+        let envelope: Envelope =
+            serde_json::from_slice(&body).map_err(|_| "managed_backend_unavailable")?;
+        if !envelope.success || !envelope.data.deleted {
+            return Err("managed_backend_rejected");
+        }
+        Ok(())
+    }
+
     fn spawn_watchdog(self: &Arc<Self>, child: launch::RunningChild, context: WatchContext) {
         let backend = Arc::clone(self);
         let child = Arc::new(Mutex::new(Some(child)));
