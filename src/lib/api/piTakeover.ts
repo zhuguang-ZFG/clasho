@@ -52,13 +52,105 @@ export function previewPiTakeover(
   });
 }
 
-export function applyPiTakeover(
+export interface PiTakeoverIntent {
+  operationId: string;
+}
+
+export interface StoredPiTakeoverIntent {
+  profileId: string;
+  previewId: string;
+  intentKey: string;
+}
+
+const PENDING_INTENT_KEY = "convia.piTakeover.pendingIntent.v1";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStoredIntent(value: unknown): value is StoredPiTakeoverIntent {
+  return (
+    isRecord(value) &&
+    typeof value.profileId === "string" &&
+    Boolean(value.profileId) &&
+    typeof value.previewId === "string" &&
+    Boolean(value.previewId) &&
+    typeof value.intentKey === "string" &&
+    Boolean(value.intentKey)
+  );
+}
+
+export function savePiTakeoverPendingIntent(
+  intent: StoredPiTakeoverIntent,
+): void {
+  try {
+    localStorage.setItem(PENDING_INTENT_KEY, JSON.stringify(intent));
+  } catch {
+    // The in-memory intent still prevents duplicates during this session.
+  }
+}
+
+export function loadPiTakeoverPendingIntent(
+  profileId: string,
+): StoredPiTakeoverIntent | null {
+  try {
+    const raw = localStorage.getItem(PENDING_INTENT_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isStoredIntent(parsed) && parsed.profileId === profileId
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPiTakeoverPendingIntent(): void {
+  try {
+    localStorage.removeItem(PENDING_INTENT_KEY);
+  } catch {
+    // Nothing else to clear when the WebView storage is unavailable.
+  }
+}
+
+export function createPiTakeoverIntentKey(): string {
+  if (typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export async function registerPiTakeoverIntent(
   profileId: string,
   previewId: string,
-): Promise<PiTakeoverStatus> {
-  return invoke<PiTakeoverStatus>("pi_takeover_apply", {
+  intentKey: string,
+): Promise<PiTakeoverIntent> {
+  const result = await invoke<unknown>("pi_takeover_register_intent", {
     profileId,
     previewId,
+    intentKey,
+  });
+  if (
+    !isRecord(result) ||
+    typeof result.operationId !== "string" ||
+    !result.operationId.trim()
+  ) {
+    throw new Error("pi_takeover_intent_invalid");
+  }
+  return { operationId: result.operationId };
+}
+
+export function applyPiTakeoverOperation(
+  operationId: string,
+): Promise<PiTakeoverStatus> {
+  return invoke<PiTakeoverStatus>("pi_takeover_apply_operation", {
+    operationId,
   });
 }
 

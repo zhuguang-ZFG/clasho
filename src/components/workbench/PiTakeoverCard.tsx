@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Route } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   PI_GATEWAY_BASE_URL,
   PI_TAKEOVER_PROFILE_ID,
-  applyPiTakeover,
+  applyPiTakeoverOperation,
+  clearPiTakeoverPendingIntent,
+  createPiTakeoverIntentKey,
+  loadPiTakeoverPendingIntent,
   previewPiTakeover,
   readPiTakeoverStatus,
+  registerPiTakeoverIntent,
   restorePiTakeover,
+  savePiTakeoverPendingIntent,
   type PiDefaults,
   type PiTakeoverPreview,
   type PiTakeoverState,
@@ -15,8 +20,17 @@ import {
 } from "@/lib/api/piTakeover";
 
 type Busy = "preview" | "apply" | "restore" | null;
-type ActionError = "previewError" | "applyError" | "restoreError";
+type ActionError =
+  | "previewError"
+  | "applyError"
+  | "applyUnknown"
+  | "restoreError";
 type Notice = "previewReady" | "applied" | "restored";
+type PendingIntent = {
+  previewId: string;
+  intentKey: string;
+  operationId: string | null;
+};
 
 const stateLabels: Partial<Record<PiTakeoverState, string>> = {
   none: "workbench.piTakeover.stateNone",
@@ -27,6 +41,18 @@ const stateLabels: Partial<Record<PiTakeoverState, string>> = {
 const warningLabels: Record<string, string> = {
   existing_provider_differs:
     "workbench.piTakeover.warningExistingProviderDiffers",
+};
+
+const definiteRejections: Record<string, true> = {
+  active_conflict: true,
+  intent_conflict: true,
+  invalid_profile: true,
+  invalid_source: true,
+  operation_conflict: true,
+  operation_not_found: true,
+  preview_missing: true,
+  provider_conflict: true,
+  source_changed: true,
 };
 
 function displayValue(value: string | null | undefined, unset: string) {
@@ -62,20 +88,33 @@ export function PiTakeoverCard({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [preview, setPreview] = useState<PiTakeoverPreview | null>(null);
   const [stale, setStale] = useState(false);
+  const pendingIntent = useRef<PendingIntent | null>(null);
+  const statusRequest = useRef(0);
+  const [hasPendingIntent, setHasPendingIntent] = useState(false);
+  const [applyLocked, setApplyLocked] = useState(false);
   const baseUrl = PI_GATEWAY_BASE_URL;
   const [modelId, setModelId] = useState("");
 
+  const setPending = useCallback((pending: PendingIntent | null) => {
+    pendingIntent.current = pending;
+    setHasPendingIntent(pending !== null);
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!desktop) return;
+    const request = ++statusRequest.current;
     setStatusLoading(true);
     setStatusFailed(false);
     try {
-      setStatus(await readPiTakeoverStatus(profileId));
+      const next = await readPiTakeoverStatus(profileId);
+      if (request !== statusRequest.current) return;
+      setStatus(next);
     } catch {
+      if (request !== statusRequest.current) return;
       setStatus(null);
       setStatusFailed(true);
     } finally {
-      setStatusLoading(false);
+      if (request === statusRequest.current) setStatusLoading(false);
     }
   }, [desktop, profileId]);
 
@@ -83,13 +122,81 @@ export function PiTakeoverCard({
     void refresh();
   }, [refresh]);
 
+  const executeApply = useCallback(
+    async (pending: PendingIntent) => {
+      setBusy("apply");
+      setError(null);
+      try {
+        if (!pending.operationId) {
+          const registration = await registerPiTakeoverIntent(
+            profileId,
+            pending.previewId,
+            pending.intentKey,
+          );
+          pending.operationId = registration.operationId;
+        }
+        const nextStatus = await applyPiTakeoverOperation(pending.operationId);
+        if (nextStatus.state !== "active" || !nextStatus.saved) {
+          throw new Error("operation_outcome_unknown");
+        }
+        statusRequest.current += 1;
+        setStatus(nextStatus);
+        clearPiTakeoverPendingIntent();
+        setStatusFailed(false);
+        setStatusLoading(false);
+        setPending(null);
+        setApplyLocked(false);
+        setPreview(null);
+        setStale(false);
+        setNotice("applied");
+      } catch (failure) {
+        const code = typeof failure === "string" ? failure : "";
+        if (pending.operationId && definiteRejections[code] !== true) {
+          setApplyLocked(true);
+          setError("applyUnknown");
+        } else {
+          if (pending.operationId || code === "intent_conflict") {
+            clearPiTakeoverPendingIntent();
+            setPending(null);
+            setPreview(null);
+            setStale(true);
+            setApplyLocked(false);
+          }
+          setError("applyError");
+        }
+        setNotice(null);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [profileId, setPending],
+  );
+
+  const resumeStarted = useRef(false);
+  useEffect(() => {
+    if (!desktop || resumeStarted.current) return;
+    resumeStarted.current = true;
+    const stored = loadPiTakeoverPendingIntent(profileId);
+    if (!stored) return;
+    const pending: PendingIntent = {
+      previewId: stored.previewId,
+      intentKey: stored.intentKey,
+      operationId: null,
+    };
+    setPending(pending);
+    void executeApply(pending);
+  }, [desktop, executeApply, profileId, setPending]);
+
   const invalidatePreview = () => {
+    if (pendingIntent.current) clearPiTakeoverPendingIntent();
+    setPending(null);
     if (!preview) return;
     setPreview(null);
     setStale(true);
   };
 
   const updateModelId = (value: string) => {
+    if (applyLocked) return;
     setModelId(value);
     setError(null);
     setNotice(null);
@@ -99,11 +206,14 @@ export function PiTakeoverCard({
   const requestPreview = async () => {
     const nextBaseUrl = baseUrl.trim();
     const nextModelId = modelId.trim();
-    if (!desktop || busy || !nextBaseUrl || !nextModelId) return;
+    if (!desktop || busy || applyLocked || !nextBaseUrl || !nextModelId) return;
     setBusy("preview");
     setError(null);
     try {
       setPreview(await previewPiTakeover(profileId, nextBaseUrl, nextModelId));
+      clearPiTakeoverPendingIntent();
+      setPending(null);
+      setApplyLocked(false);
       setStale(false);
       setNotice("previewReady");
     } catch {
@@ -116,32 +226,50 @@ export function PiTakeoverCard({
   };
 
   const requestApply = async () => {
-    if (!desktop || busy || !preview) return;
-    setBusy("apply");
-    setError(null);
-    try {
-      setStatus(await applyPiTakeover(profileId, preview.previewId));
-      setStatusFailed(false);
-      setStatusLoading(false);
-      setPreview(null);
-      setStale(false);
-      setNotice("applied");
-    } catch {
-      setError("applyError");
-      setNotice(null);
-    } finally {
-      setBusy(null);
+    if (!desktop || busy) return;
+    let pending = pendingIntent.current;
+    if (!pending) {
+      if (!preview) return;
+      pending = {
+        previewId: preview.previewId,
+        intentKey: createPiTakeoverIntentKey(),
+        operationId: null,
+      };
+      setPending(pending);
+      savePiTakeoverPendingIntent({
+        profileId,
+        previewId: pending.previewId,
+        intentKey: pending.intentKey,
+      });
+    } else if (preview && pending.previewId !== preview.previewId) {
+      pending = {
+        previewId: preview.previewId,
+        intentKey: createPiTakeoverIntentKey(),
+        operationId: null,
+      };
+      setPending(pending);
+      savePiTakeoverPendingIntent({
+        profileId,
+        previewId: pending.previewId,
+        intentKey: pending.intentKey,
+      });
     }
+    await executeApply(pending);
   };
 
   const requestRestore = async () => {
-    if (!desktop || busy) return;
+    if (!desktop || busy || hasPendingIntent || applyLocked) return;
     setBusy("restore");
     setError(null);
     try {
-      setStatus(await restorePiTakeover(profileId));
+      const nextStatus = await restorePiTakeover(profileId);
+      statusRequest.current += 1;
+      setStatus(nextStatus);
       setStatusFailed(false);
       setStatusLoading(false);
+      clearPiTakeoverPendingIntent();
+      setPending(null);
+      setApplyLocked(false);
       setPreview(null);
       setStale(false);
       setNotice("restored");
@@ -161,11 +289,18 @@ export function PiTakeoverCard({
   const canPreview =
     desktop &&
     busy === null &&
+    !applyLocked &&
     baseUrl.trim().length > 0 &&
     modelId.trim().length > 0;
-  const canApply = desktop && busy === null && preview !== null;
+  const canApply =
+    desktop && busy === null && (preview !== null || hasPendingIntent);
   const canRestore =
-    desktop && busy === null && status !== null && status.state !== "none";
+    desktop &&
+    busy === null &&
+    status !== null &&
+    status.state !== "none" &&
+    !hasPendingIntent &&
+    !applyLocked;
   const liveMessage = !desktop
     ? t("workbench.desktopRequired")
     : statusLoading
@@ -293,7 +428,7 @@ export function PiTakeoverCard({
             placeholder={t("workbench.piTakeover.modelIdPlaceholder")}
             autoComplete="off"
             spellCheck={false}
-            disabled={!desktop || busy !== null}
+            disabled={!desktop || busy !== null || applyLocked}
             onChange={(event) => updateModelId(event.target.value)}
           />
         </label>
