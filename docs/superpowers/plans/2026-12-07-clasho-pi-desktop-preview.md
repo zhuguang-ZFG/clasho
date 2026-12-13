@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- **阶段 0 未放行则本计划整轨 `unverified`**，不得用部分桌面 UI 或上游 CC Switch 代理能力冒充 Pi 预览通过。
+- 阶段 0 四个 verifier 必须按任务 0 通过并绑定同一组输入，缺项或漂移时本计划整轨保持 `unverified`。P0-4 的三项补验和风险记录按[交付契约 §5](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)执行。不得用部分桌面 UI 或上游 CC Switch 代理能力冒充 Pi 预览通过。
 - 只使用授权隔离数据目录、隔离 Pi 档与实验／受控上游。禁止切换用户现有 Pi／OMP、生产 NewAPI、真实订阅或本机长期配置。
 - 首批只做 **Pi**；OMP、网络联合、渠道试请求、阅读器、芯舟均不在本计划放行范围。
 - 接管遵循设计稿：只新增／更新自有 `providers.clasho`；只替换 `defaultProvider`／`defaultModel`；不写 `auth.json`；不原地覆盖非受管文件；冲突、外部修改、同名非自有 provider 一律拒写并保留原档。
@@ -45,7 +45,7 @@
 
 ## 任务 0：锁定前置与桌面候选身份
 
-- [x] 确认 `evidence/phase0/` 中 P0-1…P0-4 均有 `result: pass`，且指向同一输入锁与候选产物；任一缺失、`unverified` 或哈希不一致则停止，本计划全部保持未验证。2026-12-09 已核对：`final-status` 四项 PASS，同一锁／ISO，`bindings` 16/16；后续桌面候选与 Pi 身份仍按下列任务记录。**已知缺口：P0-4 verifier 46/46 PASS，但 phase0 计划中的独立 proxy-only 与代理命中子断言未验证；本计划可按该缺口继续开发，`PI-PREVIEW` 放行前须关闭或明确接受风险。**
+- [x] 确认 `evidence/phase0/` 中 P0-1…P0-4 均有 `result: pass`，且指向同一输入锁与候选产物；任一门禁缺失、未通过或哈希不一致则停止，本计划全部保持未验证。2026-12-09 已核对：`final-status` 四项 PASS，同一锁／ISO，`bindings` 16/16；后续桌面候选与 Pi 身份仍按下列任务记录。**已知缺口：P0-4 verifier 46/46 PASS，但三项计划级子项仍未验证：独立的仅系统代理接管、非 AI 客户端实际命中代理、以及通过该代理命中的连通验证。本计划可继续开发；Pi 预览放行前须在获批隔离 VM 逐项补验，或由操作员在该报告明确记录风险接受人、范围、日期和理由。接受风险的子项仍标记为 `unverified`。**
 - [x] 记录桌面工作树 `sourceCommit`、前后端锁文件摘要、Windows／WebView2 版本、隔离数据目录与构建入口；确认候选不自动连接生产上游、不读取用户现有 `~/.cc-switch`。2026-12-10：`sourceCommit=e4637b8`，`pnpm-lock=ff6290ed…`，`Cargo.lock=72845c6a…`，Windows `10.0.26300.9974`，WebView2 `158.0.4370.61`；默认数据目录 `~/.clasho`，`default_data_directory_does_not_use_cc_switch_database` 通过，Pi 默认 `baseUrl` 为回环 `127.0.0.1:43921`。**范围：源码／配置层；启动期网络探针未运行。**
 - [x] 固定 Pi 可执行文件／包 SHA-256 与 `--version`；准备空的隔离 `PI_CODING_AGENT_DIR` 与无项目级模型覆盖的夹具设置。2026-12-10：Pi `1.8.0`，CLI bundle `e79626f2…`，包树 `aa0b58bf…`；空临时档仅生成 `{}` 的 `auth.json`／`models-store.json`，无 `settings.json` 或模型覆盖。
 - [x] 建立或审查 `validation/pi-desktop-preview/` 输入锁；预检仪器：已知合法请求能被上游计数，已知越权路径计数保持 0。2026-12-10：`inputs.lock.json` + `preflight_counter.py`；合法请求上游计数 1，越权模型／路径／缺失 caller key 的上游新增计数均为 0。真实 Pi 流量仍未运行，`PI-PREVIEW` 保持 `unverified`。
@@ -81,7 +81,7 @@
 
 ## 任务 5：工作台条目与 task_verify
 
-- [ ] 按实际界面验收与本链相关的工作台条目（Agent 详情、请求与用量跳转、保存／验证分离、错误可见性）；浏览器或静态原型不替代。
+- [ ] 在实际工作台核对 Agent 详情中的真实请求标识、任务 4 的渠道归因、保存与验证状态以及错误提示。独立「请求与用量」页暂停期间不要求跳转。浏览器或静态原型不能替代桌面验收。
 - [ ] 最终改动后运行 `task_verify run`，分别记录通过、失败、未验证；新增断言须已审查。
 - [ ] 将脱敏报告写入 `evidence/pi-desktop-preview/<run-id>/`，`gateId=PI-PREVIEW`，用例覆盖任务 1–4 的允许与故障场景。
 
@@ -89,4 +89,4 @@
 
 - [ ] 任务 0–5 中产品断言均为 `pass`，且阶段 0 锁未漂移；失败项已保留证据并阻断放行。
 - [ ] 交付声明「Pi 桌面预览」仅在本 `gateId` 报告齐全时主张；不宣称网络联合、OMP、旧工具退役、试请求或阅读器。
-- [ ] 放行后才能启动设计稿下一阶段「网络联合预览」的专项计划；未放行前不切换、停止或卸载用户旧工具。
+- [ ] 网络联合预览保持暂停，Pi 放行不会自动恢复该计划，也无需等待该计划再推进 OMP。未放行前不切换、停止或卸载用户旧工具。

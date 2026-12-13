@@ -1,12 +1,14 @@
 # Convia
 
-AI ağ geçitlerini, ağ vekilliğini ve yerel okumayı tek pencerede toplayan bir Windows masaüstü çalışma ortamı. Birkaç eski istemciyi birbirine eklemek yerine tek uygulama kullanılır. Bu depo bir **geliştirme kaynak anlık görüntüsüdür**, kurulabilir bir sürüm değildir.
+AI ağ geçitlerini yönetmek ve yerel belgeleri okumak için Windows masaüstü çalışma ortamı. Ağ vekilliği askıya alınmış bir ürün hedefi olarak kalır. Bu depo bir **geliştirme kaynak anlık görüntüsüdür**, kurulabilir bir sürüm değildir.
 
 [English](README.md) · [简体中文](README_ZH.md) · [繁體中文](README_ZH-TW.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · **Türkçe** · [Русский](README_RU.md) · [Deutsch](README_DE.md) · [Değişiklik günlüğü](CHANGELOG.md)
 
 ## Durum
 
 - **Doğrulandı:** bağımsız bir Windows x64 hata ayıklama tabanı açılır, tepsi girdisini gösterir ve geçici bir hesapta kurulup kaldırılır; belge okuyucunun tarayıcı modülü tek başına yapılan denetimlerde çalışır.
+- **Aşama 0:** dört doğrulayıcı kapısının tamamı 2026-12-09 tarihinde aynı input lock kullanılarak geçti. P0-4 kapsamındaki üç plan denetimi hâlâ `unverified` durumunda: bağımsız yalnızca sistem vekilini devreye alma, AI dışı bir istemcinin vekile gerçekten ulaşması ve aynı vekil üzerinden bağlantının doğrulanması. Ek doğrulamalar bu bilgisayardaki onaylı yalıtılmış bir Windows VM'de yapılabilir; ikinci bir fiziksel bilgisayar gerekmez.
+- **Pi önizlemesi:** gerçek Pi trafiğiyle yapılmış bir çalıştırma kaydı yok; `PI-PREVIEW` hâlâ `unverified`.
 - **Teslim edilmedi:** Windows aday paketi, yönetilen NewAPI çalışma zamanı entegrasyonu, aynı pencerede okuyucu ve denetlenmiş herhangi bir kamu yararı sitesi check-in bağlayıcısı.
 - **Askıda (2026-12-10):** ağ vekilliği ve kamu yararı sitesi check-in kapsam dışında; gezinme, durum ve ayar girişleri kaldırıldı.
 - Prototipler, ekran görüntüleri ve denetim çalıştırmaları birer gösterimdir; ürün kabulü sayılmaz. Kapı raporu olmayan bir çalıştırma `unverified` sayılır.
@@ -16,7 +18,7 @@ AI ağ geçitlerini, ağ vekilliğini ve yerel okumayı tek pencerede toplayan b
 Convia şu yüzeyleri tek bir Tauri penceresinde tutar:
 
 - AI sağlayıcıları, jetonlar ve kullanım için çalışma tezgâhı;
-- vekil durumu, yönlendirme ve istek ilişkilendirmesi (askıda);
+- ağ vekili ve yönlendirme hedefleri (askıda, mevcut kapsam dışında);
 - yönetilen NewAPI yaşam döngüsü ve tanılama;
 - yerel PDF ve Markdown okumak için belge sayfası.
 
