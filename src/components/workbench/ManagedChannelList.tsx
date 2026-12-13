@@ -1,33 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { readManagedNewApiStatus } from "@/lib/api/managedNewApi";
 import {
+  applyManagedChannelCreateOperation,
   applyManagedChannelDeleteOperation,
   applyManagedChannelOperation,
   clearManagedChannelPendingIntent,
   createManagedChannelIntentKey,
   listManagedChannels,
   loadManagedChannelPendingIntent,
+  registerManagedChannelCreateIntent,
   registerManagedChannelDeleteIntent,
   registerManagedChannelIntent,
   saveManagedChannelPendingIntent,
   CHANNEL_STATUS_ENABLED,
   CHANNEL_STATUS_MANUALLY_DISABLED,
   type ManagedChannel,
+  type ManagedChannelCreateFields,
 } from "@/lib/api/managedChannels";
 
 type ManagedError = "ApplyError" | "ApplyUnknown" | "loadError";
 
 type PendingIntent = {
-  channelId: number;
-  action: "status" | "delete";
+  channelId: number | null;
+  action: "status" | "delete" | "create";
   targetStatus: number | null;
+  fields?: ManagedChannelCreateFields;
   intentKey: string;
   operationId: string | null;
 };
 
 const definiteRejections: Record<string, true> = {
   intent_conflict: true,
+  invalid_channel_create: true,
   invalid_channel_id: true,
   invalid_channel_status: true,
   managed_backend_rejected: true,
@@ -59,10 +64,24 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [loading, setLoading] = useState(desktop);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ManagedError | null>(null);
-  const [notice, setNotice] = useState<"status" | "delete" | null>(null);
+  const [notice, setNotice] = useState<"status" | "delete" | "create" | null>(
+    null,
+  );
+  const fieldId = useId();
+  const [formName, setFormName] = useState("");
+  const [formType, setFormType] = useState("1");
+  const [formGroup, setFormGroup] = useState("default");
+  const [formModels, setFormModels] = useState("");
+  const [formBaseUrl, setFormBaseUrl] = useState("");
+  const [formKey, setFormKey] = useState("");
+  const [formStatus, setFormStatus] = useState("1");
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingIntent | null>(null);
   const [applyLocked, setApplyLocked] = useState(false);
+  // The resume path only owns an intent that was already on disk when this
+  // pane mounted. Reading localStorage later could pick up the intent a
+  // just-started user action just saved and execute that write twice.
+  const [storedIntent] = useState(loadManagedChannelPendingIntent);
   const resumeStarted = useRef(false);
 
   const loadChannels = useCallback(async () => {
@@ -71,7 +90,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   }, []);
 
   const executeApply = useCallback(
-    async (intent: PendingIntent) => {
+    async (intent: PendingIntent, createKey = "") => {
       setBusy(true);
       setError(null);
       try {
@@ -80,22 +99,43 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
             intent.action === "delete"
               ? (
                   await registerManagedChannelDeleteIntent(
-                    intent.channelId,
+                    intent.channelId as number,
                     intent.intentKey,
                   )
                 ).operationId
-              : (
-                  await registerManagedChannelIntent(
-                    intent.channelId,
-                    intent.targetStatus as number,
-                    intent.intentKey,
-                  )
-                ).operationId;
+              : intent.action === "create"
+                ? (
+                    await registerManagedChannelCreateIntent(
+                      intent.fields as ManagedChannelCreateFields,
+                      intent.intentKey,
+                    )
+                  ).operationId
+                : (
+                    await registerManagedChannelIntent(
+                      intent.channelId as number,
+                      intent.targetStatus as number,
+                      intent.intentKey,
+                    )
+                  ).operationId;
         }
-        if (intent.action === "delete") {
+        if (intent.action === "create") {
+          const fields = intent.fields;
+          if (!fields) throw new Error("operation_outcome_unknown");
+          const view = await applyManagedChannelCreateOperation(
+            intent.operationId,
+            fields,
+            createKey,
+          );
+          if (
+            view.name !== fields.name ||
+            view.models !== fields.models.join(",")
+          ) {
+            throw new Error("operation_outcome_unknown");
+          }
+        } else if (intent.action === "delete") {
           const result = await applyManagedChannelDeleteOperation(
             intent.operationId,
-            intent.channelId,
+            intent.channelId as number,
           );
           if (!result.deleted || result.channelId !== intent.channelId) {
             throw new Error("operation_outcome_unknown");
@@ -103,7 +143,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
         } else {
           const result = await applyManagedChannelOperation(
             intent.operationId,
-            intent.channelId,
+            intent.channelId as number,
             intent.targetStatus as number,
           );
           if (result.status !== intent.targetStatus) {
@@ -166,12 +206,19 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   useEffect(() => {
     if (!desktop || ready !== true || resumeStarted.current) return;
     resumeStarted.current = true;
-    const stored = loadManagedChannelPendingIntent();
-    if (!stored) return;
-    const intent: PendingIntent = { ...stored, operationId: null };
+    if (!storedIntent) return;
+    const intent: PendingIntent = { ...storedIntent, operationId: null };
     setPending(intent);
+    if (intent.action === "create" && intent.fields) {
+      setFormName(intent.fields.name);
+      setFormType(String(intent.fields.type));
+      setFormGroup(intent.fields.group);
+      setFormModels(intent.fields.models.join(", "));
+      setFormBaseUrl(intent.fields.baseUrl);
+      setFormStatus(String(intent.fields.status));
+    }
     void executeApply(intent);
-  }, [desktop, executeApply, ready]);
+  }, [desktop, executeApply, ready, storedIntent]);
 
   const ensureIntent = (
     channelId: number,
@@ -213,6 +260,58 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     void executeApply(ensureIntent(channel.id, "status", targetStatus));
   };
 
+  const currentCreateFields = (): ManagedChannelCreateFields => ({
+    name: formName.trim(),
+    type: Number.parseInt(formType, 10),
+    group: formGroup.trim(),
+    models: formModels
+      .split(",")
+      .map((model) => model.trim())
+      .filter(Boolean),
+    baseUrl: formBaseUrl.trim(),
+    status: Number(formStatus),
+  });
+
+  const ensureCreateIntent = (
+    fields: ManagedChannelCreateFields,
+  ): PendingIntent => {
+    if (
+      pending?.action === "create" &&
+      pending.fields &&
+      JSON.stringify(pending.fields) === JSON.stringify(fields)
+    ) {
+      return pending;
+    }
+    const intent: PendingIntent = {
+      channelId: null,
+      action: "create",
+      targetStatus: null,
+      fields,
+      intentKey: createManagedChannelIntentKey(),
+      operationId: null,
+    };
+    setPending(intent);
+    saveManagedChannelPendingIntent({
+      channelId: null,
+      action: "create",
+      targetStatus: null,
+      fields,
+      intentKey: intent.intentKey,
+    });
+    return intent;
+  };
+
+  const submitCreate = () => {
+    if (!desktop || busy) return;
+    const fields = currentCreateFields();
+    const samePending =
+      pending?.action === "create" &&
+      pending.fields &&
+      JSON.stringify(pending.fields) === JSON.stringify(fields);
+    if (applyLocked && !samePending) return;
+    void executeApply(ensureCreateIntent(fields), formKey);
+  };
+
   const confirmDelete = (channel: ManagedChannel) => {
     if (!desktop || busy) return;
     if (applyLocked && pending?.action !== "delete") return;
@@ -224,9 +323,25 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     ? t("common.loading")
     : notice === "delete"
       ? t("workbench.managedChannelDeleted")
-      : notice === "status"
-        ? t("workbench.managedChannelUpdated")
-        : "";
+      : notice === "create"
+        ? t("workbench.managedChannelCreated")
+        : notice === "status"
+          ? t("workbench.managedChannelUpdated")
+          : "";
+
+  const createFields = currentCreateFields();
+  const sameCreatePending =
+    pending?.action === "create" &&
+    pending.fields &&
+    JSON.stringify(pending.fields) === JSON.stringify(createFields);
+  const createDisabled =
+    busy ||
+    (applyLocked && !sameCreatePending) ||
+    !createFields.name ||
+    createFields.models.length === 0 ||
+    !Number.isInteger(createFields.type) ||
+    createFields.type <= 0 ||
+    (!formKey && !sameCreatePending);
 
   return (
     <div className="wb-managed-channels">
@@ -246,71 +361,163 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
         </>
       ) : ready !== true ? (
         <p>{t("workbench.managedChannelsNotRunning")}</p>
-      ) : channels.length === 0 ? (
-        <p>{t("workbench.managedChannelsEmpty")}</p>
       ) : (
-        <ul>
-          {channels.map((channel) => {
-            const manageable =
-              channel.status === CHANNEL_STATUS_ENABLED ||
-              channel.status === CHANNEL_STATUS_MANUALLY_DISABLED;
-            const toggleDisabled =
-              busy ||
-              (applyLocked && pending?.channelId !== channel.id) ||
-              (pending !== null &&
-                pending.operationId !== null &&
-                pending.channelId !== channel.id);
-            return (
-              <li key={channel.id}>
-                <span>{channel.name}</span>{" "}
-                <span>{t(statusLabelKey(channel.status))}</span>{" "}
-                {armedDeleteId === channel.id ? (
-                  <>
-                    <button
-                      type="button"
-                      className="wb-action"
-                      disabled={busy}
-                      onClick={() => confirmDelete(channel)}
-                    >
-                      {t("workbench.managedChannelDeleteConfirm")}
-                    </button>
-                    <button
-                      type="button"
-                      className="wb-action"
-                      disabled={busy}
-                      onClick={() => setArmedDeleteId(null)}
-                    >
-                      {t("workbench.managedChannelDeleteCancel")}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {manageable && (
-                      <button
-                        type="button"
-                        className="wb-action"
-                        disabled={toggleDisabled}
-                        onClick={() => toggle(channel)}
-                      >
-                        {channel.status === CHANNEL_STATUS_ENABLED
-                          ? t("workbench.managedChannelDisable")
-                          : t("workbench.managedChannelEnable")}
-                      </button>
+        <>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitCreate();
+            }}
+          >
+            <label htmlFor={`${fieldId}-name`}>
+              {t("workbench.managedChannelFieldName")}
+            </label>
+            <input
+              id={`${fieldId}-name`}
+              value={formName}
+              disabled={busy}
+              onChange={(event) => setFormName(event.target.value)}
+            />
+            <label htmlFor={`${fieldId}-type`}>
+              {t("workbench.managedChannelFieldType")}
+            </label>
+            <input
+              id={`${fieldId}-type`}
+              type="number"
+              min="1"
+              value={formType}
+              disabled={busy}
+              onChange={(event) => setFormType(event.target.value)}
+            />
+            <label htmlFor={`${fieldId}-group`}>
+              {t("workbench.managedChannelFieldGroup")}
+            </label>
+            <input
+              id={`${fieldId}-group`}
+              value={formGroup}
+              disabled={busy}
+              onChange={(event) => setFormGroup(event.target.value)}
+            />
+            <label htmlFor={`${fieldId}-models`}>
+              {t("workbench.managedChannelFieldModels")}
+            </label>
+            <input
+              id={`${fieldId}-models`}
+              value={formModels}
+              disabled={busy}
+              onChange={(event) => setFormModels(event.target.value)}
+            />
+            <label htmlFor={`${fieldId}-base-url`}>
+              {t("workbench.managedChannelFieldBaseUrl")}
+            </label>
+            <input
+              id={`${fieldId}-base-url`}
+              value={formBaseUrl}
+              disabled={busy}
+              onChange={(event) => setFormBaseUrl(event.target.value)}
+            />
+            <label htmlFor={`${fieldId}-key`}>
+              {t("workbench.managedChannelFieldKey")}
+            </label>
+            <input
+              id={`${fieldId}-key`}
+              type="password"
+              autoComplete="off"
+              value={formKey}
+              disabled={busy}
+              onChange={(event) => setFormKey(event.target.value)}
+            />
+            <label htmlFor={`${fieldId}-status`}>
+              {t("workbench.managedChannelFieldStatus")}
+            </label>
+            <select
+              id={`${fieldId}-status`}
+              value={formStatus}
+              disabled={busy}
+              onChange={(event) => setFormStatus(event.target.value)}
+            >
+              <option value="1">
+                {t("workbench.managedChannelStatusEnabled")}
+              </option>
+              <option value="2">
+                {t("workbench.managedChannelStatusDisabled")}
+              </option>
+            </select>
+            <button
+              type="submit"
+              className="wb-action"
+              disabled={createDisabled}
+            >
+              {t("workbench.managedChannelCreateSubmit")}
+            </button>
+          </form>
+          {channels.length === 0 ? (
+            <p>{t("workbench.managedChannelsEmpty")}</p>
+          ) : (
+            <ul>
+              {channels.map((channel) => {
+                const manageable =
+                  channel.status === CHANNEL_STATUS_ENABLED ||
+                  channel.status === CHANNEL_STATUS_MANUALLY_DISABLED;
+                const toggleDisabled =
+                  busy ||
+                  (applyLocked && pending?.channelId !== channel.id) ||
+                  (pending !== null &&
+                    pending.operationId !== null &&
+                    pending.channelId !== channel.id);
+                return (
+                  <li key={channel.id}>
+                    <span>{channel.name}</span>{" "}
+                    <span>{t(statusLabelKey(channel.status))}</span>{" "}
+                    {armedDeleteId === channel.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="wb-action"
+                          disabled={busy}
+                          onClick={() => confirmDelete(channel)}
+                        >
+                          {t("workbench.managedChannelDeleteConfirm")}
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-action"
+                          disabled={busy}
+                          onClick={() => setArmedDeleteId(null)}
+                        >
+                          {t("workbench.managedChannelDeleteCancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {manageable && (
+                          <button
+                            type="button"
+                            className="wb-action"
+                            disabled={toggleDisabled}
+                            onClick={() => toggle(channel)}
+                          >
+                            {channel.status === CHANNEL_STATUS_ENABLED
+                              ? t("workbench.managedChannelDisable")
+                              : t("workbench.managedChannelEnable")}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="wb-action"
+                          disabled={toggleDisabled}
+                          onClick={() => setArmedDeleteId(channel.id)}
+                        >
+                          {t("workbench.managedChannelDelete")}
+                        </button>
+                      </>
                     )}
-                    <button
-                      type="button"
-                      className="wb-action"
-                      disabled={toggleDisabled}
-                      onClick={() => setArmedDeleteId(channel.id)}
-                    >
-                      {t("workbench.managedChannelDelete")}
-                    </button>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
       <p role="status" aria-live="polite">
         {liveMessage}

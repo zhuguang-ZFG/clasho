@@ -27,6 +27,18 @@ pub(crate) struct ManagedChannel {
     pub status: i64,
     pub channel_type: i64,
     pub group: String,
+    pub models: String,
+    pub base_url: String,
+}
+
+pub(crate) struct ManagedChannelCreate {
+    pub name: String,
+    pub channel_type: i64,
+    pub group: String,
+    pub models: Vec<String>,
+    pub base_url: String,
+    pub key: String,
+    pub status: i64,
 }
 
 #[derive(Default)]
@@ -78,6 +90,14 @@ impl ManagedBackend {
     }
 
     pub(crate) fn managed_channel_delete(&self, _channel_id: i64) -> Result<(), &'static str> {
+        Err("managed_backend_not_running")
+    }
+
+    pub(crate) fn managed_channel_create(
+        &self,
+        _client_token: &str,
+        _create: &ManagedChannelCreate,
+    ) -> Result<ManagedChannel, &'static str> {
         Err("managed_backend_not_running")
     }
 

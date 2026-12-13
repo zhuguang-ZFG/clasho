@@ -209,20 +209,23 @@ index 4342500..23e99fb 100644
  	t.Setenv("SESSION_COOKIE_SECURE", "")
 diff --git a/controller/managed_channel.go b/controller/managed_channel.go
 new file mode 100644
-index 0000000..170a9cb
+index 0000000..fbe5927
 --- /dev/null
 +++ b/controller/managed_channel.go
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,287 @@
 +package controller
 +
 +import (
++	"errors"
 +	"net/http"
++	"strings"
 +
 +	"github.com/QuantumNous/new-api/common"
 +	"github.com/QuantumNous/new-api/model"
 +	"github.com/QuantumNous/new-api/service"
 +
 +	"github.com/gin-gonic/gin"
++	"gorm.io/gorm"
 +)
 +
 +// Managed channel endpoints let the owning desktop process read and flip
@@ -249,11 +252,42 @@ index 0000000..170a9cb
 +}
 +
 +type managedChannelView struct {
-+	ID     int    `json:"id"`
-+	Name   string `json:"name"`
-+	Status int    `json:"status"`
-+	Type   int    `json:"type"`
-+	Group  string `json:"group"`
++	ID      int    `json:"id"`
++	Name    string `json:"name"`
++	Status  int    `json:"status"`
++	Type    int    `json:"type"`
++	Group   string `json:"group"`
++	Models  string `json:"models"`
++	BaseURL string `json:"baseUrl"`
++}
++
++type managedChannelCreateRequest struct {
++	Username    string   `json:"username"`
++	Password    string   `json:"password"`
++	ClientToken string   `json:"clientToken"`
++	Name        string   `json:"name"`
++	Type        int      `json:"type"`
++	Group       string   `json:"group"`
++	Models      []string `json:"models"`
++	BaseURL     string   `json:"baseUrl"`
++	Key         string   `json:"key"`
++	Status      int      `json:"status"`
++}
++
++func managedChannelViewOf(channel *model.Channel) managedChannelView {
++	baseURL := ""
++	if channel.BaseURL != nil {
++		baseURL = *channel.BaseURL
++	}
++	return managedChannelView{
++		ID:      channel.Id,
++		Name:    channel.Name,
++		Status:  channel.Status,
++		Type:    channel.Type,
++		Group:   channel.Group,
++		Models:  channel.Models,
++		BaseURL: baseURL,
++	}
 +}
 +
 +func requireManagedRoot(c *gin.Context, username, password string) bool {
@@ -285,14 +319,8 @@ index 0000000..170a9cb
 +		return
 +	}
 +	views := make([]managedChannelView, 0, len(channels))
-+	for _, channel := range channels {
-+		views = append(views, managedChannelView{
-+			ID:     channel.Id,
-+			Name:   channel.Name,
-+			Status: channel.Status,
-+			Type:   channel.Type,
-+			Group:  channel.Group,
-+		})
++	for i := range channels {
++		views = append(views, managedChannelViewOf(&channels[i]))
 +	}
 +	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
 +}
@@ -368,6 +396,11 @@ index 0000000..170a9cb
 +	if _, err := model.GetChannelById(request.ChannelID, false); err == nil {
 +		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
 +		return
++	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
++		// Only a definitive not-found proves the row is gone; any other
++		// read error stays indeterminate instead of claiming deletion.
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
 +	}
 +	c.JSON(http.StatusOK, gin.H{
 +		"success": true,
@@ -376,12 +409,103 @@ index 0000000..170a9cb
 +		},
 +	})
 +}
++
++// ManagedChannelCreate inserts one channel idempotently by client token:
++// a replay with the same token returns the existing channel instead of
++// inserting a duplicate, so a lost response reconciles without the key.
++// The key is accepted only on the creating call and never echoed back.
++func ManagedChannelCreate(c *gin.Context) {
++	var request managedChannelCreateRequest
++	if err := c.ShouldBindJSON(&request); err != nil ||
++		request.Username == "" || request.Password == "" {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	if !requireManagedRoot(c, request.Username, request.Password) {
++		return
++	}
++	request.ClientToken = strings.TrimSpace(request.ClientToken)
++	request.Name = strings.TrimSpace(request.Name)
++	valid := request.ClientToken != "" && len(request.ClientToken) <= 64 &&
++		request.Name != "" && request.Type > 0 &&
++		isManageableChannelStatus(request.Status) && len(request.Models) > 0
++	for _, name := range request.Models {
++		if strings.TrimSpace(name) == "" {
++			valid = false
++		}
++	}
++	if !valid {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "invalid_channel"})
++		return
++	}
++	respond := func(channel *model.Channel, created bool) {
++		c.JSON(http.StatusOK, gin.H{
++			"success": true,
++			"data": gin.H{
++				"created": created,
++				"channel": managedChannelViewOf(channel),
++			},
++		})
++	}
++	var existing model.Channel
++	err := model.DB.Where("convia_client_token = ?", request.ClientToken).First(&existing).Error
++	if err == nil {
++		respond(&existing, false)
++		return
++	}
++	if !errors.Is(err, gorm.ErrRecordNotFound) {
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	if request.Key == "" {
++		c.JSON(http.StatusConflict, gin.H{"success": false, "error": "key_required"})
++		return
++	}
++	token := request.ClientToken
++	baseURL := request.BaseURL
++	channel := model.Channel{
++		Name:              request.Name,
++		Type:              request.Type,
++		Group:             request.Group,
++		Models:            strings.Join(request.Models, ","),
++		BaseURL:           &baseURL,
++		Key:               request.Key,
++		Status:            request.Status,
++		ConviaClientToken: &token,
++	}
++	// Channel and abilities land in one transaction: a partial insert must
++	// never persist the token row, or a replay would report success for a
++	// channel that cannot be routed to.
++	insertErr := model.DB.Transaction(func(tx *gorm.DB) error {
++		if err := tx.Create(&channel).Error; err != nil {
++			return err
++		}
++		return channel.AddAbilities(tx)
++	})
++	if insertErr != nil {
++		// A racing replay may have inserted the same token first.
++		if lookupErr := model.DB.Where("convia_client_token = ?", token).First(&existing).Error; lookupErr == nil {
++			respond(&existing, false)
++			return
++		}
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	model.BumpSyncTopic(model.SyncTopicChannels)
++	model.InitChannelCache()
++	stored, err := model.GetChannelById(channel.Id, false)
++	if err != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	respond(stored, true)
++}
 diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
 new file mode 100644
-index 0000000..a27a66c
+index 0000000..0cd8378
 --- /dev/null
 +++ b/controller/managed_channel_test.go
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,265 @@
 +package controller
 +
 +import (
@@ -406,6 +530,7 @@ index 0000000..a27a66c
 +	router.POST("/api/convia/channels", ManagedChannelList)
 +	router.POST("/api/convia/channel/status", ManagedChannelSetStatus)
 +	router.POST("/api/convia/channel/delete", ManagedChannelDelete)
++	router.POST("/api/convia/channel/create", ManagedChannelCreate)
 +	return router
 +}
 +
@@ -543,6 +668,104 @@ index 0000000..a27a66c
 +	count, err := model.CountActiveUserSessions(root.Id, time.Now().Unix())
 +	require.NoError(t, err)
 +	require.Zero(t, count, "managed channel delete must not issue a login session")
++}
++
++func TestManagedChannelCreateIsIdempotentByClientToken(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++
++	var root model.User
++	require.NoError(t, model.DB.Where("role = ?", common.RoleRootUser).First(&root).Error)
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	body := `{` + creds + `,"clientToken":"tok-create-0001","name":"alpha","type":1,"group":"default","models":["gpt-4"],"baseUrl":"https://upstream.test","key":"sk-secret-alpha","status":1}`
++
++	type createEnvelope struct {
++		Success bool `json:"success"`
++		Data    struct {
++			Created bool `json:"created"`
++			Channel struct {
++				ID      int    `json:"id"`
++				Name    string `json:"name"`
++				Status  int    `json:"status"`
++				Models  string `json:"models"`
++				BaseURL string `json:"baseUrl"`
++			} `json:"channel"`
++		} `json:"data"`
++	}
++	decode := func(recorder *httptest.ResponseRecorder) createEnvelope {
++		var envelope createEnvelope
++		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &envelope))
++		return envelope
++	}
++
++	recorder := postManagedChannel(t, router, "/api/convia/channel/create", body)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.NotContains(t, recorder.Body.String(), "sk-secret")
++	created := decode(recorder)
++	require.True(t, created.Success)
++	require.True(t, created.Data.Created)
++	require.Positive(t, created.Data.Channel.ID)
++	require.Equal(t, "gpt-4", created.Data.Channel.Models)
++	require.Equal(t, "https://upstream.test", created.Data.Channel.BaseURL)
++
++	// Replay with the same token returns the same channel, even with a
++	// different key and name: exactly one row exists afterwards.
++	replay := `{` + creds + `,"clientToken":"tok-create-0001","name":"other","type":1,"group":"default","models":["gpt-4"],"key":"sk-secret-other","status":1}`
++	recorder = postManagedChannel(t, router, "/api/convia/channel/create", replay)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	replayed := decode(recorder)
++	require.False(t, replayed.Data.Created)
++	require.Equal(t, created.Data.Channel.ID, replayed.Data.Channel.ID)
++	var count int64
++	require.NoError(t, model.DB.Model(&model.Channel{}).Count(&count).Error)
++	require.Equal(t, int64(1), count)
++
++	// Unknown token without a key cannot dispatch; invalid status and
++	// wrong password are definitive rejections.
++	require.Equal(t, http.StatusConflict,
++		postManagedChannel(t, router, "/api/convia/channel/create", `{`+creds+`,"clientToken":"tok-create-9999","name":"beta","type":1,"models":["gpt-4"],"status":1}`).Code)
++	require.Equal(t, http.StatusBadRequest,
++		postManagedChannel(t, router, "/api/convia/channel/create", `{`+creds+`,"clientToken":"tok-create-0002","name":"beta","type":1,"models":["gpt-4"],"key":"sk-x","status":7}`).Code)
++	require.Equal(t, http.StatusUnauthorized,
++		postManagedChannel(t, router, "/api/convia/channel/create", `{"username":"convia-root","password":"WrongSecret123","clientToken":"tok-create-0003","name":"beta","type":1,"models":["gpt-4"],"key":"sk-x","status":1}`).Code)
++
++	sessions, err := model.CountActiveUserSessions(root.Id, time.Now().Unix())
++	require.NoError(t, err)
++	require.Zero(t, sessions, "managed channel create must not issue a login session")
++}
++
++func TestManagedChannelCreateRollsBackWhenAbilityWriteFails(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	body := `{` + creds + `,"clientToken":"tok-atomic-0001","name":"alpha","type":1,"group":"default","models":["gpt-4"],"key":"sk-secret-alpha","status":1}`
++
++	// Force every ability insert to fail.
++	require.NoError(t, model.DB.Exec("CREATE TRIGGER convia_fail_ability_insert BEFORE INSERT ON abilities BEGIN SELECT RAISE(ABORT, 'forced ability failure'); END").Error)
++	recorder := postManagedChannel(t, router, "/api/convia/channel/create", body)
++	require.Equal(t, http.StatusInternalServerError, recorder.Code, recorder.Body.String())
++
++	// The rollback leaves no token row behind to replay as a success.
++	var channels int64
++	require.NoError(t, model.DB.Model(&model.Channel{}).Where("convia_client_token = ?", "tok-atomic-0001").Count(&channels).Error)
++	require.Zero(t, channels)
++
++	require.NoError(t, model.DB.Exec("DROP TRIGGER convia_fail_ability_insert").Error)
++	recorder = postManagedChannel(t, router, "/api/convia/channel/create", body)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.Contains(t, recorder.Body.String(), `"created":true`)
++
++	var stored model.Channel
++	require.NoError(t, model.DB.Where("convia_client_token = ?", "tok-atomic-0001").First(&stored).Error)
++	var abilities int64
++	require.NoError(t, model.DB.Model(&model.Ability{}).Where("channel_id = ?", stored.Id).Count(&abilities).Error)
++	require.Equal(t, int64(1), abilities)
 +}
 +
 +func itoa(v int) string {
@@ -1900,6 +2123,25 @@ index 81f1dec..2298b6d 100644
  func TestSessionCookieOriginGuardDoesNotTrustForwardedProtoFromClient(t *testing.T) {
  	previousSecure := common.SessionCookieSecure
  	previousTrustedURLs := common.SessionCookieTrustedURLs
+diff --git a/model/channel.go b/model/channel.go
+index f40b0c1..c351a2a 100644
+--- a/model/channel.go
++++ b/model/channel.go
+@@ -43,8 +43,12 @@ type Channel struct {
+ 	BalanceUpdatedTime int64   `json:"balance_updated_time" gorm:"bigint"`
+ 	Models             string  `json:"models"`
+ 	Group              string  `json:"group" gorm:"type:varchar(64);default:'default'"`
+-	UsedQuota          int64   `json:"used_quota" gorm:"bigint;default:0"`
+-	ModelMapping       *string `json:"model_mapping" gorm:"type:text"`
++	// ConviaClientToken is the managed desktop's idempotency token for
++	// create calls. Nullable so pre-existing rows stay valid under the
++	// unique index; never serialized in channel responses.
++	ConviaClientToken *string `json:"-" gorm:"type:varchar(64);uniqueIndex"`
++	UsedQuota         int64   `json:"used_quota" gorm:"bigint;default:0"`
++	ModelMapping      *string `json:"model_mapping" gorm:"type:text"`
+ 	//MaxInputTokens     *int    `json:"max_input_tokens" gorm:"default:0"`
+ 	StatusCodeMapping *string `json:"status_code_mapping" gorm:"type:varchar(1024);default:''"`
+ 	Priority          *int64  `json:"priority" gorm:"bigint;default:0"`
 diff --git a/model/main.go b/model/main.go
 index 3f99cd7..7b2073f 100644
 --- a/model/main.go
@@ -2086,10 +2328,10 @@ index c4d7997..cf731d4 100644
 +	return &setup, nil
 +}
 diff --git a/router/access_token_scope_test.go b/router/access_token_scope_test.go
-index d7e637e..b430cf4 100644
+index d7e637e..c0f2012 100644
 --- a/router/access_token_scope_test.go
 +++ b/router/access_token_scope_test.go
-@@ -28,6 +28,10 @@ var accessTokenExemptRoutes = []string{
+@@ -28,6 +28,11 @@ var accessTokenExemptRoutes = []string{
  	"GET /api/setup",
  	"POST /api/setup",
  	"GET /api/status",
@@ -2097,14 +2339,15 @@ index d7e637e..b430cf4 100644
 +	"POST /api/convia/channels",
 +	"POST /api/convia/channel/status",
 +	"POST /api/convia/channel/delete",
++	"POST /api/convia/channel/create",
  	"GET /api/uptime/status",
  	"GET /api/notice",
  	"GET /api/user-agreement",
 diff --git a/router/api-router.go b/router/api-router.go
-index 46195c2..bea7ee3 100644
+index 46195c2..280b10d 100644
 --- a/router/api-router.go
 +++ b/router/api-router.go
-@@ -26,6 +26,10 @@ func SetApiRouter(router *gin.Engine) {
+@@ -26,6 +26,11 @@ func SetApiRouter(router *gin.Engine) {
  		apiRouter.GET("/setup", controller.GetSetup)
  		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
  		apiRouter.GET("/status", controller.GetStatus)
@@ -2112,6 +2355,7 @@ index 46195c2..bea7ee3 100644
 +		apiRouter.POST("/convia/channels", anonymousRequestBodyLimit, controller.ManagedChannelList)
 +		apiRouter.POST("/convia/channel/status", anonymousRequestBodyLimit, controller.ManagedChannelSetStatus)
 +		apiRouter.POST("/convia/channel/delete", anonymousRequestBodyLimit, controller.ManagedChannelDelete)
++		apiRouter.POST("/convia/channel/create", anonymousRequestBodyLimit, controller.ManagedChannelCreate)
  		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
  		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
  		apiRouter.GET("/status/test", middleware.AdminAuth(), controller.TestStatus)

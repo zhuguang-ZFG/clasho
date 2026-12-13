@@ -84,6 +84,20 @@ pub(crate) struct ManagedChannel {
     pub status: i64,
     pub channel_type: i64,
     pub group: String,
+    pub models: String,
+    pub base_url: String,
+}
+
+/// Fields for one managed channel creation. The key is used only to build
+/// the pinned-TLS request body and is never stored by the supervisor.
+pub(crate) struct ManagedChannelCreate {
+    pub name: String,
+    pub channel_type: i64,
+    pub group: String,
+    pub models: Vec<String>,
+    pub base_url: String,
+    pub key: String,
+    pub status: i64,
 }
 
 struct WatchContext {
@@ -466,6 +480,10 @@ impl ManagedBackend {
             #[serde(rename = "type")]
             channel_type: i64,
             group: Option<String>,
+            #[serde(default)]
+            models: Option<String>,
+            #[serde(default, rename = "baseUrl")]
+            base_url: Option<String>,
         }
         #[derive(serde::Deserialize)]
         struct Envelope {
@@ -486,6 +504,8 @@ impl ManagedBackend {
                 status: channel.status,
                 channel_type: channel.channel_type,
                 group: channel.group.unwrap_or_default(),
+                models: channel.models.unwrap_or_default(),
+                base_url: channel.base_url.unwrap_or_default(),
             })
             .collect())
     }
@@ -528,6 +548,87 @@ impl ManagedBackend {
             return Err("managed_backend_rejected");
         }
         Ok(envelope.data.status)
+    }
+
+    pub(crate) fn managed_channel_create(
+        &self,
+        client_token: &str,
+        create: &ManagedChannelCreate,
+    ) -> Result<ManagedChannel, &'static str> {
+        let mut extra = serde_json::Map::new();
+        let mut insert = |key: &str, value: serde_json::Value| {
+            extra.insert(key.to_string(), value);
+        };
+        insert(
+            "clientToken",
+            serde_json::Value::String(client_token.to_string()),
+        );
+        insert("name", serde_json::Value::String(create.name.clone()));
+        insert(
+            "type",
+            serde_json::Value::Number(create.channel_type.into()),
+        );
+        insert("group", serde_json::Value::String(create.group.clone()));
+        insert(
+            "models",
+            serde_json::Value::Array(
+                create
+                    .models
+                    .iter()
+                    .map(|model| serde_json::Value::String(model.clone()))
+                    .collect(),
+            ),
+        );
+        insert(
+            "baseUrl",
+            serde_json::Value::String(create.base_url.clone()),
+        );
+        insert("key", serde_json::Value::String(create.key.clone()));
+        insert("status", serde_json::Value::Number(create.status.into()));
+        let (code, body) = self.managed_api_post("/api/convia/channel/create", extra)?;
+        match code {
+            200 => {}
+            401 | 403 => return Err("managed_authentication_failed"),
+            409 => return Err("managed_channel_key_required"),
+            400 => return Err("managed_backend_rejected"),
+            _ => return Err("managed_backend_unavailable"),
+        }
+        #[derive(serde::Deserialize)]
+        struct RawChannel {
+            id: i64,
+            name: String,
+            status: i64,
+            #[serde(rename = "type")]
+            channel_type: i64,
+            group: Option<String>,
+            #[serde(default)]
+            models: Option<String>,
+            #[serde(default, rename = "baseUrl")]
+            base_url: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Envelope {
+            success: bool,
+            data: CreateData,
+        }
+        #[derive(serde::Deserialize)]
+        struct CreateData {
+            channel: RawChannel,
+        }
+        let envelope: Envelope =
+            serde_json::from_slice(&body).map_err(|_| "managed_backend_unavailable")?;
+        if !envelope.success {
+            return Err("managed_backend_rejected");
+        }
+        Ok(ManagedChannel {
+            id: envelope.data.channel.id,
+            name: envelope.data.channel.name,
+            status: envelope.data.channel.status,
+            channel_type: envelope.data.channel.channel_type,
+            group: envelope.data.channel.group.unwrap_or_default(),
+            models: envelope.data.channel.models.unwrap_or_default(),
+            base_url: envelope.data.channel.base_url.unwrap_or_default(),
+        })
     }
 
     pub(crate) fn managed_channel_delete(&self, channel_id: i64) -> Result<(), &'static str> {
