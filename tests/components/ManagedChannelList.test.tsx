@@ -766,6 +766,13 @@ describe("managed channel list", () => {
     expect(
       localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
     ).toBeNull();
+    expect(
+      (
+        screen.getByLabelText(
+          "workbench.managedChannelFieldKey",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("");
   });
 
   it("resumes a stored create intent by token reconciliation without a key", async () => {
