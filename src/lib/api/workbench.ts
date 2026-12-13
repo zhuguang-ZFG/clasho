@@ -48,6 +48,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export async function exportWorkbenchDiagnostics(): Promise<boolean> {
+  const result = await invoke<unknown>("export_workbench_diagnostics");
+  if (typeof result !== "boolean") {
+    throw new Error("workbench_diagnostics_invalid");
+  }
+  return result;
+}
+
 export function readerGeometryEpoch(snapshot: WorkbenchSnapshot | null) {
   const epoch = snapshot?.geometryEpoch;
   return snapshot?.commands?.["reader.mount"]?.state === "available" &&

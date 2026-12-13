@@ -6102,7 +6102,12 @@
       },
       "diagnostics": {
         "title": "Diagnostics",
-        "intro": "These are the build capabilities already shown in the workbench. Runtime health is not inferred. Redacted support-bundle export is not available yet."
+        "intro": "These are the build capabilities already shown in the workbench. Export a redacted report of build and capability facts; diagnostic logs are not included.",
+        "export": "Export diagnostics report",
+        "exporting": "Exporting…",
+        "exported": "Diagnostics report saved.",
+        "cancelled": "Export cancelled.",
+        "failed": "Could not save the diagnostics report."
       },
       "about": {
         "title": "About",

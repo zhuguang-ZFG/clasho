@@ -6102,7 +6102,12 @@
       },
       "diagnostics": {
         "title": "Diagnose",
-        "intro": "Hier stehen die bereits im Arbeitsbereich gezeigten Build-Funktionen. Daraus wird kein Laufzeitstatus abgeleitet. Der Export bereinigter Supportpakete ist noch nicht verfügbar."
+        "intro": "Hier stehen die bereits im Arbeitsbereich gezeigten Build-Funktionen. Exportiert einen redigierten Bericht über Build- und Fähigkeitsfakten; Diagnoseprotokolle sind nicht enthalten.",
+        "export": "Diagnosebericht exportieren",
+        "exporting": "Wird exportiert…",
+        "exported": "Diagnosebericht gespeichert.",
+        "cancelled": "Export abgebrochen.",
+        "failed": "Der Diagnosebericht konnte nicht gespeichert werden."
       },
       "about": {
         "title": "Über",

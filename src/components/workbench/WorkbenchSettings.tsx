@@ -1,6 +1,10 @@
-import { ArrowRight, CircleMinus } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowRight, CircleMinus, Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { WorkbenchSnapshot } from "@/lib/api/workbench";
+import {
+  exportWorkbenchDiagnostics,
+  type WorkbenchSnapshot,
+} from "@/lib/api/workbench";
 import { ManagedBackendSettings } from "./ManagedBackendSettings";
 
 const settingsSectionIds = [
@@ -28,6 +32,28 @@ export function WorkbenchSettings({
   onOpenOnboarding: () => void;
 }) {
   const { t } = useTranslation();
+  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+  const diagnosticsBusyRef = useRef(false);
+  const [diagnosticsNotice, setDiagnosticsNotice] = useState<
+    "exported" | "cancelled" | "failed" | null
+  >(null);
+
+  const exportDiagnostics = async () => {
+    if (!desktop || diagnosticsBusyRef.current) return;
+    diagnosticsBusyRef.current = true;
+    setDiagnosticsBusy(true);
+    setDiagnosticsNotice(null);
+    try {
+      const saved = await exportWorkbenchDiagnostics();
+      setDiagnosticsNotice(saved ? "exported" : "cancelled");
+    } catch {
+      setDiagnosticsNotice("failed");
+    } finally {
+      diagnosticsBusyRef.current = false;
+      setDiagnosticsBusy(false);
+    }
+  };
+
   return (
     <div className="wb-settings">
       {settingsSectionIds.map((id) => {
@@ -113,6 +139,34 @@ export function WorkbenchSettings({
                     ),
                   )}
                 </dl>
+                <div className="wb-actions">
+                  <button
+                    type="button"
+                    className="wb-action"
+                    disabled={!desktop || diagnosticsBusy}
+                    aria-describedby={
+                      !desktop ? "wb-diagnostics-desktop" : undefined
+                    }
+                    onClick={() => void exportDiagnostics()}
+                  >
+                    <Download aria-hidden="true" />{" "}
+                    {diagnosticsBusy
+                      ? t("workbench.settingsGroups.diagnostics.exporting")
+                      : t("workbench.settingsGroups.diagnostics.export")}
+                  </button>
+                </div>
+                {!desktop && (
+                  <p id="wb-diagnostics-desktop">
+                    {t("workbench.desktopRequired")}
+                  </p>
+                )}
+                {diagnosticsNotice && (
+                  <p role={diagnosticsNotice === "failed" ? "alert" : "status"}>
+                    {t(
+                      `workbench.settingsGroups.diagnostics.${diagnosticsNotice}`,
+                    )}
+                  </p>
+                )}
               </>
             ) : (
               <>
