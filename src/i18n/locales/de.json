@@ -6106,7 +6106,12 @@
       },
       "about": {
         "title": "Über",
-        "intro": "Convia Desktop-Arbeitsbereich. Diese Einstellungsansicht liefert noch keine Release-Version oder signierte Build-Identität.",
+        "intro": "Build-Informationen stammen aus dem nativen Fähigkeits-Snapshot. Eine signierte Release-Identität wird hier nicht bereitgestellt.",
+        "version": "Version",
+        "build": "Build",
+        "channel": "Release-Kanal",
+        "license": "Lizenz",
+        "notSupplied": "Nicht angegeben",
         "sources": "Desktop-Basis: CC Switch (MIT). Der lokale Dokumentleser nutzt PDF.js, Marked, DOMPurify und weitere mitgelieferte Komponenten mit eigenen Lizenzhinweisen."
       }
     },

@@ -141,6 +141,7 @@ fn main() {
         reader_assets_build::write_manifest();
     }
     println!("cargo:rerun-if-env-changed=CLASHO_BUILD_ID");
+    println!("cargo:rerun-if-env-changed=CLASHO_BUILD_CHANNEL");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(application_manifest()))
         .unwrap_or_else(|error| panic!("build Tauri application permissions: {error:#}"));
 

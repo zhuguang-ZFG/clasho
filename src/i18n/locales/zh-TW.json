@@ -6106,7 +6106,12 @@
       },
       "about": {
         "title": "關於",
-        "intro": "Convia 桌面工作台。此設定頁尚未提供發行版本與簽署組建身分。",
+        "intro": "建置資訊來自原生能力快照；此處不提供已簽章的發行身分。",
+        "version": "版本",
+        "build": "組建",
+        "channel": "發行通道",
+        "license": "授權",
+        "notSupplied": "未提供",
         "sources": "桌面基底：CC Switch（MIT）。本機文件閱讀器使用 PDF.js、Marked、DOMPurify 等隨附元件，各自授權聲明隨資源提供。"
       }
     },
