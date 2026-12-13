@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ManagedChannelList } from "@/components/workbench/ManagedChannelList";
-import type { ManagedChannel } from "@/lib/api/managedChannels";
+import {
+  saveManagedChannelPendingIntent,
+  type ManagedChannel,
+} from "@/lib/api/managedChannels";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -153,8 +156,16 @@ describe("managed channel list", () => {
     expect(
       localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
     ).toBeNull();
+    const commandTrace = calls
+      .map(({ command, args }) =>
+        command === "managed_channel_register_intent"
+          ? `${command}:${String(args.intentKey)}`
+          : command,
+      )
+      .join(" -> ");
     expect(
       calls.filter(({ command }) => command === "managed_channel_list"),
+      `commands: ${commandTrace}`,
     ).toHaveLength(2);
   });
 
@@ -282,6 +293,45 @@ describe("managed channel list", () => {
     expect(
       localStorage.getItem("convia.managedChannel.pendingIntent.v1"),
     ).toBeNull();
+  });
+
+  it("does not resume an intent saved after mount", async () => {
+    let releaseStatus: () => void = () => {};
+    const statusGate = new Promise<void>((resolve) => {
+      releaseStatus = resolve;
+    });
+    const calls = recordInvocations({
+      managed_newapi_status: async () => {
+        await statusGate;
+        return readyStatus();
+      },
+      managed_channel_list: () => channelsFixture,
+      managed_channel_register_intent: () => ({
+        operationId: "operation-late-intent",
+      }),
+      managed_channel_apply_operation: () => ({ channelId: 7, status: 2 }),
+    });
+    render(<ManagedChannelList desktop />);
+    // A user action persists its intent after this pane mounted; the resume
+    // path must not pick that write up and execute the same operation again.
+    saveManagedChannelPendingIntent({
+      channelId: 7,
+      action: "status",
+      targetStatus: 2,
+      intentKey: "intent-after-mount",
+    });
+    releaseStatus();
+    await screen.findByText("alpha");
+    await waitFor(() =>
+      expect(
+        calls.filter(({ command }) => command === "managed_channel_list"),
+      ).toHaveLength(1),
+    );
+    expect(
+      calls.some(
+        ({ command }) => command === "managed_channel_register_intent",
+      ),
+    ).toBe(false);
   });
 
   it("deletes a channel after an explicit two-step confirmation", async () => {

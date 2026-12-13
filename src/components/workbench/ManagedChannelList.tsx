@@ -78,6 +78,10 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingIntent | null>(null);
   const [applyLocked, setApplyLocked] = useState(false);
+  // The resume path only owns an intent that was already on disk when this
+  // pane mounted. Reading localStorage later could pick up the intent a
+  // just-started user action just saved and execute that write twice.
+  const [storedIntent] = useState(loadManagedChannelPendingIntent);
   const resumeStarted = useRef(false);
 
   const loadChannels = useCallback(async () => {
@@ -202,9 +206,8 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   useEffect(() => {
     if (!desktop || ready !== true || resumeStarted.current) return;
     resumeStarted.current = true;
-    const stored = loadManagedChannelPendingIntent();
-    if (!stored) return;
-    const intent: PendingIntent = { ...stored, operationId: null };
+    if (!storedIntent) return;
+    const intent: PendingIntent = { ...storedIntent, operationId: null };
     setPending(intent);
     if (intent.action === "create" && intent.fields) {
       setFormName(intent.fields.name);
@@ -215,7 +218,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
       setFormStatus(String(intent.fields.status));
     }
     void executeApply(intent);
-  }, [desktop, executeApply, ready]);
+  }, [desktop, executeApply, ready, storedIntent]);
 
   const ensureIntent = (
     channelId: number,
