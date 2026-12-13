@@ -2540,10 +2540,10 @@ index c4d7997..cf731d4 100644
 +	return &setup, nil
 +}
 diff --git a/router/access_token_scope_test.go b/router/access_token_scope_test.go
-index d7e637e..c0f2012 100644
+index d7e637e..2c0da36 100644
 --- a/router/access_token_scope_test.go
 +++ b/router/access_token_scope_test.go
-@@ -28,6 +28,11 @@ var accessTokenExemptRoutes = []string{
+@@ -28,6 +28,12 @@ var accessTokenExemptRoutes = []string{
  	"GET /api/setup",
  	"POST /api/setup",
  	"GET /api/status",
@@ -2552,6 +2552,7 @@ index d7e637e..c0f2012 100644
 +	"POST /api/convia/channel/status",
 +	"POST /api/convia/channel/delete",
 +	"POST /api/convia/channel/create",
++	"POST /api/convia/channel/update",
  	"GET /api/uptime/status",
  	"GET /api/notice",
  	"GET /api/user-agreement",
