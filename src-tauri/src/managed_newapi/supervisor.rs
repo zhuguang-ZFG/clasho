@@ -44,9 +44,10 @@ const POLL: Duration = Duration::from_millis(100);
 const EXIT_POLL_MS: u32 = 200;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const PROBE_LIMIT: usize = 8 * 1024;
+const CHANNEL_RESPONSE_LIMIT: usize = 1024 * 1024;
 const STATUS_PATH: &str = "/api/status";
 const PROBE_PATH: &str = "/api/convia/probe";
-const MANAGED_USERNAME: &str = "convia-root";
+pub(crate) const MANAGED_USERNAME: &str = "convia-root";
 const BOOTSTRAP_VERSION: u64 = 1;
 const SECRET_FILE: &str = "bootstrap.secret";
 const CERT_FILE: &str = "tls.cert.pem";
@@ -69,7 +70,20 @@ struct Running {
     job: Job,
     stop: Arc<AtomicBool>,
     port: u16,
+    pin: [u8; 32],
+    password: Zeroizing<String>,
     instance_id: Uuid,
+}
+
+/// Minimal managed channel view returned by the pinned backend. It never
+/// carries key material.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ManagedChannel {
+    pub id: i64,
+    pub name: String,
+    pub status: i64,
+    pub channel_type: i64,
+    pub group: String,
 }
 
 struct WatchContext {
@@ -370,6 +384,8 @@ impl ManagedBackend {
                 job,
                 stop: Arc::clone(&stop),
                 port,
+                pin,
+                password: Zeroizing::new(password.as_str().to_owned()),
                 instance_id,
             });
         }
@@ -385,6 +401,133 @@ impl ManagedBackend {
             },
         );
         Ok(())
+    }
+
+    /// Authenticated POST to a managed-only endpoint. The administrator
+    /// password never leaves this process: it is cloned from the running
+    /// instance's protected credential only to build the pinned-TLS request.
+    fn managed_api_post(
+        &self,
+        path: &str,
+        extra: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<(u16, Vec<u8>), &'static str> {
+        let (port, pin, password) = {
+            let inner = lock(&self.inner);
+            let running = inner
+                .running
+                .as_ref()
+                .ok_or("managed_backend_not_running")?;
+            (
+                running.port,
+                running.pin,
+                Zeroizing::new(running.password.as_str().to_owned()),
+            )
+        };
+        let mut fields = serde_json::Map::new();
+        fields.insert(
+            "username".to_string(),
+            serde_json::Value::String(MANAGED_USERNAME.to_string()),
+        );
+        fields.insert(
+            "password".to_string(),
+            serde_json::Value::String(password.as_str().to_owned()),
+        );
+        fields.extend(extra);
+        let body = serde_json::to_string(&serde_json::Value::Object(fields))
+            .map_err(|_| "managed_backend_unavailable")?;
+        let request = Zeroizing::new(format!(
+            "POST {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ));
+        let response = exchange_with_limit(port, pin, request.as_bytes(), CHANNEL_RESPONSE_LIMIT)
+            .map_err(|_| "managed_backend_unavailable")?;
+        let status = response_status_code(&response).map_err(|_| "managed_backend_unavailable")?;
+        let separator = response
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .ok_or("managed_backend_unavailable")?;
+        Ok((status, response[separator + 4..].to_vec()))
+    }
+
+    pub(crate) fn managed_channel_list(&self) -> Result<Vec<ManagedChannel>, &'static str> {
+        let (status, body) =
+            self.managed_api_post("/api/convia/channels", serde_json::Map::new())?;
+        match status {
+            200 => {}
+            401 | 403 => return Err("managed_authentication_failed"),
+            400 => return Err("managed_backend_rejected"),
+            _ => return Err("managed_backend_unavailable"),
+        }
+        #[derive(serde::Deserialize)]
+        struct RawChannel {
+            id: i64,
+            name: String,
+            status: i64,
+            #[serde(rename = "type")]
+            channel_type: i64,
+            group: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Envelope {
+            success: bool,
+            data: Vec<RawChannel>,
+        }
+        let envelope: Envelope =
+            serde_json::from_slice(&body).map_err(|_| "managed_backend_unavailable")?;
+        if !envelope.success {
+            return Err("managed_backend_rejected");
+        }
+        Ok(envelope
+            .data
+            .into_iter()
+            .map(|channel| ManagedChannel {
+                id: channel.id,
+                name: channel.name,
+                status: channel.status,
+                channel_type: channel.channel_type,
+                group: channel.group.unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    /// Returns the channel status read back by the backend after the write.
+    pub(crate) fn managed_channel_set_status(
+        &self,
+        channel_id: i64,
+        status: i64,
+    ) -> Result<i64, &'static str> {
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "channelId".to_string(),
+            serde_json::Value::Number(channel_id.into()),
+        );
+        extra.insert(
+            "status".to_string(),
+            serde_json::Value::Number(status.into()),
+        );
+        let (code, body) = self.managed_api_post("/api/convia/channel/status", extra)?;
+        match code {
+            200 => {}
+            401 | 403 => return Err("managed_authentication_failed"),
+            404 => return Err("managed_channel_not_found"),
+            400 => return Err("managed_backend_rejected"),
+            _ => return Err("managed_backend_unavailable"),
+        }
+        #[derive(serde::Deserialize)]
+        struct Envelope {
+            success: bool,
+            data: StatusData,
+        }
+        #[derive(serde::Deserialize)]
+        struct StatusData {
+            status: i64,
+        }
+        let envelope: Envelope =
+            serde_json::from_slice(&body).map_err(|_| "managed_backend_unavailable")?;
+        if !envelope.success {
+            return Err("managed_backend_rejected");
+        }
+        Ok(envelope.data.status)
     }
 
     fn spawn_watchdog(self: &Arc<Self>, child: launch::RunningChild, context: WatchContext) {
@@ -806,6 +949,15 @@ fn verify_credential(port: u16, pin: [u8; 32], password: &str) -> Result<(), Pro
 }
 
 fn exchange(port: u16, pin: [u8; 32], request: &[u8]) -> Result<Zeroizing<Vec<u8>>, ProbeError> {
+    exchange_with_limit(port, pin, request, PROBE_LIMIT)
+}
+
+fn exchange_with_limit(
+    port: u16,
+    pin: [u8; 32],
+    request: &[u8],
+    limit: usize,
+) -> Result<Zeroizing<Vec<u8>>, ProbeError> {
     let config = tls::client_config(pin).map_err(|_| ProbeError::Handshake)?;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let socket =
@@ -829,7 +981,7 @@ fn exchange(port: u16, pin: [u8; 32], request: &[u8]) -> Result<Zeroizing<Vec<u8
         match stream.read(&mut block[..]) {
             Ok(0) => break,
             Ok(count) => {
-                append_probe_response(&mut response, &block[..count])?;
+                append_response_with_limit(&mut response, &block[..count], limit)?;
             }
             Err(_) => break,
         }
@@ -838,7 +990,15 @@ fn exchange(port: u16, pin: [u8; 32], request: &[u8]) -> Result<Zeroizing<Vec<u8
 }
 
 fn append_probe_response(response: &mut Vec<u8>, chunk: &[u8]) -> Result<(), ProbeError> {
-    if response.len().saturating_add(chunk.len()) > PROBE_LIMIT {
+    append_response_with_limit(response, chunk, PROBE_LIMIT)
+}
+
+fn append_response_with_limit(
+    response: &mut Vec<u8>,
+    chunk: &[u8],
+    limit: usize,
+) -> Result<(), ProbeError> {
+    if response.len().saturating_add(chunk.len()) > limit {
         return Err(ProbeError::Response);
     }
     response.extend_from_slice(chunk);

@@ -207,6 +207,259 @@ index 4342500..23e99fb 100644
  func TestInitSessionCookieSettingsDefaultsToInsecure(t *testing.T) {
  	resetSessionCookieSettingsAfterTest(t)
  	t.Setenv("SESSION_COOKIE_SECURE", "")
+diff --git a/controller/managed_channel.go b/controller/managed_channel.go
+new file mode 100644
+index 0000000..ddb1057
+--- /dev/null
++++ b/controller/managed_channel.go
+@@ -0,0 +1,114 @@
++package controller
++
++import (
++	"net/http"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/model"
++
++	"github.com/gin-gonic/gin"
++)
++
++// Managed channel endpoints let the owning desktop process read and flip
++// managed channel status over the same pinned-TLS, root-password contract as
++// the readiness probe. They never issue a login session and never expose a
++// channel key. Responses carry only the minimal view the desktop needs.
++
++type managedChannelListRequest struct {
++	Username string `json:"username"`
++	Password string `json:"password"`
++}
++
++type managedChannelStatusRequest struct {
++	Username  string `json:"username"`
++	Password  string `json:"password"`
++	ChannelID int    `json:"channelId"`
++	Status    int    `json:"status"`
++}
++
++type managedChannelView struct {
++	ID     int    `json:"id"`
++	Name   string `json:"name"`
++	Status int    `json:"status"`
++	Type   int    `json:"type"`
++	Group  string `json:"group"`
++}
++
++func requireManagedRoot(c *gin.Context, username, password string) bool {
++	if !common.ManagedMode() {
++		c.JSON(http.StatusNotFound, gin.H{"success": false})
++		return false
++	}
++	if !verifyManagedRootCredential(username, password) {
++		c.JSON(http.StatusUnauthorized, gin.H{"success": false})
++		return false
++	}
++	return true
++}
++
++// ManagedChannelList returns every channel without key material.
++func ManagedChannelList(c *gin.Context) {
++	var request managedChannelListRequest
++	if err := c.ShouldBindJSON(&request); err != nil ||
++		request.Username == "" || request.Password == "" {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	if !requireManagedRoot(c, request.Username, request.Password) {
++		return
++	}
++	var channels []model.Channel
++	if err := model.DB.Omit("key").Order("id ASC").Find(&channels).Error; err != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
++		return
++	}
++	views := make([]managedChannelView, 0, len(channels))
++	for _, channel := range channels {
++		views = append(views, managedChannelView{
++			ID:     channel.Id,
++			Name:   channel.Name,
++			Status: channel.Status,
++			Type:   channel.Type,
++			Group:  channel.Group,
++		})
++	}
++	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
++}
++
++// ManagedChannelSetStatus flips one channel between enabled and manually
++// disabled, then reads the row back so the caller can verify the transition
++// instead of trusting the write response alone.
++func ManagedChannelSetStatus(c *gin.Context) {
++	var request managedChannelStatusRequest
++	if err := c.ShouldBindJSON(&request); err != nil ||
++		request.Username == "" || request.Password == "" {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	if !requireManagedRoot(c, request.Username, request.Password) {
++		return
++	}
++	if request.ChannelID <= 0 || !isManageableChannelStatus(request.Status) {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false})
++		return
++	}
++	changed := model.UpdateChannelStatus(request.ChannelID, "", request.Status, "managed operation")
++	if changed {
++		model.InitChannelCache()
++		if request.Status != common.ChannelStatusEnabled {
++			closeActiveChannelWebSockets([]int{request.ChannelID})
++		}
++	}
++	channel, err := model.GetChannelById(request.ChannelID, false)
++	if err != nil {
++		c.JSON(http.StatusNotFound, gin.H{"success": false})
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{
++		"success": true,
++		"data": gin.H{
++			"changed": changed,
++			"status":  channel.Status,
++		},
++	})
++}
+diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
+new file mode 100644
+index 0000000..d4c4625
+--- /dev/null
++++ b/controller/managed_channel_test.go
+@@ -0,0 +1,127 @@
++package controller
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"strconv"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/model"
++
++	"github.com/gin-gonic/gin"
++	"github.com/stretchr/testify/require"
++)
++
++func managedChannelRouter() *gin.Engine {
++	gin.SetMode(gin.TestMode)
++	router := gin.New()
++	router.POST("/api/convia/channels", ManagedChannelList)
++	router.POST("/api/convia/channel/status", ManagedChannelSetStatus)
++	return router
++}
++
++func postManagedChannel(t *testing.T, router *gin.Engine, path, body string) *httptest.ResponseRecorder {
++	t.Helper()
++	recorder := httptest.NewRecorder()
++	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
++	return recorder
++}
++
++func TestManagedChannelEndpointsRequireTheRootCredentialWithoutASession(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++	require.NoError(t, model.DB.Create(&model.Channel{
++		Name: "alpha", Key: "sk-secret-alpha", Status: common.ChannelStatusEnabled,
++		Type: 1, Group: "default",
++	}).Error)
++	require.NoError(t, model.DB.Create(&model.Channel{
++		Name: "beta", Key: "sk-secret-beta", Status: common.ChannelStatusManuallyDisabled,
++		Type: 1, Group: "default",
++	}).Error)
++
++	var root model.User
++	require.NoError(t, model.DB.Where("role = ?", common.RoleRootUser).First(&root).Error)
++	require.NoError(t, model.DB.Create(&model.User{
++		Username: "regular", Password: root.Password, Role: common.RoleCommonUser,
++		Status: common.UserStatusEnabled, AffCode: "regular-aff",
++	}).Error)
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++
++	// List returns the minimal view and never key material.
++	recorder := postManagedChannel(t, router, "/api/convia/channels", `{`+creds+`}`)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.NotContains(t, recorder.Body.String(), "sk-secret")
++	var listEnvelope struct {
++		Success bool `json:"success"`
++		Data    []struct {
++			ID     int    `json:"id"`
++			Name   string `json:"name"`
++			Status int    `json:"status"`
++			Type   int    `json:"type"`
++			Group  string `json:"group"`
++		} `json:"data"`
++	}
++	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &listEnvelope))
++	require.True(t, listEnvelope.Success)
++	require.Len(t, listEnvelope.Data, 2)
++	require.Equal(t, "alpha", listEnvelope.Data[0].Name)
++	require.Equal(t, common.ChannelStatusEnabled, listEnvelope.Data[0].Status)
++	require.Equal(t, common.ChannelStatusManuallyDisabled, listEnvelope.Data[1].Status)
++	alphaID := listEnvelope.Data[0].ID
++
++	// Wrong password and non-root user are rejected.
++	require.Equal(t, http.StatusUnauthorized,
++		postManagedChannel(t, router, "/api/convia/channels", `{"username":"convia-root","password":"WrongSecret123"}`).Code)
++	require.Equal(t, http.StatusUnauthorized,
++		postManagedChannel(t, router, "/api/convia/channels", `{"username":"regular","password":"StrongSecret123"}`).Code)
++
++	// Disable, read back from the database, then re-enable.
++	recorder = postManagedChannel(t, router, "/api/convia/channel/status",
++		`{`+creds+`,"channelId":`+itoa(alphaID)+`,"status":2}`)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	var statusEnvelope struct {
++		Success bool `json:"success"`
++		Data    struct {
++			Changed bool `json:"changed"`
++			Status  int  `json:"status"`
++		} `json:"data"`
++	}
++	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &statusEnvelope))
++	require.True(t, statusEnvelope.Success)
++	require.True(t, statusEnvelope.Data.Changed)
++	require.Equal(t, common.ChannelStatusManuallyDisabled, statusEnvelope.Data.Status)
++	stored, err := model.GetChannelById(alphaID, false)
++	require.NoError(t, err)
++	require.Equal(t, common.ChannelStatusManuallyDisabled, stored.Status)
++
++	recorder = postManagedChannel(t, router, "/api/convia/channel/status",
++		`{`+creds+`,"channelId":`+itoa(alphaID)+`,"status":1}`)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++
++	// Invalid status and unknown channel are definitive rejections.
++	require.Equal(t, http.StatusBadRequest,
++		postManagedChannel(t, router, "/api/convia/channel/status", `{`+creds+`,"channelId":`+itoa(alphaID)+`,"status":3}`).Code)
++	require.Equal(t, http.StatusNotFound,
++		postManagedChannel(t, router, "/api/convia/channel/status", `{`+creds+`,"channelId":9999,"status":2}`).Code)
++
++	// The whole flow issues no login session.
++	count, err := model.CountActiveUserSessions(root.Id, time.Now().Unix())
++	require.NoError(t, err)
++	require.Zero(t, count, "managed channel endpoints must not issue a login session")
++
++	common.SetManagedMode(false)
++	require.Equal(t, http.StatusNotFound,
++		postManagedChannel(t, router, "/api/convia/channels", `{`+creds+`}`).Code)
++	common.SetManagedMode(true)
++}
++
++func itoa(v int) string {
++	return strconv.Itoa(v)
++}
 diff --git a/controller/managed_setup_test.go b/controller/managed_setup_test.go
 new file mode 100644
 index 0000000..f2f652f
@@ -509,7 +762,7 @@ index 0000000..f2f652f
 +	common.SetManagedMode(previousMode)
 +}
 diff --git a/controller/setup.go b/controller/setup.go
-index ef52d21..7f85ffb 100644
+index ef52d21..096be7f 100644
 --- a/controller/setup.go
 +++ b/controller/setup.go
 @@ -1,6 +1,10 @@
@@ -547,7 +800,7 @@ index ef52d21..7f85ffb 100644
  	// Check if setup is already completed
  	if constant.Setup {
  		common.ApiErrorT(c, "The system is already initialized")
-@@ -136,6 +148,163 @@ func PostSetup(c *gin.Context) {
+@@ -136,6 +148,170 @@ func PostSetup(c *gin.Context) {
  	common.ApiSuccessT(c, "System initialized successfully", nil)
  }
  
@@ -700,12 +953,19 @@ index ef52d21..7f85ffb 100644
 +		c.JSON(http.StatusBadRequest, gin.H{"success": false})
 +		return
 +	}
-+	user := model.User{Username: request.Username, Password: request.Password}
-+	if err := user.ValidateAndFill(); err != nil || user.Role != common.RoleRootUser {
++	if !verifyManagedRootCredential(request.Username, request.Password) {
 +		c.JSON(http.StatusUnauthorized, gin.H{"success": false})
 +		return
 +	}
 +	c.JSON(http.StatusOK, gin.H{"success": true})
++}
++
++// verifyManagedRootCredential checks the managed administrator credential
++// without issuing a login session. Shared by the probe and the managed
++// channel endpoints so the custody contract stays identical.
++func verifyManagedRootCredential(username, password string) bool {
++	user := model.User{Username: username, Password: password}
++	return user.ValidateAndFill() == nil && user.Role == common.RoleRootUser
 +}
 +
  func boolToString(b bool) string {
@@ -1738,26 +1998,30 @@ index c4d7997..cf731d4 100644
 +	return &setup, nil
 +}
 diff --git a/router/access_token_scope_test.go b/router/access_token_scope_test.go
-index d7e637e..10596fb 100644
+index d7e637e..cc31697 100644
 --- a/router/access_token_scope_test.go
 +++ b/router/access_token_scope_test.go
-@@ -28,6 +28,7 @@ var accessTokenExemptRoutes = []string{
+@@ -28,6 +28,9 @@ var accessTokenExemptRoutes = []string{
  	"GET /api/setup",
  	"POST /api/setup",
  	"GET /api/status",
 +	"POST /api/convia/probe",
++	"POST /api/convia/channels",
++	"POST /api/convia/channel/status",
  	"GET /api/uptime/status",
  	"GET /api/notice",
  	"GET /api/user-agreement",
 diff --git a/router/api-router.go b/router/api-router.go
-index 46195c2..2b2d6a6 100644
+index 46195c2..23b8ab9 100644
 --- a/router/api-router.go
 +++ b/router/api-router.go
-@@ -26,6 +26,7 @@ func SetApiRouter(router *gin.Engine) {
+@@ -26,6 +26,9 @@ func SetApiRouter(router *gin.Engine) {
  		apiRouter.GET("/setup", controller.GetSetup)
  		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
  		apiRouter.GET("/status", controller.GetStatus)
 +		apiRouter.POST("/convia/probe", anonymousRequestBodyLimit, controller.ManagedProbe)
++		apiRouter.POST("/convia/channels", anonymousRequestBodyLimit, controller.ManagedChannelList)
++		apiRouter.POST("/convia/channel/status", anonymousRequestBodyLimit, controller.ManagedChannelSetStatus)
  		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
  		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
  		apiRouter.GET("/status/test", middleware.AdminAuth(), controller.TestStatus)

@@ -6,6 +6,16 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
 import { ChannelsPane } from "@/components/workbench/ChannelsPane";
 
+const managedStopped = {
+  state: "stopped",
+  reason: "not_started",
+  version: "v1.0.0-rc.52",
+  executableSha256: "a".repeat(64),
+  instanceId: null,
+  port: null,
+  lastVerifiedUnix: null,
+};
+
 const managementSnapshot = {
   management: true,
   model: true,
@@ -60,6 +70,8 @@ describe("read-only channels page", () => {
         });
       if (command === "external_newapi_refresh")
         return Promise.resolve(managementSnapshot);
+      if (command === "managed_newapi_status")
+        return Promise.resolve(managedStopped);
       return Promise.resolve();
     });
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
@@ -122,6 +134,8 @@ describe("read-only channels page", () => {
             },
           ],
         });
+      if (command === "managed_newapi_status")
+        return Promise.resolve(managedStopped);
       return Promise.resolve();
     });
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
@@ -160,6 +174,8 @@ describe("read-only channels page", () => {
           requestsPerMinute: null,
           tokensPerMinute: null,
         });
+      if (command === "managed_newapi_status")
+        return Promise.resolve(managedStopped);
       return Promise.resolve();
     });
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
@@ -180,6 +196,8 @@ describe("read-only channels page", () => {
   it("does not offer settings when the status command itself fails", async () => {
     let attempts = 0;
     invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_newapi_status")
+        return Promise.resolve(managedStopped);
       if (command !== "external_newapi_status") return Promise.resolve();
       attempts += 1;
       return attempts === 1
@@ -225,6 +243,8 @@ describe("read-only channels page", () => {
           ? Promise.resolve(managementSnapshot)
           : Promise.reject(new Error("network"));
       }
+      if (command === "managed_newapi_status")
+        return Promise.resolve(managedStopped);
       return Promise.resolve();
     });
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);
@@ -251,6 +271,8 @@ describe("read-only channels page", () => {
         });
       if (command === "external_newapi_refresh")
         return Promise.reject(new Error("network"));
+      if (command === "managed_newapi_status")
+        return Promise.resolve(managedStopped);
       return Promise.resolve();
     });
     render(<ChannelsPane desktop onNavigateSettings={vi.fn()} />);

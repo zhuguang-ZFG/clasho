@@ -8,6 +8,7 @@ import {
   type ExternalNewApiSnapshot,
 } from "@/lib/api/externalNewApi";
 import { ExternalChannelList } from "@/components/workbench/ExternalChannelList";
+import { ManagedChannelList } from "@/components/workbench/ManagedChannelList";
 import { ExternalModelList } from "@/components/workbench/ExternalModelList";
 
 interface ChannelsPaneProps {
@@ -180,6 +181,7 @@ export function ChannelsPane({
               <p>{t("workbench.channelsReadOnly")}</p>
             </>
           )}
+          <ManagedChannelList desktop={desktop} />
         </>
       )}
     </section>
