@@ -510,9 +510,9 @@ describe("managed channel list", () => {
       }),
     );
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "workbench.managedChannelApplyUnknown",
-      ),
+      expect(
+        screen.getByText("workbench.managedChannelApplyUnknown"),
+      ).toBeInTheDocument(),
     );
     // The edit form stays open and the same operation can be retried.
     expect(
@@ -899,5 +899,99 @@ describe("managed channel list", () => {
     expect(operations).toHaveLength(2);
     expect(operations[0].args).toEqual(operations[1].args);
     expect(operations[0].args).toMatchObject({ key: "sk-secret" });
+  });
+
+  it("shows the local credential reference for the edited channel", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_newapi_channel_credential: (args) => ({
+        binding: {
+          credentialRef: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          backendInstanceId: "11111111-1111-4111-8111-111111111111",
+          channelId: args.channelId,
+          purpose: "channel_trial",
+          state: "verified",
+          createdAt: "2026-12-14T00:00:00Z",
+          lastVerifiedAt: "2026-12-14T00:10:00Z",
+        },
+        pendingCleanup: false,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+
+    await screen.findByText("workbench.managedCredentialBound");
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_newapi_channel_credential",
+      )?.args,
+    ).toEqual({ channelId: 7 });
+    expect(
+      screen.queryByText("workbench.managedCredentialPendingCleanup"),
+    ).toBeNull();
+  });
+
+  it("shows pending cleanup and read failures without blocking the edit form", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_newapi_channel_credential: () => ({
+        binding: {
+          credentialRef: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          backendInstanceId: "11111111-1111-4111-8111-111111111111",
+          channelId: 7,
+          purpose: "channel_trial",
+          state: "verified",
+          createdAt: "2026-12-14T00:00:00Z",
+          lastVerifiedAt: "2026-12-14T00:10:00Z",
+        },
+        pendingCleanup: true,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+    await screen.findByText("workbench.managedCredentialPendingCleanup");
+
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "managed_newapi_channel_credential") {
+        throw new Error("managed_credential_unavailable");
+      }
+      throw new Error(`unexpected ${command}`);
+    });
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEditCancel",
+      })[0],
+    );
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+    await screen.findByText("workbench.managedCredentialLoadError");
+    const editForm = screen
+      .getByText("workbench.managedChannelEditTitle")
+      .closest("form");
+    expect(
+      within(editForm as HTMLElement).getByLabelText(
+        "workbench.managedChannelFieldName",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      calls.some(
+        ({ command }) => command === "managed_newapi_channel_credential",
+      ),
+    ).toBe(true);
   });
 });

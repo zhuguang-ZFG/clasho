@@ -1845,6 +1845,7 @@ pub fn run() {
             commands::managed_newapi::managed_newapi_status,
             commands::managed_newapi::managed_newapi_start,
             commands::managed_newapi::managed_newapi_stop,
+            commands::managed_newapi::managed_newapi_channel_credential,
             commands::external_newapi::external_newapi_status,
             commands::external_newapi::external_newapi_connect,
             commands::external_newapi::external_newapi_refresh,
