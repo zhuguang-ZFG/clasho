@@ -19,8 +19,9 @@
 //! closed with [`VaultError::Unavailable`]; the spec's Secret Service target
 //! stays open until a non-blocking async backend exists.
 //!
-//! Nothing here is wired to a command or the UI yet: the trial send path stays
-//! gated until the forwarding/acceptance work exists.
+//! Registration, rebind, and revoke are wired to native commands and the
+//! channel edit panel; the trial send path stays gated until the
+//! forwarding/acceptance work exists.
 
 use std::{fmt, fs, io::Write, path::PathBuf, sync::Mutex};
 
@@ -473,20 +474,24 @@ pub(crate) struct CleanupReport {
 
 /// Binding store: private JSON metadata plus a platform vault.
 ///
-/// The bindings file is read on every operation, so two processes never share
-/// stale in-memory state; a process-local mutex serializes read-modify-write.
+/// The bindings file is read on every operation, so store instances never
+/// share stale in-memory state. Every read-modify-write holds [`STORE_GATE`],
+/// a process-wide lock: commands build a fresh store per call, and per-instance
+/// locks would let two channels load the same file and overwrite each other's
+/// binding. Cross-process writers are excluded by the app's single-instance
+/// rule and the managed instance lock.
 pub(crate) struct ChannelCredentialStore<V: CredentialVault> {
     root: PathBuf,
     vault: V,
-    gate: Mutex<()>,
 }
+
+static STORE_GATE: Mutex<()> = Mutex::new(());
 
 impl<V: CredentialVault> ChannelCredentialStore<V> {
     pub(crate) fn new(root: impl Into<PathBuf>, vault: V) -> Self {
         Self {
             root: root.into(),
             vault,
-            gate: Mutex::new(()),
         }
     }
 
@@ -502,7 +507,7 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     ) -> Result<Option<CredentialBinding>, CredentialError> {
         validate_identity(backend_instance_id)?;
         validate_channel(channel_id)?;
-        let _guard = self.gate.lock_recover();
+        let _guard = STORE_GATE.lock_recover();
         let file = self.load()?;
         Ok(file
             .bindings
@@ -523,7 +528,7 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     ) -> Result<bool, CredentialError> {
         validate_identity(backend_instance_id)?;
         validate_channel(channel_id)?;
-        let _guard = self.gate.lock_recover();
+        let _guard = STORE_GATE.lock_recover();
         let file = self.load()?;
         Ok(file.pending_cleanup.iter().any(|pending| {
             pending.backend_instance_id == backend_instance_id
@@ -547,7 +552,7 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     {
         validate_identity(backend_instance_id)?;
         validate_channel(channel_id)?;
-        let _guard = self.gate.lock_recover();
+        let _guard = STORE_GATE.lock_recover();
         let mut file = self.load()?;
         if file.bindings.iter().any(|binding| {
             binding.backend_instance_id == backend_instance_id
@@ -593,7 +598,7 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     ) -> Result<SecretBytes, CredentialError> {
         validate_identity(backend_instance_id)?;
         validate_channel(channel_id)?;
-        let _guard = self.gate.lock_recover();
+        let _guard = STORE_GATE.lock_recover();
         let file = self.load()?;
         let binding = file
             .bindings
@@ -632,7 +637,7 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     {
         validate_identity(backend_instance_id)?;
         validate_channel(channel_id)?;
-        let _guard = self.gate.lock_recover();
+        let _guard = STORE_GATE.lock_recover();
         let mut file = self.load()?;
         let index = file
             .bindings
@@ -694,7 +699,7 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     ) -> Result<RevokeOutcome, CredentialError> {
         validate_identity(backend_instance_id)?;
         validate_channel(channel_id)?;
-        let _guard = self.gate.lock_recover();
+        let _guard = STORE_GATE.lock_recover();
         let mut file = self.load()?;
         let index = file
             .bindings
@@ -732,7 +737,7 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     /// Retry every recorded deletion. Entries that still cannot be deleted stay
     /// recorded so a later retry can finish; reachable ones are forgotten.
     pub(crate) fn retry_pending_cleanup(&self) -> Result<CleanupReport, CredentialError> {
-        let _guard = self.gate.lock_recover();
+        let _guard = STORE_GATE.lock_recover();
         let mut file = self.load()?;
         let tombstones = std::mem::take(&mut file.pending_cleanup);
         let mut cleaned = 0;
@@ -1388,6 +1393,55 @@ mod tests {
             }
         );
         assert!(vault.entries.lock_recover().is_empty());
+    }
+
+    #[test]
+    fn concurrent_stores_keep_every_binding() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let vault = Arc::new(MemoryVault::default());
+        let root = dir.path().to_path_buf();
+        let first_instance = instance();
+        let second_instance = instance();
+
+        let slow = {
+            let root = root.clone();
+            let vault = Arc::clone(&vault);
+            let id = first_instance.clone();
+            std::thread::spawn(move || {
+                let store = ChannelCredentialStore::new(root, vault);
+                store
+                    .register(&id, 7, CredentialPurpose::ChannelTrial, token(), |_| {
+                        // Widen the load→save window a second writer could use.
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                        Ok(())
+                    })
+                    .unwrap();
+            })
+        };
+
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let store = ChannelCredentialStore::new(root, Arc::clone(&vault));
+        store
+            .register(
+                &second_instance,
+                8,
+                CredentialPurpose::ChannelTrial,
+                token(),
+                acceptable,
+            )
+            .unwrap();
+        slow.join().unwrap();
+
+        let reopened = ChannelCredentialStore::new(dir.path(), Arc::clone(&vault));
+        assert!(reopened
+            .binding(&first_instance, 7, CredentialPurpose::ChannelTrial)
+            .unwrap()
+            .is_some());
+        assert!(reopened
+            .binding(&second_instance, 8, CredentialPurpose::ChannelTrial)
+            .unwrap()
+            .is_some());
+        assert_eq!(vault.entry_count(), 2);
     }
 
     #[test]

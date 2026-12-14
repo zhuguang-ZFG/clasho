@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{webview::Webview, State};
 
+use crate::managed_newapi::channel_credential::{
+    ChannelCredentialStore, CredentialError, CredentialPurpose, SystemVault,
+};
 use crate::managed_newapi::{ManagedBackend, ManagedChannel, ManagedChannelCreate};
 
 pub(crate) const CHANNEL_STATUS_ENABLED: i64 = 1;
@@ -404,11 +407,53 @@ fn dispatch_channel_delete<C: ChannelStatusClient>(
     }
 }
 
+/// Local credential revocation triggered by a confirmed channel delete.
+/// Production uses the platform vault; tests inject a recorder.
+trait ChannelCredentialCleanup {
+    fn revoke(&self, config_root: &Path, channel_id: i64);
+}
+
+struct SystemCredentialCleanup;
+
+impl ChannelCredentialCleanup for SystemCredentialCleanup {
+    fn revoke(&self, config_root: &Path, channel_id: i64) {
+        let instance = match crate::managed_newapi::load_instance_id(config_root) {
+            Ok(Some(instance)) => instance.to_string(),
+            // No generation means no binding can exist.
+            Ok(None) | Err(_) => return,
+        };
+        let store =
+            ChannelCredentialStore::new(crate::managed_newapi::data_root(config_root), SystemVault);
+        match store.revoke(&instance, channel_id, CredentialPurpose::ChannelTrial) {
+            Ok(_) | Err(CredentialError::NotBound) => {}
+            Err(error) => log::warn!(
+                "[managed-channels] channel {channel_id} was deleted but its local credential revoke did not complete: {error:?}"
+            ),
+        }
+    }
+}
+
 fn apply_channel_delete_at<C: ChannelStatusClient>(
     config_root: &Path,
     client: &C,
     operation_id: &str,
     channel_id: i64,
+) -> Result<ManagedChannelDeleteResult, String> {
+    apply_channel_delete_at_with(
+        config_root,
+        client,
+        operation_id,
+        channel_id,
+        &SystemCredentialCleanup,
+    )
+}
+
+fn apply_channel_delete_at_with<C: ChannelStatusClient, K: ChannelCredentialCleanup>(
+    config_root: &Path,
+    client: &C,
+    operation_id: &str,
+    channel_id: i64,
+    cleanup: &K,
 ) -> Result<ManagedChannelDeleteResult, String> {
     let record = crate::operation_identity::load_operation(config_root, operation_id)
         .map_err(|error| error.code().to_string())?;
@@ -434,7 +479,7 @@ fn apply_channel_delete_at<C: ChannelStatusClient>(
         return Err("operation_locked".to_string());
     }
 
-    match record.state {
+    let result = match record.state {
         crate::operation_identity::OperationState::Applied => match client.list_channels() {
             Ok(channels) if !channels.iter().any(|channel| channel.id == channel_id) => {
                 Ok(ManagedChannelDeleteResult {
@@ -482,7 +527,13 @@ fn apply_channel_delete_at<C: ChannelStatusClient>(
                 }
             }
         }
+    }?;
+    // The channel is gone (or already was), so the local binding can no
+    // longer authorize anything: remove it and then the vault entry.
+    if result.deleted {
+        cleanup.revoke(config_root, channel_id);
     }
+    Ok(result)
 }
 
 const CREATE_SUBJECT: &str = "channel-create";
@@ -1488,6 +1539,61 @@ mod tests {
             load_state(config.path(), &operation_id),
             OperationState::OutcomeUnknown
         );
+    }
+
+    #[derive(Default)]
+    struct RecordingCleanup {
+        calls: StdMutex<Vec<(std::path::PathBuf, i64)>>,
+    }
+
+    impl ChannelCredentialCleanup for RecordingCleanup {
+        fn revoke(&self, config_root: &Path, channel_id: i64) {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((config_root.to_path_buf(), channel_id));
+        }
+    }
+
+    #[test]
+    fn delete_success_revokes_the_local_credential_binding() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Ok(vec![]), Ok(1));
+        client.delete_result = Ok(());
+        let cleanup = RecordingCleanup::default();
+        let operation_id =
+            register_channel_delete_intent_at(config.path(), 7, "intent-channel-0014").unwrap();
+
+        let result =
+            apply_channel_delete_at_with(config.path(), &client, &operation_id, 7, &cleanup)
+                .unwrap();
+        assert!(result.deleted);
+        assert_eq!(
+            *cleanup.calls.lock().unwrap(),
+            vec![(config.path().to_path_buf(), 7)]
+        );
+
+        // A transport-lost retry that reads back as deleted must revoke again
+        // idempotently at the store level.
+        apply_channel_delete_at_with(config.path(), &client, &operation_id, 7, &cleanup).unwrap();
+        assert_eq!(cleanup.calls.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn failed_delete_does_not_revoke_the_binding() {
+        let config = tempdir().unwrap();
+        let mut client = FakeClient::new(Ok(vec![FakeClient::channel(1)]), Ok(1));
+        client.delete_result = Err("managed_channel_not_found");
+        let cleanup = RecordingCleanup::default();
+        let operation_id =
+            register_channel_delete_intent_at(config.path(), 7, "intent-channel-0015").unwrap();
+
+        assert_eq!(
+            apply_channel_delete_at_with(config.path(), &client, &operation_id, 7, &cleanup)
+                .unwrap_err(),
+            "operation_outcome_unknown"
+        );
+        assert!(cleanup.calls.lock().unwrap().is_empty());
     }
 
     #[test]
