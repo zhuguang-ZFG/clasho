@@ -137,8 +137,8 @@ useEffect(() => {
 
 ## 当前实现与验收
 
-Rust 侧已有：受管资源 manifest/哈希校验、数据根及实例目录 ACL、活动 UUID 原子持久化、数据根/代际双层互斥、DPAPI 凭据复用与损坏时 fail closed、作业对象、回环 TLS 与 pin、生命周期状态机，以及 Windows supervisor（`managed_newapi/supervisor.rs`）。Tauri 暴露 `managed_newapi_status`（只读）、`managed_newapi_start` 与 `managed_newapi_stop`；设置页提供显式启停、已知错误原因的本地化文案和过渡态重读；同一应用内启动串行化，跨应用进程由数据根锁串行化。应用退出关闭子进程但保留活动 UUID、数据库和凭据，下一次明确启动复用同一代际。源码按上一节执行身份/端口/TLS pin/状态与根凭据探测；本机验证包含代际及凭据恢复测试，但不等同于受管 NewAPI 的真实运行或发行许可验收。
+Rust 侧已有：受管资源 manifest/哈希校验、数据根及实例目录 ACL、活动 UUID 原子持久化、数据根/代际双层互斥、DPAPI 凭据复用与损坏时 fail closed、作业对象、回环 TLS 与 pin、生命周期状态机，以及 Windows supervisor（`managed_newapi/supervisor.rs`）。Tauri 暴露 `managed_newapi_status`（只读）、`managed_newapi_start` 与 `managed_newapi_stop`，以及托管渠道的 `managed_channel_*` 命令（列表、注册/应用意图、新增、普通字段编辑、启停、删除）；设置页提供显式启停、已知错误原因的本地化文案和过渡态重读；同一应用内启动串行化，跨应用进程由数据根锁串行化。应用退出关闭子进程但保留活动 UUID、数据库和凭据，下一次明确启动复用同一代际。源码按上一节执行身份/端口/TLS pin/状态与根凭据探测；本机验证包含代际及凭据恢复测试，但不等同于受管 NewAPI 的真实运行或发行许可验收。
 
 `ready` 目前是启动时的点时核验；转为就绪后 watchdog 监测子进程退出和显式停止，不持续重做 HTTP/TLS 健康探测。设置页在 `starting`/`stopping` 时每秒重读，Agent 状态卡提供手动重读；若运行进程意外退出，已打开的界面可能保持上次快照，直到再次读取。跨应用进程互斥、代际标记和凭据复用有本机 Windows supervisor 单测覆盖；仍须在隔离 Windows VM 对实际 NewAPI 候选、强制终止/重启、数据库身份和端口负对照执行产品级验证。
 
-外部实例已包含显式连接、管理读取（渠道快照与近 7 天用量）、模型 API 授权探测（`GET /v1/models`）和只读展示；不提供渠道启停或任何远端写入，未包含在托管实例上创建渠道/模型映射的管理写入，也未包含实际模型生成调用或试请求。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。
+外部实例已包含显式连接、管理读取（渠道快照与近 7 天用量）、模型 API 授权探测（`GET /v1/models`）和只读展示，不提供渠道启停或任何远端写入。托管实例已包含渠道列表、新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）、启停与删除，经固定补丁的 `/api/convia/channel/*` 路由执行，写入带操作身份与意图恢复；密钥只以「已配置/未配置」状态暴露，界面不读取、不回显密钥内容。未包含实际模型生成调用或试请求。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。
