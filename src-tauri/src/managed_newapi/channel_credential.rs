@@ -616,7 +616,9 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
     }
 
     /// Verify a replacement token, swap the reference, then delete the old
-    /// vault entry. The old reference stops resolving even when cleanup fails.
+    /// vault entry. The cleanup tombstone is persisted in the same atomic save
+    /// as the swap, so an interrupted process still leaves a retryable record.
+    /// The old reference stops resolving even when deletion fails.
     pub(crate) fn rebind<F>(
         &self,
         backend_instance_id: &str,
@@ -654,36 +656,36 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
         binding.state = CredentialState::Verified;
         binding.last_verified_at = now();
         let binding = binding.clone();
+        let tombstone = PendingCleanup {
+            credential_ref: previous,
+            backend_instance_id: backend_instance_id.to_owned(),
+            channel_id,
+            purpose,
+        };
+        // Swap and tombstone commit together: a crash before the delete still
+        // leaves a cleanup record, and the old reference cannot resolve.
+        file.pending_cleanup.push(tombstone.clone());
         if let Err(error) = self.save(&file) {
             let _ = self.vault.delete(&target);
             return Err(error);
         }
 
-        match self
-            .vault
-            .delete(&vault_target(backend_instance_id, &previous))
-        {
-            Ok(()) | Err(VaultError::NotFound) => Ok(RebindOutcome::Replaced(binding)),
-            Err(_) => {
-                // The binding stays `verified`: the replacement token already
-                // passed verification and only the old vault entry survives.
-                // The tombstone is what surfaces `pending_cleanup`.
-                file.pending_cleanup.push(PendingCleanup {
-                    credential_ref: previous,
-                    backend_instance_id: backend_instance_id.to_owned(),
-                    channel_id,
-                    purpose,
-                });
-                // A failed recording is reported; the new binding is already
-                // active, and the old reference cannot resolve either way.
-                self.save(&file)?;
-                Ok(RebindOutcome::PendingCleanup(file.bindings[index].clone()))
+        let previous_target = vault_target(backend_instance_id, &tombstone.credential_ref);
+        match self.vault.delete(&previous_target) {
+            Ok(()) | Err(VaultError::NotFound) => {
+                file.pending_cleanup.retain(|pending| pending != &tombstone);
+                // A failed tombstone removal is harmless: deletion is
+                // idempotent and retry will observe `not found`.
+                let _ = self.save(&file);
+                Ok(RebindOutcome::Replaced(binding))
             }
+            Err(_) => Ok(RebindOutcome::PendingCleanup(file.bindings[index].clone())),
         }
     }
 
-    /// Remove the binding first so new sends are blocked, then delete the
-    /// vault entry. A failed deletion records `pending_cleanup`.
+    /// Remove the binding and persist its cleanup tombstone in one save (so an
+    /// interrupted run cannot orphan the vault entry), then delete the vault
+    /// entry. A failed deletion leaves the tombstone in place.
     pub(crate) fn revoke(
         &self,
         backend_instance_id: &str,
@@ -704,22 +706,26 @@ impl<V: CredentialVault> ChannelCredentialStore<V> {
             })
             .ok_or(CredentialError::NotBound)?;
         let binding = file.bindings.remove(index);
+        let tombstone = PendingCleanup {
+            credential_ref: binding.credential_ref,
+            backend_instance_id: backend_instance_id.to_owned(),
+            channel_id,
+            purpose,
+        };
+        file.pending_cleanup.push(tombstone.clone());
+        // Blocking the binding and recording cleanup commit together.
         self.save(&file)?;
-        match self
-            .vault
-            .delete(&vault_target(backend_instance_id, &binding.credential_ref))
-        {
-            Ok(()) | Err(VaultError::NotFound) => Ok(RevokeOutcome::Removed),
-            Err(_) => {
-                file.pending_cleanup.push(PendingCleanup {
-                    credential_ref: binding.credential_ref,
-                    backend_instance_id: backend_instance_id.to_owned(),
-                    channel_id,
-                    purpose,
-                });
-                self.save(&file)?;
-                Ok(RevokeOutcome::PendingCleanup)
+        match self.vault.delete(&vault_target(
+            backend_instance_id,
+            &tombstone.credential_ref,
+        )) {
+            Ok(()) | Err(VaultError::NotFound) => {
+                file.pending_cleanup.retain(|pending| pending != &tombstone);
+                // A failed tombstone removal only needs an idempotent retry.
+                let _ = self.save(&file);
+                Ok(RevokeOutcome::Removed)
             }
+            Err(_) => Ok(RevokeOutcome::PendingCleanup),
         }
     }
 
@@ -1382,6 +1388,45 @@ mod tests {
             }
         );
         assert!(vault.entries.lock_recover().is_empty());
+    }
+
+    #[test]
+    fn retry_cleans_a_tombstone_left_by_an_interrupted_revoke() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let vault = Arc::new(MemoryVault::default());
+        let store = store(dir.path(), &vault);
+        let id = instance();
+        let reference = CredentialRef::new();
+        let target = vault_target(&id, &reference);
+        vault.insert(&target, TOKEN);
+        // The revoke committed its tombstone and then the process died.
+        let file = BindingsFile {
+            schema_version: FILE_SCHEMA_VERSION,
+            bindings: Vec::new(),
+            pending_cleanup: vec![PendingCleanup {
+                credential_ref: reference,
+                backend_instance_id: id.clone(),
+                channel_id: 7,
+                purpose: CredentialPurpose::ChannelTrial,
+            }],
+        };
+        store.save(&file).unwrap();
+        assert!(store
+            .pending_cleanup(&id, 7, CredentialPurpose::ChannelTrial)
+            .unwrap());
+
+        let report = store.retry_pending_cleanup().unwrap();
+        assert_eq!(
+            report,
+            CleanupReport {
+                cleaned: 1,
+                remaining: 0
+            }
+        );
+        assert!(!vault.contains(&target));
+        assert!(!store
+            .pending_cleanup(&id, 7, CredentialPurpose::ChannelTrial)
+            .unwrap());
     }
 
     #[test]
