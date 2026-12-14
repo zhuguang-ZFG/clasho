@@ -19,8 +19,9 @@ interface ChannelsPaneProps {
 /**
  * Channels page: renders the managed channel list (edits go through the
  * managed backend) plus read-only external instance channels and models.
- * Trial requests stay unavailable until their backend capability exists;
- * this pane never writes remote data itself.
+ * External instance data is never written; managed mutations go through the
+ * managed backend. Trial requests stay unavailable until that capability
+ * exists.
  */
 export function ChannelsPane({
   desktop,
