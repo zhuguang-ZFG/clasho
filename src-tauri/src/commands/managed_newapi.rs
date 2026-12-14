@@ -103,7 +103,7 @@ pub(crate) fn managed_newapi_channel_credential(
         .map_err(|_| "managed_credential_unavailable")
 }
 
-fn credential_error(
+pub(crate) fn credential_error(
     error: crate::managed_newapi::channel_credential::CredentialError,
 ) -> &'static str {
     use crate::managed_newapi::channel_credential::CredentialError;

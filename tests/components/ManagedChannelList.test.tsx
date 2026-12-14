@@ -1211,4 +1211,37 @@ describe("managed channel list", () => {
       ),
     ).toBe(true);
   });
+
+  it("opens the trial preview without starting a request", async () => {
+    const instanceId = "11111111-1111-4111-8111-111111111111";
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_trial_preview: () => ({
+        channelId: 7,
+        backendInstanceId: instanceId,
+        modelOptions: ["gpt-4"],
+        configRevision: digest,
+        credentialRef: "22222222-2222-4222-8222-222222222222",
+        credentialVerified: true,
+        canSend: true,
+        reason: null,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelTrial",
+      })[0],
+    );
+    await screen.findByText("workbench.managedTrialReady");
+    expect(
+      calls.find(({ command }) => command === "managed_channel_trial_preview")
+        ?.args,
+    ).toEqual({ channelId: 7 });
+    expect(
+      calls.some(({ command }) => command === "managed_channel_start_trial"),
+    ).toBe(false);
+  });
 });

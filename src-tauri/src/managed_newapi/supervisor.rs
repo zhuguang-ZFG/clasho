@@ -575,6 +575,18 @@ impl ManagedBackend {
             .collect())
     }
 
+    pub(crate) fn trial_target(&self) -> Result<super::channel_trial::TrialTarget, &'static str> {
+        let inner = lock(&self.inner);
+        let running = inner
+            .running
+            .as_ref()
+            .ok_or("managed_backend_not_running")?;
+        Ok(super::channel_trial::TrialTarget {
+            port: running.port,
+            pin: running.pin,
+        })
+    }
+
     /// Runs one explicit administrator health probe against a single channel.
     pub(crate) fn managed_channel_test(
         &self,

@@ -6,23 +6,51 @@
 //! through the supervisor's pinned-TLS client; `Applied` is recorded only
 //! after the backend reads back the target status.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{webview::Webview, State};
+use uuid::Uuid;
 
+use crate::commands::managed_newapi::credential_error;
 use crate::managed_newapi::channel_credential::{
-    ChannelCredentialStore, CredentialError, CredentialPurpose, SystemVault,
+    ChannelCredentialStore, CredentialError, CredentialPurpose, CredentialRef, CredentialState,
+    SystemVault,
 };
+use crate::managed_newapi::channel_trial::{ChannelTrialEvent, ChannelTrialRequest};
 use crate::managed_newapi::{
     ManagedBackend, ManagedChannel, ManagedChannelCreate, ManagedChannelTestResult,
     ManagedRequestRecord,
 };
 
+static TRIALS: LazyLock<StdMutex<HashMap<String, Arc<AtomicBool>>>> =
+    LazyLock::new(|| StdMutex::new(HashMap::new()));
+
 pub(crate) const CHANNEL_STATUS_ENABLED: i64 = 1;
 pub(crate) const CHANNEL_STATUS_MANUALLY_DISABLED: i64 = 2;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChannelTrialPreview {
+    pub channel_id: i64,
+    pub backend_instance_id: String,
+    pub model_options: Vec<String>,
+    pub config_revision: String,
+    pub credential_ref: Option<String>,
+    pub credential_verified: bool,
+    pub can_send: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChannelTrialStarted {
+    pub trial_id: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -985,6 +1013,191 @@ pub(crate) fn managed_channel_list(
         .map(|channels| channels.into_iter().map(ManagedChannelView::from).collect())
 }
 
+fn trial_models(channel: &ManagedChannel) -> Vec<String> {
+    channel
+        .models
+        .split(',')
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn trial_revision(instance: &str, channel: &ManagedChannel) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"clasho-managed-channel-trial-v1");
+    for part in [
+        instance.as_bytes(),
+        channel.id.to_string().as_bytes(),
+        channel.name.as_bytes(),
+        channel.status.to_string().as_bytes(),
+        channel.channel_type.to_string().as_bytes(),
+        channel.group.as_bytes(),
+        channel.models.as_bytes(),
+        channel.base_url.as_bytes(),
+    ] {
+        hasher.update(b"\0");
+        hasher.update(part);
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+/// Preview one trial without sending anything. Opening or changing the panel
+/// keeps the upstream count at zero.
+#[tauri::command]
+pub(crate) fn managed_channel_trial_preview(
+    webview: Webview,
+    backend: State<'_, Arc<ManagedBackend>>,
+    channel_id: i64,
+) -> Result<ChannelTrialPreview, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    if channel_id <= 0 {
+        return Err("invalid_channel_id".to_string());
+    }
+    let config_dir = crate::config::get_app_config_dir();
+    let instance = crate::managed_newapi::load_instance_id(&config_dir)
+        .map_err(|code| code.to_string())?
+        .ok_or_else(|| "managed_backend_not_running".to_string())?;
+    backend.trial_target().map_err(|code| code.to_string())?;
+    let channel = backend
+        .managed_channel_list()
+        .map_err(|code| code.to_string())?
+        .into_iter()
+        .find(|channel| channel.id == channel_id)
+        .ok_or_else(|| "managed_channel_not_found".to_string())?;
+    let models = trial_models(&channel);
+    let status = crate::managed_newapi::channel_credential_status(&config_dir, channel_id)
+        .map_err(|error| credential_error(error).to_string())?;
+    let verified = status
+        .binding
+        .as_ref()
+        .is_some_and(|binding| binding.state == CredentialState::Verified);
+    let reason = if channel.status != CHANNEL_STATUS_ENABLED {
+        Some("channel_disabled")
+    } else if models.is_empty() {
+        Some("no_models")
+    } else if !verified {
+        Some("credential_not_verified")
+    } else {
+        None
+    };
+    Ok(ChannelTrialPreview {
+        channel_id,
+        backend_instance_id: instance.to_string(),
+        model_options: models,
+        config_revision: trial_revision(&instance.to_string(), &channel),
+        credential_ref: status
+            .binding
+            .map(|binding| binding.credential_ref.as_str().to_owned()),
+        credential_verified: verified,
+        can_send: reason.is_none(),
+        reason: reason.map(str::to_owned),
+    })
+}
+
+/// Start one explicit trial. The credential is resolved before the thread
+/// starts; the managed backend enforces the channel pin and one attempt.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub(crate) async fn managed_channel_start_trial(
+    webview: Webview,
+    backend: State<'_, Arc<ManagedBackend>>,
+    channel_id: i64,
+    model: String,
+    credential_ref: String,
+    prompt: String,
+    stream: bool,
+    config_revision: String,
+    on_event: tauri::ipc::Channel<ChannelTrialEvent>,
+) -> Result<ChannelTrialStarted, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    if channel_id <= 0 {
+        return Err("invalid_channel_id".to_string());
+    }
+    let config_dir = crate::config::get_app_config_dir();
+    let instance = crate::managed_newapi::load_instance_id(&config_dir)
+        .map_err(|code| code.to_string())?
+        .ok_or_else(|| "managed_backend_not_running".to_string())?;
+    let instance = instance.to_string();
+    let channel = backend
+        .managed_channel_list()
+        .map_err(|code| code.to_string())?
+        .into_iter()
+        .find(|channel| channel.id == channel_id)
+        .ok_or_else(|| "managed_channel_not_found".to_string())?;
+    if channel.status != CHANNEL_STATUS_ENABLED {
+        return Err("channel_disabled".to_string());
+    }
+    if !trial_models(&channel).iter().any(|option| option == &model) {
+        return Err("model_not_in_channel".to_string());
+    }
+    let request = ChannelTrialRequest {
+        channel_id,
+        model,
+        prompt,
+        stream,
+    };
+    crate::managed_newapi::channel_trial::validate_request(&request).map_err(str::to_owned)?;
+    if trial_revision(&instance, &channel) != config_revision {
+        return Err("config_changed".to_string());
+    }
+    let store =
+        ChannelCredentialStore::new(crate::managed_newapi::data_root(&config_dir), SystemVault);
+    let reference = CredentialRef::parse(&credential_ref)
+        .map_err(|error| credential_error(error).to_string())?;
+    let secret = store
+        .resolve(
+            &instance,
+            channel_id,
+            CredentialPurpose::ChannelTrial,
+            &reference,
+        )
+        .map_err(|error| credential_error(error).to_string())?;
+    let backend = Arc::clone(backend.inner());
+    let trial_id = Uuid::new_v4().to_string();
+    let cancel = Arc::new(AtomicBool::new(false));
+    TRIALS
+        .lock()
+        .map_err(|_| "trial_registry_unavailable")?
+        .insert(trial_id.clone(), Arc::clone(&cancel));
+    let thread_trial_id = trial_id.clone();
+    std::thread::spawn(move || {
+        let result = backend.trial_target().and_then(|target| {
+            crate::managed_newapi::channel_trial::send(
+                target,
+                &secret,
+                &request,
+                &cancel,
+                |event| on_event.send(event).is_ok(),
+            )
+        });
+        if let Err(code) = result {
+            let _ = on_event.send(ChannelTrialEvent::Failed {
+                code: code.to_string(),
+            });
+        }
+        if let Ok(mut trials) = TRIALS.lock() {
+            trials.remove(&thread_trial_id);
+        }
+    });
+    Ok(ChannelTrialStarted { trial_id })
+}
+
+#[tauri::command]
+pub(crate) fn managed_channel_cancel_trial(webview: Webview, trial_id: String) -> bool {
+    if require_main_webview(&webview).is_err() || Uuid::parse_str(&trial_id).is_err() {
+        return false;
+    }
+    let Ok(trials) = TRIALS.lock() else {
+        return false;
+    };
+    let Some(cancel) = trials.get(&trial_id) else {
+        return false;
+    };
+    cancel.store(true, Ordering::Relaxed);
+    true
+}
+
 /// Run one explicit administrator health probe. It is not a trial request and
 /// never marks an Agent as verified.
 #[tauri::command]
@@ -1184,6 +1397,24 @@ mod tests {
         assert!(!valid_request_id("has space"));
         assert!(!valid_request_id("line\nbreak"));
         assert!(!valid_request_id(&"x".repeat(129)));
+    }
+
+    #[test]
+    fn trial_revision_binds_instance_and_channel_configuration() {
+        let channel = FakeClient::channel(1);
+        let revision = trial_revision("instance-a", &channel);
+        assert_eq!(revision, trial_revision("instance-a", &channel));
+        assert_ne!(revision, trial_revision("instance-b", &channel));
+        let mut changed = channel.clone();
+        changed.status = 2;
+        assert_ne!(revision, trial_revision("instance-a", &changed));
+        let mut changed = channel.clone();
+        changed.models = "gpt-4,gpt-4o".to_string();
+        assert_ne!(revision, trial_revision("instance-a", &changed));
+        assert_eq!(
+            trial_models(&changed),
+            vec!["gpt-4".to_string(), "gpt-4o".to_string()]
+        );
     }
 
     struct FakeClient {

@@ -59,6 +59,10 @@ impl ManagedBackend {
         Err(super::channel_credential::VerifyError::BackendUnavailable)
     }
 
+    pub(crate) fn trial_target(&self) -> Result<super::channel_trial::TrialTarget, &'static str> {
+        Err("managed_backend_unavailable")
+    }
+
     pub(crate) fn managed_channel_test(
         &self,
         _channel_id: i64,

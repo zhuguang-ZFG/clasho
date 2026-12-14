@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { readManagedNewApiStatus } from "@/lib/api/managedNewApi";
+import { ManagedChannelTrial } from "@/components/workbench/ManagedChannelTrial";
 import {
   applyManagedChannelCreateOperation,
   applyManagedChannelDeleteOperation,
@@ -106,6 +107,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [formStatus, setFormStatus] = useState("1");
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [trialId, setTrialId] = useState<number | null>(null);
   const [credential, setCredential] = useState<ManagedChannelCredential | null>(
     null,
   );
@@ -633,6 +635,10 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     busy ||
     !hasCompleteUpdateFields(editFields) ||
     (applyLocked && !sameUpdatePending);
+  const trialChannel =
+    trialId === null
+      ? null
+      : (channels.find((channel) => channel.id === trialId) ?? null);
 
   return (
     <div className="wb-managed-channels">
@@ -983,6 +989,14 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                         <button
                           type="button"
                           className="wb-action"
+                          disabled={busy}
+                          onClick={() => setTrialId(channel.id)}
+                        >
+                          {t("workbench.managedChannelTrial")}
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-action"
                           disabled={toggleDisabled}
                           onClick={() => beginEdit(channel)}
                         >
@@ -1015,6 +1029,12 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                 );
               })}
             </ul>
+          )}
+          {trialChannel && (
+            <ManagedChannelTrial
+              channel={trialChannel}
+              onClose={() => setTrialId(null)}
+            />
           )}
         </>
       )}

@@ -327,7 +327,7 @@ impl CredentialRef {
         Self(Uuid::new_v4().to_string())
     }
 
-    fn parse(value: &str) -> Result<Self, CredentialError> {
+    pub(crate) fn parse(value: &str) -> Result<Self, CredentialError> {
         let parsed = Uuid::parse_str(value).map_err(|_| CredentialError::InvalidReference)?;
         if parsed.to_string() != value {
             return Err(CredentialError::InvalidReference);

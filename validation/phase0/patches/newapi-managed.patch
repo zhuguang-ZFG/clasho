@@ -2931,10 +2931,10 @@ index 3f99cd7..7b2073f 100644
  			newSetup := Setup{
 diff --git a/model/managed_retry_policy_test.go b/model/managed_retry_policy_test.go
 new file mode 100644
-index 0000000..3738e70
+index 0000000..3ecc95d
 --- /dev/null
 +++ b/model/managed_retry_policy_test.go
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,63 @@
 +package model
 +
 +import (
@@ -2950,12 +2950,14 @@ index 0000000..3738e70
 +	previousDB := DB
 +	previousMode := common.ManagedMode()
 +	previousRetry := common.RetryTimes
++	previousAutoDisable := common.AutomaticDisableChannelEnabled
 +	previousOptions := common.OptionMap
 +	previousPolicy := requestPolicySnapshot.Load()
 +	defer func() {
 +		DB = previousDB
 +		common.SetManagedMode(previousMode)
 +		common.RetryTimes = previousRetry
++		common.AutomaticDisableChannelEnabled = previousAutoDisable
 +		common.OptionMap = previousOptions
 +		requestPolicySnapshot.Store(previousPolicy)
 +	}()
@@ -2964,9 +2966,11 @@ index 0000000..3738e70
 +	require.NoError(t, err)
 +	require.NoError(t, db.AutoMigrate(&Option{}))
 +	DB = db
-+	common.OptionMap = map[string]string{"RetryTimes": "3"}
++	common.OptionMap = map[string]string{"RetryTimes": "3", "AutomaticDisableChannelEnabled": "true"}
 +	common.RetryTimes = 3
++	common.AutomaticDisableChannelEnabled = true
 +	require.NoError(t, db.Create(&Option{Key: "RetryTimes", Value: "3"}).Error)
++	require.NoError(t, db.Create(&Option{Key: "AutomaticDisableChannelEnabled", Value: "true"}).Error)
 +	common.SetManagedMode(true)
 +
 +	require.NoError(t, LoadOptionsFromDatabase())
@@ -2974,20 +2978,28 @@ index 0000000..3738e70
 +	require.Zero(t, common.RetryTimes)
 +	require.Zero(t, CurrentRequestPolicy().RetryTimes)
 +	require.Equal(t, "0", common.OptionMap["RetryTimes"])
++	require.False(t, common.AutomaticDisableChannelEnabled)
++	require.False(t, CurrentRequestPolicy().AutoDisable)
++	require.Equal(t, "false", common.OptionMap["AutomaticDisableChannelEnabled"])
 +
 +	var stored Option
 +	require.NoError(t, db.First(&stored, "key = ?", "RetryTimes").Error)
 +	require.Equal(t, "3", stored.Value, "managed readback must not rewrite operator-stored option")
 +	require.Error(t, UpdateRequestPolicyOptions(map[string]string{"RetryTimes": "2"}))
 +	require.Error(t, UpdateOptionsBulk(map[string]string{"RetryTimes": "2"}))
++	require.Error(t, UpdateRequestPolicyOptions(map[string]string{"AutomaticDisableChannelEnabled": "true"}))
++	require.Error(t, UpdateOptionsBulk(map[string]string{"AutomaticDisableChannelEnabled": "true"}))
 +	require.NoError(t, db.First(&stored, "key = ?", "RetryTimes").Error)
 +	require.Equal(t, "3", stored.Value, "managed mode rejects writes that enable retries")
++	var storedAutoDisable Option
++	require.NoError(t, db.First(&storedAutoDisable, "key = ?", "AutomaticDisableChannelEnabled").Error)
++	require.Equal(t, "true", storedAutoDisable.Value, "managed mode must not rewrite the stored auto-disable option")
 +	if sqlDB, err := db.DB(); err == nil {
 +		_ = sqlDB.Close()
 +	}
 +}
 diff --git a/model/option.go b/model/option.go
-index abd49b9..2092929 100644
+index abd49b9..c56f143 100644
 --- a/model/option.go
 +++ b/model/option.go
 @@ -1,6 +1,7 @@
@@ -2998,17 +3010,20 @@ index abd49b9..2092929 100644
  	"maps"
  	"strconv"
  	"strings"
-@@ -334,6 +335,9 @@ func UpdateOptionsBulk(values map[string]string) error {
+@@ -334,6 +335,12 @@ func UpdateOptionsBulk(values map[string]string) error {
  		}
  	}
  	for key, value := range values {
 +		if common.ManagedMode() && key == "RetryTimes" && value != "0" {
 +			return fmt.Errorf("managed mode requires retries to remain disabled")
 +		}
++		if common.ManagedMode() && key == "AutomaticDisableChannelEnabled" && value != "false" {
++			return fmt.Errorf("managed mode requires channel auto-disable to remain disabled")
++		}
  		if err := validateOptionValue(key, value); err != nil {
  			return err
  		}
-@@ -387,6 +391,9 @@ func UpdateOptionsBulk(values map[string]string) error {
+@@ -387,6 +394,9 @@ func UpdateOptionsBulk(values map[string]string) error {
  }
  
  func updateOptionMap(key string, value string) (err error) {
@@ -3019,10 +3034,10 @@ index abd49b9..2092929 100644
  		common.OptionMapRWMutex.Lock()
  		delete(common.OptionMap, key)
 diff --git a/model/request_policy.go b/model/request_policy.go
-index e83b3de..74adead 100644
+index e83b3de..c0ad63c 100644
 --- a/model/request_policy.go
 +++ b/model/request_policy.go
-@@ -81,6 +81,24 @@ func CurrentRequestPolicy() *RequestPolicySnapshot {
+@@ -81,6 +81,25 @@ func CurrentRequestPolicy() *RequestPolicySnapshot {
  	return snapshot
  }
  
@@ -3040,6 +3055,7 @@ index e83b3de..74adead 100644
 +		common.OptionMap = make(map[string]string)
 +	}
 +	common.OptionMap["RetryTimes"] = "0"
++	common.OptionMap["AutomaticDisableChannelEnabled"] = "false"
 +	common.OptionMapRWMutex.Unlock()
 +	return refreshRequestPolicySnapshot()
 +}
@@ -3047,7 +3063,7 @@ index e83b3de..74adead 100644
  func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, error) {
  	defaults := requestPolicyDefaults
  
-@@ -124,6 +142,11 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
+@@ -124,10 +143,20 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
  	if err != nil || snapshot.RetryTimes < 0 || snapshot.RetryTimes == math.MaxInt {
  		return nil, fmt.Errorf("retry times must be a non-negative integer with room for the initial attempt")
  	}
@@ -3059,12 +3075,24 @@ index e83b3de..74adead 100644
  	snapshot.AutoDisable, err = strconv.ParseBool(raw["AutomaticDisableChannelEnabled"])
  	if err != nil {
  		return nil, err
-@@ -216,6 +239,9 @@ func UpdateRequestPolicyOptions(values map[string]string) error {
+ 	}
++	if common.ManagedMode() {
++		snapshot.AutoDisable = false
++		raw["AutomaticDisableChannelEnabled"] = "false"
++		common.AutomaticDisableChannelEnabled = false
++	}
+ 	snapshot.RetryCodes, err = operation_setting.ParseHTTPStatusCodeRanges(raw["AutomaticRetryStatusCodes"])
+ 	if err != nil {
+ 		return nil, err
+@@ -216,6 +245,12 @@ func UpdateRequestPolicyOptions(values map[string]string) error {
  		if !IsRequestPolicyOption(key) {
  			return fmt.Errorf("not a request policy option: %s", key)
  		}
 +		if common.ManagedMode() && key == "RetryTimes" && value != "0" {
 +			return fmt.Errorf("managed mode requires retries to remain disabled")
++		}
++		if common.ManagedMode() && key == "AutomaticDisableChannelEnabled" && value != "false" {
++			return fmt.Errorf("managed mode requires channel auto-disable to remain disabled")
 +		}
  		options[key] = value
  	}

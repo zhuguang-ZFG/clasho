@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export const CHANNEL_STATUS_ENABLED = 1;
 export const CHANNEL_STATUS_MANUALLY_DISABLED = 2;
@@ -31,6 +31,34 @@ export interface ManagedChannelTestResult {
   errorCode: string | null;
   statusCode: number | null;
 }
+
+export interface ChannelTrialPreview {
+  channelId: number;
+  backendInstanceId: string;
+  modelOptions: string[];
+  configRevision: string;
+  credentialRef: string | null;
+  credentialVerified: boolean;
+  canSend: boolean;
+  reason: string | null;
+}
+
+export interface ChannelTrialStarted {
+  trialId: string;
+}
+
+export type ChannelTrialEvent =
+  | { kind: "started"; requestId: string | null }
+  | { kind: "first_text"; elapsedMs: number }
+  | { kind: "delta"; text: string }
+  | {
+      kind: "completed";
+      requestId: string | null;
+      upstreamModel: string | null;
+      firstTextMs: number | null;
+    }
+  | { kind: "failed"; code: string }
+  | { kind: "cancelled" };
 
 export interface ManagedRequestRecord {
   backendInstanceId: string;
@@ -420,6 +448,112 @@ export async function lookupManagedRequest(
   });
   if (!isManagedRequestRecord(result)) {
     throw new Error("managed_request_invalid");
+  }
+  return result;
+}
+
+function isTrialPreview(value: unknown): value is ChannelTrialPreview {
+  return (
+    isRecord(value) &&
+    Object.keys(value).sort().join(",") ===
+      "backendInstanceId,canSend,channelId,configRevision,credentialRef,credentialVerified,modelOptions,reason" &&
+    typeof value.channelId === "number" &&
+    Number.isInteger(value.channelId) &&
+    value.channelId > 0 &&
+    typeof value.backendInstanceId === "string" &&
+    UUID_PATTERN.test(value.backendInstanceId) &&
+    Array.isArray(value.modelOptions) &&
+    value.modelOptions.every((model) => typeof model === "string") &&
+    typeof value.configRevision === "string" &&
+    /^[0-9a-f]{64}$/.test(value.configRevision) &&
+    (value.credentialRef === null ||
+      (typeof value.credentialRef === "string" &&
+        UUID_PATTERN.test(value.credentialRef))) &&
+    typeof value.credentialVerified === "boolean" &&
+    typeof value.canSend === "boolean" &&
+    (value.reason === null || typeof value.reason === "string")
+  );
+}
+
+export async function previewManagedChannelTrial(
+  channelId: number,
+): Promise<ChannelTrialPreview> {
+  if (!Number.isInteger(channelId) || channelId <= 0) {
+    throw new Error("invalid_channel_id");
+  }
+  const result = await invoke<unknown>("managed_channel_trial_preview", {
+    channelId,
+  });
+  if (!isTrialPreview(result)) {
+    throw new Error("managed_channel_trial_preview_invalid");
+  }
+  return result;
+}
+
+export interface ManagedChannelTrialStart {
+  channelId: number;
+  model: string;
+  credentialRef: string;
+  prompt: string;
+  stream: boolean;
+  configRevision: string;
+}
+
+export async function startManagedChannelTrial(
+  input: ManagedChannelTrialStart,
+  onEvent: Channel<ChannelTrialEvent>,
+): Promise<ChannelTrialStarted> {
+  if (!Number.isInteger(input.channelId) || input.channelId <= 0) {
+    throw new Error("invalid_channel_id");
+  }
+  if (
+    !input.model.trim() ||
+    input.model.length > 128 ||
+    /[\u0000-\u001f\u007f]/.test(input.model)
+  ) {
+    throw new Error("invalid_channel_test_model");
+  }
+  if (!UUID_PATTERN.test(input.credentialRef)) {
+    throw new Error("invalid_credential_reference");
+  }
+  const promptBytes = new TextEncoder().encode(input.prompt).length;
+  if (promptBytes === 0 || promptBytes > 4096) {
+    throw new Error("invalid_trial_prompt");
+  }
+  if (!/^[0-9a-f]{64}$/.test(input.configRevision)) {
+    throw new Error("invalid_config_revision");
+  }
+  const result = await invoke<unknown>("managed_channel_start_trial", {
+    channelId: input.channelId,
+    model: input.model,
+    credentialRef: input.credentialRef,
+    prompt: input.prompt,
+    stream: input.stream,
+    configRevision: input.configRevision,
+    onEvent,
+  });
+  if (
+    !isRecord(result) ||
+    Object.keys(result).sort().join(",") !== "trialId" ||
+    typeof result.trialId !== "string" ||
+    !UUID_PATTERN.test(result.trialId)
+  ) {
+    throw new Error("managed_channel_trial_start_invalid");
+  }
+  return { trialId: result.trialId };
+}
+
+export async function cancelManagedChannelTrial(
+  trialId: string,
+): Promise<boolean> {
+  if (!UUID_PATTERN.test(trialId)) {
+    throw new Error("invalid_trial_id");
+  }
+  const result = await invoke<unknown>("managed_channel_cancel_trial", {
+    trialId,
+  });
+  if (typeof result !== "boolean") {
+    throw new Error("managed_channel_trial_cancel_invalid");
   }
   return result;
 }
