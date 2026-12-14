@@ -1,13 +1,15 @@
 # Convia
 
-Windows desktop workbench for AI gateways, network proxying and local reading — one window instead of several stitched-together clients. This repository is a **development source snapshot**, not an installable release.
+Windows desktop workbench for AI gateways and local document reading, with network proxying retained as a paused product goal. This repository is a **development source snapshot**, not an installable release.
 
 **English** · [简体中文](README_ZH.md) · [繁體中文](README_ZH-TW.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · [Türkçe](README_TR.md) · [Русский](README_RU.md) · [Deutsch](README_DE.md) · [Changelog](CHANGELOG.md)
 
 ## Status
 
 - **Verified:** an independent Windows x64 debug base starts, shows its tray entry, and installs/uninstalls under a temporary account; the document-reader browser module runs on standalone probes.
-- **Not delivered:** a Windows candidate package, managed NewAPI runtime integration, the single-window reader, and any audited welfare check-in connector.
+- **Phase 0:** all four verifier gates passed on 2026-12-09 against one input lock. The plan-level proxy-only takeover and proxy-hit check in P0-4 remains unverified.
+- **Pi preview:** no real Pi traffic run is recorded; `PI-PREVIEW` remains unverified.
+- **Not delivered:** a Windows candidate package, the single-window reader, and any audited welfare check-in connector.
 - **Suspended (2026-12-10):** network proxying and welfare check-in are out of the current scope; their navigation, status and settings entries were removed.
 - Prototypes, screenshots and probe runs are demonstrations, never product acceptance. A missing gate report means `unverified`.
 
@@ -16,8 +18,7 @@ Windows desktop workbench for AI gateways, network proxying and local reading �
 Convia keeps these surfaces in one Tauri window:
 
 - a workbench for AI providers, tokens and usage;
-- proxy state, routing and request attribution (suspended);
-- managed NewAPI lifecycle and diagnostics;
+- archived network proxy state and routing goals (suspended; out of current scope);
 - a document page for local PDF and Markdown reading.
 
 The boundary is one installer, one main window and one tray entry; long-running services are driven by the app, not by a second UI. Deep reading (highlights, notes, excerpts) is suspended: the Zotero Reader transplant was closed on licence grounds, so the PDF page stays read-only and basic. Nothing here uploads documents to the network.

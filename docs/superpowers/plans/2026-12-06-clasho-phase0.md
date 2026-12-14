@@ -1,5 +1,8 @@
 # Clasho 阶段 0：隔离可行性 Implementation Plan
 
+> 2026-12-14 状态：本计划整体归档为历史实验记录。NewAPI 实现、补丁与分发已取消；以下旧任务与放行关系均不适用于当前产品，不再执行，也不作为 Pi 或当前发行依赖。网络功能仍暂停；恢复时另立当前候选计划。当前 Pi 使用本机 AgentGateway 与回环受控假上游独立验证。
+
+
 **Goal:** 在不接管现有系统的前提下，证明托管初始化、同域渠道出站、防重放、Windows 网络恢复四项契约可实现。
 
 **Architecture:** 一个可恢复快照的 Windows x64 虚拟机运行固定版本的托管候选与验证程序；同一专用网络上的受控上游负责记录收到的请求、出口及故障阶段。四项分别出具运行证据，所有门槛通过后才开始 Clasho 的 Pi 产品链。
@@ -13,6 +16,7 @@
 - Clasho 是计划、验证源码和锁定清单的归属；`<legacy-ops-root>` 仅供参考，不建分支、不覆盖已安装程序。
 - 产品边界仍是一个安装包、主窗口、托盘和更新入口；本计划不以同时启动多个旧客户端证明单 App。
 - 仅使用明确授权的实验 VM、隔离数据目录和实验凭证。Windows 系统代理、路由、DNS、提权、强制结束和重启测试只能在该 VM 执行。禁止使用现有 NewAPI、Mihomo、Pi/OMP、订阅或用户数据。
+- 实验 VM 可以运行在操作员当前使用的这台电脑上，不要求第二台实体电脑；宿主机不得充当测试 guest，VM 必须有可回滚快照、独立测试账户和专用私网。
 - 拉取依赖发生在 VM 的准备阶段；运行阶段仅允许实验私网及回环，禁止走真实上游。上游、出口与实验 CA 由实验环境控制；不关闭证书校验、不改变宿主信任或网络策略。
 - 不修改或替换操作员已有的测试策略、运行器和断言。新增验证文件先提交审查，在新用户轮次形成认可的基线；`task_verify` 无检查时仍记未验证，不替换成成功。
 - 实验文件、日志、配置快照和子进程仅按本次运行的所有权标识处理。入库证据只含版本、脱敏标识、状态、计数与耗时；不含凭证、认证头、代理 URL 的认证部分、请求正文或真实配置。
@@ -44,6 +48,7 @@
 | `validation/phase0/lab.py`、`origin.py` | 前者管理自有进程、临时数据和证据写入；后者在实验网络中提供同证书同域的可计数 HTTPS 上游与两个独立出口。 |
 | `validation/phase0/test_bootstrap.py`、`test_egress.py`、`test_no_replay.py`、`test_windows_recovery.py`（后三个同目录） | 各独立验证一项门槛；只读采集结果不可代替观测断言。 |
 | `validation/phase0/network_recovery.ps1` | 阶段 0 的原生恢复候选，独立于实验启动器和 Mihomo，供 P0-4 测量；不是产品安装器或常驻服务。 |
+| `validation/phase0/local_proxy_only_probe.ps1` | 补充的本机代理专测探针：只验证 WinINet 代理设置、系统代理客户端命中和代理回环连通；live 模式仅限同机独立临时 Windows 用户配置或隔离 VM，不改 DNS、路由或 TUN。默认 `self-test` 不访问注册表或网络。 |
 
 证据契约：每项用例记录 `gate`、`case`、`status`（`pass` / `fail` / `blocked`）、`artifact_sha256`、`observations`、`elapsed_ms`；恢复用例另记读回结果与冲突项。输出位于 `CLASHO_P0_ROOT/evidence/<run-id>/`，可审查报告另行脱敏。不完整、缺环境或负对照无效一律不是 `pass`。
 
@@ -83,14 +88,16 @@
 
 ## P0-4：Windows 代理、路由与 DNS 崩溃恢复
 
-**输入／接口：** 授权的Windows VM和快照。`network_recovery.ps1` 提供可检查的 `apply` / `recover` / `inspect` 三个实验动作：接管前记原值与目标值，修改后读回，恢复时逐项比较当前值；报告 `restored`、`conflict`、`pending`。独立恢复进程持锁；登录恢复入口仅在 VM 内配置。
+**输入／接口：** 授权的 Windows VM 和快照。`network_recovery.ps1` 提供可检查的 `apply` / `recover` / `inspect` 三个实验动作：接管前记原值与目标值，修改后读回，恢复时逐项比较当前值；报告 `restored`、`conflict`、`pending`。独立恢复进程持锁；登录恢复入口仅在 VM 内配置。
+
+> **本机补充探针（2026-12-14）：** `local_proxy_only_probe.ps1 -Action self-test` 的 10 项离线检查通过，未访问注册表和网络；这只证明探针的本地拒绝与恢复决策逻辑，不证明系统代理写回、客户端命中或代理连通。另运行同一脚本的 `-Action loopback-test`，使用进程内显式代理。非 AI HTTP 客户端经回环代理到达回环源站，代理和源站各命中 1 次，nonce 匹配。该用例不写系统设置，system_proxy_verified=false。系统默认代理的 live 测量必须在这台电脑上的独立临时 Windows 用户配置或获批隔离 VM 运行，并在开始时读回、结束时恢复和读回。当前执行身份是日常登录用户，没有可用的临时测试用户配置，因此本轮没有运行 live 模式、没有修改代理设置。三个计划级子项分别保持 `unverified`。
 
 - [x] `test_windows_recovery.py` 在 P0-4 中观测测试目的路由、实验 DNS 应答，以及代理/路由/DNS 的恢复读回；`p0-4-tun.json` 记录 `route_via_tun=true`、`dns_before`/`dns_answer`，`p0-4-reboot.json` 记录 `ProxyServer`/`ProxyEnable`、route、DNS 的 `restored` 条目。
-- [ ] **未验证**：非 AI 客户端的独立代理命中，以及“仅系统代理接管”与 TUN 接管的分离观测。当前 P0-4 runner 同时配置代理、DNS、路由；`p0-4-reboot.json` 的连通检查仅为 `direct_tcp`、`route_removed`、`dns_resolution`，没有代理命中。代理设置读回不能代替流量经代理的证据。
+- [ ] P0-4 三项计划级子项仍分别 `unverified`：仅系统代理接管、非 AI 客户端实际命中代理、经代理回环连通。旧 runner 同时配置代理/DNS/路由，只有 `direct_tcp`、`route_removed`、`dns_resolution`，不能证明这些代理子项。使用 `local_proxy_only_probe.ps1` 在同一台电脑的独立临时 Windows 用户配置中逐项实测；若没有可用临时配置，则在获批隔离 VM 实测。每项均须有代理值读回、命中计数和 nonce 响应，并完成原值恢复及读回。风险接受不替代实测，接受后状态仍为 `unverified`。
 - [x] 给实验恢复组件增加改动意图的持久化与读回：在每一个系统写操作之前先记录原值（含未设置）、目标、接口与所有者；进程失效后按值和所有权恢复。内核代写的 TUN 变更必须能在启用前给出可记录、可读回、可恢复的范围；不能准确确认就拒绝接管，记为此候选未通过 TUN 门槛。
 - [x] 分开执行：写前停止、写后确认前结束实验启动器、活动时仅结束启动器、仅结束实验 Mihomo、结束恢复组件后重启 VM、另一测试进程改 DNS 或代理、恢复所需权限不可用。每次用全新数据和原始快照起步；重启用例将用例标识和期望写入实验目录，登录后继续核对，不先还原快照替代产品恢复。
 - [x] 断言：恢复进程检测到失效后，未冲突且有权限的项在 `30 s` 内逐项读回原值并通过 `direct_tcp`、`route_removed`、`dns_resolution` 三项现有检查；重启恢复在允许新接管前完成；外部值保留并标冲突；权限不足保留 `pending`，不显示关闭成功；无关进程始终不停止。无法证明所有权的修改不得盲盖。若 VM 拒绝授权、权限不可得或无法实测 TUN，记录 `blocked`，不转到宿主上重试。
-- [ ] **未验证**：上述“三项连通验证”中的代理命中项。现有恢复检查没有代理命中，不能用 `ProxyEnable`/`ProxyServer` 读回代替。
+
 - [x] 在 VM 运行 `python -m unittest discover -s validation/phase0 -p test_windows_recovery.py -v`；报告重启前后证据。VM 快照只负责实验清场；人工复位和快照回滚都不是恢复组件通过的证据。
 
 ## 阶段 0 放行
@@ -113,5 +120,5 @@
 - [x] 子验证全绿：四项报告指向同一输入锁及对应候选产物；P0-1 候选 exe 哈希与锁一致，P0-2/P0-3 verifier 校验锁哈希。更换后端补丁、网络内核、VM 基线或验证口径时才需重跑受影响门槛。
 - [x] 对每项分开报告通过、失败与未验证，附脱敏证据；产品级未覆盖项已单列，不用 Phase 0 结果冒充。
 - [x] 四个 verifier 均 PASS（P0-4 46/46），可启动下一阶段：[首条 Pi 桌面预览计划](2026-12-07-clasho-pi-desktop-preview.md)——在独立 Pi 配置档实现「建渠道 → 选模型 → Agent 反代 → 请求归因 → 恢复」。启动实施不等于产品放行，也不等于 Phase 0 全项完成。
-- [ ] P0-4 的“仅系统代理接管 + 代理命中”和基于代理命中的连通验证仍未验证：现有 runner 同时配置代理/DNS/路由，检查只有 `direct_tcp`、`route_removed`、`dns_resolution`。需补跑独立 proxy-only 且观测到代理命中，或由操作员明确接受该风险；在此之前 PI-PREVIEW 报告须保留该缺口。
+- [ ] P0-4 的三项计划级子项仍分别 `unverified`：仅系统代理接管、非 AI 客户端实际命中代理、经代理回环连通。现有 runner 同时配置代理/DNS/路由，检查只有 `direct_tcp`、`route_removed`、`dns_resolution`。按 P0-4 补充探针在同机独立临时 Windows 用户配置或获批隔离 VM 完成三项实测；没有临时配置时不得在日常登录用户 档案 live 写入。风险接受不替代实测，接受后的子项仍为 `unverified`。
 - [ ] 许可证/构建风险处置仍开放：NewAPI AGPL-3.0、Mihomo GPL-3.0、Wintun provenance 的产品分发、源码提供义务与可复现构建审查须在发行前完成；该开放项不阻塞 Pi 预览实施，但阻塞产品发行。

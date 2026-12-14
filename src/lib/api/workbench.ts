@@ -1,11 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export const workbenchSections = [
-  "agent",
-  "channels",
-  "documents",
-  "settings",
-] as const;
+export const workbenchSections = ["agent", "documents", "settings"] as const;
 export type WorkbenchSection = (typeof workbenchSections)[number];
 type GatewayReason = "workbench.gatewayReason";
 export type AreaReason = "workbench.documentsReason";

@@ -1,13 +1,13 @@
 # Convia
 
-Windows-Desktop-Arbeitsumgebung für KI-Gateways, Netzwerk-Proxy und lokales Lesen in einem Fenster — statt mehrerer zusammengeflickter Altclients. Dieses Repository ist ein **Quellcode-Schnappschuss der Entwicklung**, keine installierbare Version.
+Windows-Desktop-Arbeitsumgebung für KI-Gateways und lokales Lesen. Netzwerk-Proxy bleibt ein pausiertes Produktziel. Dieses Repository ist ein **Quellcode-Schnappschuss der Entwicklung**, keine installierbare Version.
 
 [English](README.md) · [简体中文](README_ZH.md) · [繁體中文](README_ZH-TW.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · [Türkçe](README_TR.md) · [Русский](README_RU.md) · **Deutsch** · [Änderungsprotokoll](CHANGELOG.md)
 
 ## Stand
 
 - **Belegt:** Eine eigenständige Windows-x64-Debugbasis startet, zeigt den Tray-Eintrag und lässt sich unter einem temporären Konto installieren/deinstallieren; das Browser-Modul des Dokumentenlesers läuft in eigenen Sonden.
-- **Nicht geliefert:** ein Windows-Kandidatenpaket, die Laufzeitintegration des verwalteten NewAPI, ein Leser im selben Fenster sowie ein geprüfter Connector für tägliche Check-ins auf Gemeinwohl-Seiten.
+- **Nicht geliefert:** ein Windows-Kandidatenpaket, ein Leser im selben Fenster sowie ein geprüfter Connector für tägliche Check-ins auf Gemeinwohl-Seiten.
 - **Ausgesetzt (2026-12-10):** Netzwerk-Proxy und Check-ins auf Gemeinwohl-Seiten liegen außerhalb des aktuellen Umfangs; die Einträge in Navigation, Statusleiste und Einstellungen wurden entfernt.
 - Prototypen, Screenshots und Sondenläufe sind Demonstrationen, keine Produktabnahme. Ein Lauf ohne Gate-Bericht gilt als `unverified`.
 
@@ -17,7 +17,6 @@ Convia hält diese Oberflächen in einem Tauri-Fenster:
 
 - eine Werkbank für KI-Anbieter, Tokens und Verbrauch;
 - Proxy-Zustand, Routing und Zuordnung von Anfragen (ausgesetzt);
-- Lebenszyklus und Diagnose des verwalteten NewAPI;
 - eine Dokumentseite für lokales PDF- und Markdown-Lesen.
 
 Die Grenze ist ein Installer, ein Hauptfenster und ein Tray-Eintrag; Dauerdienste steuert die App, eine zweite Oberfläche wird nicht geöffnet. Vertieftes Lesen (Markierungen, Kommentare, Notizen, Auszüge) ist ausgesetzt: Der Zotero-Reader-Port wurde aus Lizenzgründen beendet, daher bleibt die PDF-Seite schlicht und schreibgeschützt. Von hier wird kein Dokument ins Netz hochgeladen.

@@ -5,6 +5,7 @@ mod app_config;
 mod app_store;
 mod app_update;
 mod auto_launch;
+mod chipdeck;
 mod claude_desktop_config;
 mod claude_mcp;
 mod claude_plugin;
@@ -46,11 +47,6 @@ pub mod live;
 #[cfg(target_os = "macos")]
 mod macos_tray_window;
 mod main_window;
-// The managed NewAPI backend is controlled only through explicit Tauri
-// status/start/stop commands; platform-specific supervision lives in the module.
-mod external_newapi;
-#[allow(dead_code)]
-mod managed_newapi;
 mod mcode_config;
 mod mcp;
 pub mod mode;
@@ -499,10 +495,6 @@ pub fn run() {
     {
         builder = builder.manage(agent_workbench::AgentWorkbench::default());
     }
-
-    builder = builder.manage(std::sync::Arc::new(
-        crate::managed_newapi::ManagedBackend::default(),
-    ));
 
     // WebView settings are per-view: apply this to initial and recreated windows,
     // including the lightweight tray panel (#9216), before they are shown.
@@ -1635,6 +1627,7 @@ pub fn run() {
             commands::open_app_config_folder,
             commands::reveal_app_log_file,
             commands::export_workbench_diagnostics,
+            commands::check_chipdeck_candidate,
             commands::read_live_provider_settings,
             commands::get_settings,
             commands::save_settings,
@@ -1830,13 +1823,6 @@ pub fn run() {
             commands::take_startup_attach_failures,
             tray::take_tray_navigation,
             workbench::get_workbench_snapshot,
-            commands::managed_newapi::managed_newapi_status,
-            commands::managed_newapi::managed_newapi_start,
-            commands::managed_newapi::managed_newapi_stop,
-            commands::external_newapi::external_newapi_status,
-            commands::external_newapi::external_newapi_connect,
-            commands::external_newapi::external_newapi_refresh,
-            commands::external_newapi::external_newapi_disconnect,
             #[cfg(target_os = "windows")]
             agent_workbench::agent_workbench_snapshot,
             #[cfg(target_os = "windows")]
@@ -2105,7 +2091,6 @@ pub fn run() {
             document_reader::release_for_window(app_handle);
             #[cfg(target_os = "windows")]
             agent_workbench::request_shutdown(app_handle);
-            shutdown_managed_backend(app_handle);
 
             log::info!("收到用户主动退出请求 (code={code:?})，开始清理...");
             api.prevent_exit();
@@ -2141,7 +2126,6 @@ pub fn run() {
             document_reader::release_for_window(app_handle);
             #[cfg(target_os = "windows")]
             agent_workbench::request_shutdown(app_handle);
-            shutdown_managed_backend(app_handle);
             save_window_state_before_exit(app_handle);
             if !RESTART_REQUESTED.load(Ordering::SeqCst) {
                 cleanup_before_system_exit(app_handle);
@@ -2647,15 +2631,6 @@ fn relaunch_macos_bundle(env: &tauri::Env) {
     match command.spawn() {
         Ok(_) => std::process::exit(0),
         Err(err) => log::warn!("启动 macOS 重启等待进程失败（{err}），回落直接启动"),
-    }
-}
-
-/// Terminate the managed NewAPI child this process owns, if any. External
-/// instances are never touched.
-fn shutdown_managed_backend(app: &tauri::AppHandle) {
-    if let Some(backend) = app.try_state::<std::sync::Arc<crate::managed_newapi::ManagedBackend>>()
-    {
-        backend.shutdown();
     }
 }
 

@@ -334,15 +334,7 @@ export const iconMetadata: Record<string, IconMetadata> = {
     displayName: "CherryIN",
     category: "ai-provider",
     shape: "tile",
-    keywords: [
-      "cherryin",
-      "cherry",
-      "gateway",
-      "relay",
-      "newapi",
-      "claude",
-      "codex",
-    ],
+    keywords: ["cherryin", "cherry", "gateway", "relay", "claude", "codex"],
     defaultColor: "#FB6354",
   },
   claudeapi: {
@@ -626,13 +618,6 @@ export const iconMetadata: Record<string, IconMetadata> = {
     category: "ai-provider",
     keywords: ["nekocode", "neko", "aggregator", "relay", "gateway", "gpt"],
     defaultColor: "#A64BC4",
-  },
-  newapi: {
-    name: "newapi",
-    displayName: "newapi",
-    category: "other",
-    keywords: [],
-    defaultColor: "currentColor",
   },
   notion: {
     name: "notion",

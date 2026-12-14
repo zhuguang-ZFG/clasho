@@ -162,7 +162,7 @@ model = "${model}"
 model_reasoning_effort = "${reasoningEffort}"
 
 [model_providers.custom]
-name = "NewAPI"
+name = "Custom API"
 base_url = "${codexBaseUrl}"
 wire_api = "responses"
 requires_openai_auth = true`;
@@ -404,7 +404,7 @@ requires_openai_auth = true`;
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t("universalProvider.namePlaceholder", {
-                defaultValue: "例如：我的 NewAPI",
+                defaultValue: "例如：我的 API 网关",
               })}
             />
           </div>

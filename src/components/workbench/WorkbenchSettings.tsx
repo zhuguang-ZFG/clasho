@@ -5,12 +5,11 @@ import {
   exportWorkbenchDiagnostics,
   type WorkbenchSnapshot,
 } from "@/lib/api/workbench";
-import { ManagedBackendSettings } from "./ManagedBackendSettings";
+import { ChipDeckSettings } from "@/components/workbench/ChipDeckSettings";
 
 const settingsSectionIds = [
   "general",
   "tools",
-  "backends",
   "external",
   "migration",
   "updates",
@@ -22,13 +21,11 @@ export function WorkbenchSettings({
   desktop,
   snapshot,
   openEditor,
-  onNavigateToAgent,
   onOpenOnboarding,
 }: {
   desktop: boolean;
   snapshot: WorkbenchSnapshot | null;
   openEditor: (kind: "tools" | "preferences") => void;
-  onNavigateToAgent: () => void;
   onOpenOnboarding: () => void;
 }) {
   const { t } = useTranslation();
@@ -57,18 +54,9 @@ export function WorkbenchSettings({
   return (
     <div className="wb-settings">
       {settingsSectionIds.map((id) => {
-        if (id === "backends") {
-          return (
-            <ManagedBackendSettings
-              key={id}
-              desktop={desktop}
-              onNavigateToAgent={onNavigateToAgent}
-            />
-          );
-        }
         const editor =
           id === "general" ? "preferences" : id === "tools" ? "tools" : null;
-        const unavailable = ["external", "updates"].includes(id);
+        const unavailable = id === "updates";
         const titleId = `wb-settings-${id}-title`;
         return (
           <section
@@ -101,6 +89,8 @@ export function WorkbenchSettings({
                   {t(`workbench.${editor}`)} <ArrowRight aria-hidden="true" />
                 </button>
               </>
+            ) : id === "external" ? (
+              <ChipDeckSettings desktop={desktop} />
             ) : id === "migration" ? (
               <>
                 <p>{t("workbench.settingsGroups.migration.reason")}</p>

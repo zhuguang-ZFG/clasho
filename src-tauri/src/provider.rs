@@ -379,15 +379,15 @@ pub struct UsageScript {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "apiKey")]
     pub api_key: Option<String>,
-    /// 用量查询专用的 Base URL（通用和 NewAPI 模板使用）
+    /// 用量查询脚本的可选 Base URL
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "baseUrl")]
     pub base_url: Option<String>,
-    /// 访问令牌（用于需要登录的接口，NewAPI 模板使用）
+    /// 用量查询脚本的可选访问令牌
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "accessToken")]
     pub access_token: Option<String>,
-    /// 用户ID（用于需要用户标识的接口，NewAPI 模板使用）
+    /// 用量查询脚本的可选用户标识
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "userId")]
     pub user_id: Option<String>,
@@ -875,7 +875,7 @@ pub struct UniversalProvider {
     pub id: String,
     /// 供应商名称
     pub name: String,
-    /// 供应商类型（如 "newapi", "custom"）
+    /// 供应商类型（如 "custom"）
     #[serde(rename = "providerType")]
     pub provider_type: String,
     /// 应用启用状态
@@ -1025,7 +1025,7 @@ model = "{model}"
 model_reasoning_effort = "{reasoning_effort}"
 
 [model_providers.custom]
-name = "NewAPI"
+name = "Custom"
 base_url = "{codex_base_url}"
 wire_api = "responses"
 requires_openai_auth = true"#
@@ -1561,7 +1561,7 @@ mod tests {
         let mut universal = UniversalProvider::new(
             "u1".to_string(),
             "Universal".to_string(),
-            "newapi".to_string(),
+            "custom".to_string(),
             "https://api.example.com".to_string(),
             "api-key".to_string(),
         );
@@ -1613,7 +1613,7 @@ mod tests {
         let universal = UniversalProvider::new(
             "u1".to_string(),
             "Universal".to_string(),
-            "newapi".to_string(),
+            "custom".to_string(),
             "https://api.example.com".to_string(),
             "api-key".to_string(),
         );
@@ -1626,7 +1626,7 @@ mod tests {
         let mut universal = UniversalProvider::new(
             "u1".to_string(),
             "Universal".to_string(),
-            "newapi".to_string(),
+            "custom".to_string(),
             "https://api.example.com".to_string(),
             "api-key".to_string(),
         );
@@ -1644,6 +1644,7 @@ mod tests {
             .expect("config toml");
 
         assert!(config.contains("base_url = \"https://api.example.com/v1\""));
+        assert!(config.contains("name = \"Custom\""));
         assert_eq!(
             provider
                 .settings_config
@@ -1658,7 +1659,7 @@ mod tests {
         let mut universal = UniversalProvider::new(
             "u1".to_string(),
             "Universal".to_string(),
-            "newapi".to_string(),
+            "custom".to_string(),
             "https://api.example.com/v1".to_string(),
             "api-key".to_string(),
         );
@@ -1679,7 +1680,7 @@ mod tests {
         let universal = UniversalProvider::new(
             "u1".to_string(),
             "Universal".to_string(),
-            "newapi".to_string(),
+            "custom".to_string(),
             "https://api.example.com".to_string(),
             "api-key".to_string(),
         );
@@ -1692,7 +1693,7 @@ mod tests {
         let mut universal = UniversalProvider::new(
             "u1".to_string(),
             "Universal".to_string(),
-            "newapi".to_string(),
+            "custom".to_string(),
             "https://api.example.com".to_string(),
             "api-key".to_string(),
         );
@@ -1714,7 +1715,7 @@ mod tests {
         let mut universal = UniversalProvider::new(
             "u1".to_string(),
             "Universal".to_string(),
-            "newapi".to_string(),
+            "custom".to_string(),
             "https://api.example.com".to_string(),
             "api-key".to_string(),
         );

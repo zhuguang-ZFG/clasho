@@ -38,7 +38,7 @@ vi.mock("@/components/common/FullScreenPanel", () => ({
 const makeProvider = (id: string, apiKey: string): UniversalProvider => ({
   id,
   name: `Provider ${id}`,
-  providerType: "newapi",
+  providerType: "legacy_gateway",
   baseUrl: "https://api.example.com",
   apiKey,
   apps: { claude: true, codex: true, gemini: true },

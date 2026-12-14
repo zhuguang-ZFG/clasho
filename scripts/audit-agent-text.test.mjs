@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { auditAgentText, collectAgentTextFiles } from "./audit-agent-text.mjs";
-import {
-  archiveManagedNewApiSource,
-  sourceArchiveExcludes,
-} from "./archive-managed-newapi-source.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -38,7 +33,6 @@ test("inventory is bounded to repository agent-facing candidate documents", asyn
     ),
   );
 });
-
 test("document byte counts match canonical LF UTF-8 sizes", async () => {
   const report = await auditAgentText();
   for (const document of report.documents) {
@@ -140,86 +134,5 @@ test("inventory includes ignored agent files but skips vendor trees and user gui
     ]);
   } finally {
     await rm(fixture, { recursive: true, force: true });
-  }
-});
-
-test("per-user MSI installs flat NewAPI files with registry key path and folder cleanup", async () => {
-  const config = JSON.parse(
-    await readFile(
-      resolve(root, "src-tauri/tauri.windows-x64.conf.json"),
-      "utf8",
-    ),
-  );
-  assert.equal(config.bundle.resources, undefined);
-  assert.deepEqual(config.bundle.windows.wix.fragmentPaths, [
-    "wix/newapi-resources.wxs",
-  ]);
-  assert.deepEqual(config.bundle.windows.wix.componentRefs, [
-    "NewApiManifest",
-    "NewApiExecutable",
-    "NewApiSourceArchive",
-    "NewApiManagedPatch",
-    "NewApiResourceDirectoryCleanup",
-  ]);
-
-  const wix = await readFile(
-    resolve(root, "src-tauri/wix/newapi-resources.wxs"),
-    "utf8",
-  );
-  assert.equal(
-    (wix.match(/Source="\$\(sys\.SOURCEFILEDIR\)/g) ?? []).length,
-    4,
-  );
-  assert.equal((wix.match(/KeyPath="yes"/g) ?? []).length, 5);
-  assert.match(wix, /RegistryKey Root="HKCU"/);
-  assert.match(wix, /RemoveFolder[^>]+Directory="NewApiResourceDirectory"/);
-});
-
-test("NewAPI source archives exclude generated dependency and build trees", async (t) => {
-  const fixture = await mkdtemp(join(tmpdir(), "newapi-source-archive-"));
-  t.after(() => rm(fixture, { recursive: true, force: true }));
-  const source = join(fixture, "source");
-  const archive = join(fixture, "newapi-source.tar.gz");
-  const included = [
-    "LICENSE",
-    "NOTICE",
-    "THIRD-PARTY-LICENSES.md",
-    "go.mod",
-    "BUILD-MANAGED-NEWAPI.ps1",
-    "main.go",
-  ];
-  const excluded = [
-    ".git/config",
-    "web/node_modules/pkg/index.js",
-    "electron/node_modules/pkg/index.js",
-    "web/dist/index.html",
-    "electron/dist/index.html",
-  ];
-  for (const file of [...included, ...excluded]) {
-    const target = join(source, file);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, file, "utf8");
-  }
-
-  assert.deepEqual(
-    [
-      ...new Set(sourceArchiveExcludes.map((pattern) => pattern.split("/")[1])),
-    ].sort(),
-    [".git", "electron", "web"],
-  );
-  await archiveManagedNewApiSource(source, archive);
-  const entries = execFileSync("tar", ["-tzf", archive], {
-    encoding: "utf8",
-  })
-    .split(/\r?\n/)
-    .filter(Boolean);
-  for (const file of included) {
-    assert.ok(entries.includes(`./${file}`), `archive must include ${file}`);
-  }
-  for (const file of excluded) {
-    assert.ok(
-      !entries.includes(`./${file}`),
-      `archive must exclude generated file ${file}`,
-    );
   }
 });

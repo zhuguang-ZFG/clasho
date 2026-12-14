@@ -33,7 +33,7 @@ function renderDialog(onDone = vi.fn().mockResolvedValue(undefined)) {
 }
 
 describe("first-run setup", () => {
-  it("shows three starts and leaves unavailable actions disabled with a reason", () => {
+  it("shows the read-only preview and keeps import disabled with a reason", () => {
     renderDialog();
 
     expect(
@@ -41,33 +41,18 @@ describe("first-run setup", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: "workbench.onboarding.newUnavailable",
+        name: "workbench.onboarding.previewAction",
       }),
-    ).toBeDisabled();
+    ).toBeEnabled();
     expect(
       screen.getByRole("button", {
         name: "workbench.onboarding.applyUnavailable",
       }),
     ).toBeDisabled();
     expect(
-      screen.getByText("workbench.onboarding.newReason"),
-    ).toBeInTheDocument();
-    expect(
       screen.getByText("workbench.onboarding.applyReason"),
     ).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalled();
-  });
-
-  it("routes existing NewAPI users to backend settings after recording setup", async () => {
-    const onDone = renderDialog();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "workbench.onboarding.existingAction",
-      }),
-    );
-
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("backends"));
   });
 
   it("previews exported SQL counts without offering an import action", async () => {

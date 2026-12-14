@@ -79,7 +79,7 @@ mod tests {
             (Some("github_copilot"), Some(ProviderKind::GitHubCopilot)),
             (Some("codex_oauth"), Some(ProviderKind::CodexOAuth)),
             (Some("xai_oauth"), Some(ProviderKind::XaiOAuth)),
-            (Some("newapi"), None),
+            (Some("custom"), None),
             (None, None),
         ];
         for (provider_type, expected) in cases {
@@ -93,7 +93,7 @@ mod tests {
         let legacy = provider(None, env_url("https://api.githubcopilot.com"));
         assert_eq!(ProviderKind::of(&legacy), Some(ProviderKind::GitHubCopilot));
 
-        let other_type = provider(Some("newapi"), env_url("https://api.githubcopilot.com"));
+        let other_type = provider(Some("custom"), env_url("https://api.githubcopilot.com"));
         assert_eq!(
             ProviderKind::of(&other_type),
             Some(ProviderKind::GitHubCopilot)

@@ -15,20 +15,16 @@ import {
 } from "@/lib/api/onboarding";
 import "./onboarding.css";
 
-type Destination = "backends" | undefined;
-
 /**
- * First-run setup with three explicit starts. Creating a managed backend and
- * applying an import are not available in this build; those actions stay
- * disabled with a reason instead of pretending to succeed. The legacy SQL
- * preview reads an exported dump only and never writes the live database.
+ * First-run setup with a read-only legacy SQL preview. The preview reads an
+ * exported dump only and never writes the live database.
  */
 export function OnboardingDialog({
   open,
   onDone,
 }: {
   open: boolean;
-  onDone: (destination?: Destination) => Promise<void>;
+  onDone: () => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<LegacyImportPreview | null>(null);
@@ -56,11 +52,11 @@ export function OnboardingDialog({
     }
   };
 
-  const finish = async (destination?: Destination) => {
+  const finish = async () => {
     setSaving(true);
     setErrorKey(null);
     try {
-      await onDone(destination);
+      await onDone();
     } catch {
       setErrorKey("workbench.onboarding.saveFailed");
     } finally {
@@ -85,35 +81,6 @@ export function OnboardingDialog({
 
         <div className="wb-onboarding-body">
           <div className="wb-onboarding-options">
-            <section className="wb-onboarding-option">
-              <h3>{t("workbench.onboarding.newTitle")}</h3>
-              <p>{t("workbench.onboarding.newBody")}</p>
-              <button
-                type="button"
-                className="wb-action"
-                disabled
-                aria-describedby="wb-onboarding-new-reason"
-              >
-                {t("workbench.onboarding.newUnavailable")}
-              </button>
-              <p id="wb-onboarding-new-reason">
-                {t("workbench.onboarding.newReason")}
-              </p>
-            </section>
-
-            <section className="wb-onboarding-option">
-              <h3>{t("workbench.onboarding.existingTitle")}</h3>
-              <p>{t("workbench.onboarding.existingBody")}</p>
-              <button
-                type="button"
-                className="wb-action"
-                disabled={saving}
-                onClick={() => void finish("backends")}
-              >
-                {t("workbench.onboarding.existingAction")}
-              </button>
-            </section>
-
             <section className="wb-onboarding-option">
               <h3>{t("workbench.onboarding.previewTitle")}</h3>
               <p>{t("workbench.onboarding.previewBody")}</p>

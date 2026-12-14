@@ -69,7 +69,7 @@ struct NavigationEntry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Navigation {
-    sections: [NavigationEntry; 4],
+    sections: [NavigationEntry; 3],
     active_section: &'static str,
     settings_section: Option<&'static str>,
 }
@@ -125,7 +125,6 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
     };
     let sections = [
         ("agent", "workbench.agent", None),
-        ("channels", "workbench.channels", None),
         (
             "documents",
             "workbench.documents",
@@ -420,5 +419,12 @@ mod tests {
         assert_eq!(app["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(app["license"], env!("CARGO_PKG_LICENSE"));
         assert_eq!(app["channel"], SNAPSHOT.app.channel);
+        let section_ids = value["navigation"]["sections"]
+            .as_array()
+            .expect("navigation sections are an array")
+            .iter()
+            .map(|section| section["id"].as_str().expect("section id is a string"))
+            .collect::<Vec<_>>();
+        assert_eq!(section_ids, ["agent", "documents", "settings"]);
     }
 }

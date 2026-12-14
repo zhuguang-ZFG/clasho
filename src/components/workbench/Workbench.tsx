@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   ChevronRight,
   CircleMinus,
-  Database,
   FileText,
   Route,
   Settings2,
@@ -37,11 +36,9 @@ import { usePiCurrentState } from "@/lib/query/pi";
 import { useSettingsQuery } from "@/lib/query/settings";
 import { markClashoOnboardingSeen } from "@/lib/api/onboarding";
 import { isTextEditableTarget } from "@/utils/domUtils";
-import { ChannelsPane } from "./ChannelsPane";
 import { OnboardingDialog } from "./OnboardingDialog";
 import { ReaderPane, type LeaveReader } from "./ReaderPane";
 import { WorkbenchSettings } from "./WorkbenchSettings";
-import { ManagedBackendCard } from "./ManagedBackendCard";
 import { PiTakeoverCard } from "./PiTakeoverCard";
 import "./workbench.css";
 
@@ -50,7 +47,6 @@ const AgentWorkbenchPane = lazy(() => import("./AgentWorkbenchPane"));
 
 const areaIcons = {
   agent: Terminal,
-  channels: Database,
   documents: FileText,
   settings: Settings2,
 } satisfies Record<Area, typeof Terminal>;
@@ -137,14 +133,11 @@ export function Workbench({
     else commit();
   };
 
-  const completeOnboarding = async (destination?: "backends") => {
+  const completeOnboarding = async () => {
     await markClashoOnboardingSeen();
     setOnboardingOpen(false);
     setOnboardingDismissed(true);
-    // The flag is already persisted; a failed settings refresh must not keep
-    // the completed setup open or block the requested destination.
     void settingsQuery.refetch().catch(() => undefined);
-    if (destination === "backends") navigate("settings");
   };
 
   useEffect(() => {
@@ -444,7 +437,6 @@ export function Workbench({
                 <AgentWorkbenchPane />
               </Suspense>
             )}
-            {area === "agent" && <ManagedBackendCard desktop={desktop} />}
             {area === "agent" && agent === "pi" && (
               <PiTakeoverCard desktop={desktop} />
             )}
@@ -533,12 +525,6 @@ export function Workbench({
                 </section>
               </div>
             )}
-            {area === "channels" && (
-              <ChannelsPane
-                desktop={desktop}
-                onNavigateSettings={() => navigate("settings")}
-              />
-            )}
             {area === "settings" && (
               <>
                 <button
@@ -558,7 +544,6 @@ export function Workbench({
                   desktop={desktop}
                   snapshot={snapshot}
                   openEditor={(kind) => navigate("settings", { kind })}
-                  onNavigateToAgent={() => navigate("agent")}
                   onOpenOnboarding={() => setOnboardingOpen(true)}
                 />
               </>
@@ -566,24 +551,21 @@ export function Workbench({
             {showReader && (
               <ReaderPane geometryEpoch={readerEpoch} leave={leaveReader} />
             )}
-            {area !== "agent" &&
-              area !== "settings" &&
-              area !== "channels" &&
-              !showReader && (
-                <section className="wb-card wb-status-card">
-                  <h2>
-                    <CircleMinus aria-hidden="true" />{" "}
-                    {activeSection?.reason
-                      ? t("workbench.unavailable")
-                      : stateLabel}
-                  </h2>
-                  <p>
-                    {activeSection?.reason
-                      ? t(activeSection.reason)
-                      : missingSnapshotReason}
-                  </p>
-                </section>
-              )}
+            {area !== "agent" && area !== "settings" && !showReader && (
+              <section className="wb-card wb-status-card">
+                <h2>
+                  <CircleMinus aria-hidden="true" />{" "}
+                  {activeSection?.reason
+                    ? t("workbench.unavailable")
+                    : stateLabel}
+                </h2>
+                <p>
+                  {activeSection?.reason
+                    ? t(activeSection.reason)
+                    : missingSnapshotReason}
+                </p>
+              </section>
+            )}
           </div>
         </main>
       )}
