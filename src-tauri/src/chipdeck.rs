@@ -817,8 +817,8 @@ mod tests {
                 ];
                 Command::new(executable)
                     .args(child_args)
-                    .spawn()
-                    .expect("spawn descendant fixture");
+                    .status()
+                    .expect("run descendant fixture");
                 // Keep the parent alive so the bounded runner reaches its main
                 // child.try_wait deadline and must terminate the entire job.
                 std::thread::sleep(Duration::from_secs(10));

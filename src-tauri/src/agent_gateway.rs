@@ -1949,10 +1949,12 @@ mod tests {
         }
     }
 
+    type PiToolRequest = (Option<String>, Value);
+
     struct PiToolSmokeUpstream {
         addr: SocketAddr,
         count: Arc<AtomicUsize>,
-        requests: Arc<Mutex<Vec<(Option<String>, Value)>>>,
+        requests: Arc<Mutex<Vec<PiToolRequest>>>,
     }
 
     async fn spawn_pi_tool_smoke_upstream(fixture_path: String) -> PiToolSmokeUpstream {

@@ -212,7 +212,7 @@ pub fn pi_takeover_restore(profile_id: String) -> Result<PiTakeoverStatus, Strin
     restore_at(&crate::config::get_app_config_dir(), &profile_id).map_err(|error| error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "windows"))]
 pub(crate) fn preview_at_for_test(
     config_root: &Path,
     request: PiTakeoverPreviewRequest,
@@ -220,7 +220,7 @@ pub(crate) fn preview_at_for_test(
     preview_at(config_root, request).map_err(|error| error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "windows"))]
 pub(crate) fn apply_at_for_test(
     config_root: &Path,
     profile_id: &str,
@@ -229,7 +229,7 @@ pub(crate) fn apply_at_for_test(
     apply_at(config_root, profile_id, preview_id).map_err(|error| error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "windows"))]
 pub(crate) fn restore_at_for_test(
     config_root: &Path,
     profile_id: &str,
