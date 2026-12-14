@@ -1624,11 +1624,15 @@ fn error_response_with_type(
 mod tests {
     use super::*;
     use axum::{extract::State as AxumState, routing::post as axum_post, Json, Router};
+    #[cfg(windows)]
+    use std::path::Path;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     };
     use tempfile::tempdir;
+    #[cfg(windows)]
+    use tokio::process::Command;
 
     struct Upstream {
         addr: SocketAddr,
@@ -1697,6 +1701,21 @@ mod tests {
         count: Arc<AtomicUsize>,
     }
 
+    struct PiSmokeUpstream {
+        addr: SocketAddr,
+        count: Arc<AtomicUsize>,
+        request_id: Arc<Mutex<Option<String>>>,
+        request_body: Arc<Mutex<Option<Value>>>,
+    }
+
+    struct NotifyOnDrop(Arc<tokio::sync::Notify>);
+
+    impl Drop for NotifyOnDrop {
+        fn drop(&mut self) {
+            self.0.notify_one();
+        }
+    }
+
     /// Sends each frame as a separate body chunk, optionally leaving the
     /// response open forever after the last frame.
     async fn spawn_chunked_upstream(
@@ -1744,6 +1763,381 @@ mod tests {
             let _ = axum::serve(listener, app).await;
         });
         ChunkedUpstream { addr, count }
+    }
+
+    async fn spawn_cancellable_upstream() -> (ChunkedUpstream, Arc<tokio::sync::Notify>) {
+        const FIRST_EVENT: &str = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n";
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let count_for_route = count.clone();
+        let upstream_body_dropped = Arc::new(tokio::sync::Notify::new());
+        let dropped_for_route = upstream_body_dropped.clone();
+        let app = Router::new()
+            .route(
+                "/v1/chat/completions",
+                axum_post(move |Json(_body): Json<Value>| {
+                    let count = count_for_route.clone();
+                    let dropped = dropped_for_route.clone();
+                    async move {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        let guard = NotifyOnDrop(dropped);
+                        let mut sent = false;
+                        let stream = futures::stream::poll_fn(move |_cx| {
+                            let _keep_guard_until_stream_drop = &guard;
+                            if sent {
+                                std::task::Poll::Pending
+                            } else {
+                                sent = true;
+                                std::task::Poll::Ready(Some(Ok::<Bytes, io::Error>(
+                                    Bytes::from_static(FIRST_EVENT.as_bytes()),
+                                )))
+                            }
+                        });
+                        let mut response = Response::new(Body::from_stream(stream));
+                        response.headers_mut().insert(
+                            header::CONTENT_TYPE,
+                            HeaderValue::from_static("text/event-stream"),
+                        );
+                        response.headers_mut().insert(
+                            "x-oneapi-request-id",
+                            HeaderValue::from_static("backend-cancellable"),
+                        );
+                        response
+                    }
+                }),
+            )
+            .with_state(());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (ChunkedUpstream { addr, count }, upstream_body_dropped)
+    }
+
+    async fn spawn_pi_smoke_upstream() -> PiSmokeUpstream {
+        const STREAMING_RESPONSE: &str = concat!(
+            "data: {\"id\":\"local-pi-smoke\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"clasho-chat\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}]}\n\n",
+            "data: {\"id\":\"local-pi-smoke\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"clasho-chat\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"LOCAL_PI_SMOKE_OK\"},\"finish_reason\":null}]}\n\n",
+            "data: {\"id\":\"local-pi-smoke\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"clasho-chat\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let request_id = Arc::new(Mutex::new(None));
+        let request_body = Arc::new(Mutex::new(None));
+        let count_for_route = count.clone();
+        let request_id_for_route = request_id.clone();
+        let request_body_for_route = request_body.clone();
+        let app = Router::new()
+            .route(
+                "/v1/chat/completions",
+                axum_post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                    let count = count_for_route.clone();
+                    let request_id = request_id_for_route.clone();
+                    let request_body = request_body_for_route.clone();
+                    async move {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        *request_id.lock().unwrap() = headers
+                            .get(REQUEST_ID_HEADER)
+                            .and_then(|value| value.to_str().ok())
+                            .map(str::to_owned);
+                        *request_body.lock().unwrap() = Some(body.clone());
+                        if body["stream"] == true {
+                            let mut response = Response::new(Body::from(STREAMING_RESPONSE));
+                            response.headers_mut().insert(
+                                header::CONTENT_TYPE,
+                                HeaderValue::from_static("text/event-stream"),
+                            );
+                            response
+                        } else {
+                            (
+                                StatusCode::OK,
+                                axum::Json(json!({
+                                    "id": "local-pi-smoke",
+                                    "object": "chat.completion",
+                                    "created": 1,
+                                    "model": "clasho-chat",
+                                    "choices": [{
+                                        "index": 0,
+                                        "message": {"role": "assistant", "content": "LOCAL_PI_SMOKE_OK"},
+                                        "finish_reason": "stop"
+                                    }],
+                                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+                                })),
+                            )
+                                .into_response()
+                        }
+                    }
+                }),
+            )
+            .with_state(());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        PiSmokeUpstream {
+            addr,
+            count,
+            request_id,
+            request_body,
+        }
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum PiFailure {
+        RateLimit,
+        BeforeEvent,
+        AfterEvent,
+    }
+
+    async fn spawn_pi_failure_smoke_upstream(failure: PiFailure) -> PiSmokeUpstream {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let request_id = Arc::new(Mutex::new(None));
+        let request_body = Arc::new(Mutex::new(None));
+        let count_for_route = count.clone();
+        let request_id_for_route = request_id.clone();
+        let request_body_for_route = request_body.clone();
+        let app = Router::new()
+            .route(
+                "/v1/chat/completions",
+                axum_post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                    let count = count_for_route.clone();
+                    let request_id = request_id_for_route.clone();
+                    let request_body = request_body_for_route.clone();
+                    async move {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        *request_id.lock().unwrap() = headers
+                            .get(REQUEST_ID_HEADER)
+                            .and_then(|value| value.to_str().ok())
+                            .map(str::to_owned);
+                        *request_body.lock().unwrap() = Some(body);
+                        if failure != PiFailure::RateLimit {
+                            let frames = (failure == PiFailure::AfterEvent).then_some(
+                                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"PARTIAL\"},\"finish_reason\":null}]}\n\n"
+                            );
+                            let body = futures::stream::iter(frames.map(Ok::<_, io::Error>))
+                                .chain(futures::stream::once(async {
+                                    tokio::time::sleep(Duration::from_millis(250)).await;
+                                    Err(io::Error::from(io::ErrorKind::UnexpectedEof))
+                                }));
+                            return Response::builder().header(header::CONTENT_TYPE, "text/event-stream").body(Body::from_stream(body)).unwrap();
+                        }
+                        (
+                            StatusCode::TOO_MANY_REQUESTS,
+                            axum::Json(json!({
+                                "error": {
+                                    "message": "LOCAL_PI_SYNTHETIC_RATE_LIMIT",
+                                    "type": "rate_limit_error",
+                                    "code": "local_fixture_rate_limit"
+                                }
+                            })),
+                        ).into_response()
+                    }
+                }),
+            )
+            .with_state(());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        PiSmokeUpstream {
+            addr,
+            count,
+            request_id,
+            request_body,
+        }
+    }
+
+    type PiToolRequest = (Option<String>, Value);
+
+    struct PiToolSmokeUpstream {
+        addr: SocketAddr,
+        count: Arc<AtomicUsize>,
+        requests: Arc<Mutex<Vec<PiToolRequest>>>,
+    }
+
+    async fn spawn_pi_tool_smoke_upstream(fixture_path: String) -> PiToolSmokeUpstream {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let count_for_route = count.clone();
+        let requests_for_route = requests.clone();
+        let app = Router::new()
+            .route(
+                "/v1/chat/completions",
+                axum_post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                    let attempt = count_for_route.fetch_add(1, Ordering::SeqCst);
+                    let requests = requests_for_route.clone();
+                    let fixture_path = fixture_path.clone();
+                    async move {
+                        let request_id = headers
+                            .get(REQUEST_ID_HEADER)
+                            .and_then(|value| value.to_str().ok())
+                            .map(str::to_owned);
+                        requests.lock().unwrap().push((request_id, body));
+
+                        let body = if attempt == 0 {
+                            let arguments =
+                                serde_json::to_string(&json!({"path": fixture_path})).unwrap();
+                            let call = json!({
+                                "id": "local-pi-tool-call",
+                                "object": "chat.completion.chunk",
+                                "created": 1,
+                                "model": "clasho-chat",
+                                "choices": [{
+                                    "index": 0,
+                                    "delta": {
+                                        "role": "assistant",
+                                        "tool_calls": [{
+                                            "index": 0,
+                                            "id": "call_local_fixture_read",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "read",
+                                                "arguments": arguments
+                                            }
+                                        }]
+                                    },
+                                    "finish_reason": null
+                                }]
+                            });
+                            let finished = json!({
+                                "id": "local-pi-tool-call",
+                                "object": "chat.completion.chunk",
+                                "created": 1,
+                                "model": "clasho-chat",
+                                "choices": [{
+                                    "index": 0,
+                                    "delta": {},
+                                    "finish_reason": "tool_calls"
+                                }]
+                            });
+                            format!(
+                                "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+                                serde_json::to_string(&call).unwrap(),
+                                serde_json::to_string(&finished).unwrap(),
+                            )
+                        } else {
+                            let role = json!({
+                                "id": "local-pi-tool-result",
+                                "object": "chat.completion.chunk",
+                                "created": 2,
+                                "model": "clasho-chat",
+                                "choices": [{
+                                    "index": 0,
+                                    "delta": {"role": "assistant"},
+                                    "finish_reason": null
+                                }]
+                            });
+                            let content = json!({
+                                "id": "local-pi-tool-result",
+                                "object": "chat.completion.chunk",
+                                "created": 2,
+                                "model": "clasho-chat",
+                                "choices": [{
+                                    "index": 0,
+                                    "delta": {"content": "LOCAL_PI_TOOL_RESULT_OK"},
+                                    "finish_reason": null
+                                }]
+                            });
+                            let finished = json!({
+                                "id": "local-pi-tool-result",
+                                "object": "chat.completion.chunk",
+                                "created": 2,
+                                "model": "clasho-chat",
+                                "choices": [{
+                                    "index": 0,
+                                    "delta": {},
+                                    "finish_reason": "stop"
+                                }]
+                            });
+                            format!(
+                                "data: {}\n\ndata: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+                                serde_json::to_string(&role).unwrap(),
+                                serde_json::to_string(&content).unwrap(),
+                                serde_json::to_string(&finished).unwrap(),
+                            )
+                        };
+
+                        let mut response = Response::new(Body::from(body));
+                        response.headers_mut().insert(
+                            header::CONTENT_TYPE,
+                            HeaderValue::from_static("text/event-stream"),
+                        );
+                        response
+                    }
+                }),
+            )
+            .with_state(());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        PiToolSmokeUpstream {
+            addr,
+            count,
+            requests,
+        }
+    }
+
+    #[cfg(windows)]
+    fn pi_command(cli_path: &Path, args: &[&str]) -> Command {
+        let is_script = cli_path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
+            });
+        if !is_script {
+            let mut command = Command::new(cli_path);
+            command.args(args);
+            return command;
+        }
+
+        // Invoke Pi's JavaScript launcher directly through Node instead of
+        // shelling out through cmd.exe; this preserves argument boundaries.
+        let launcher = cli_path
+            .parent()
+            .expect("Pi command shim has a parent directory")
+            .join("pi-launcher.js");
+        assert!(launcher.is_file(), "Pi command shim has pi-launcher.js");
+        let mut command = Command::new("node");
+        command.arg(launcher).args(args);
+        command
+    }
+
+    #[cfg(windows)]
+    fn isolate_pi_process(command: &mut Command, data_dir: &Path, profile_dir: &Path, key: &str) {
+        command.env_clear();
+        if let Some(path) = std::env::var_os("PATH") {
+            command.env("PATH", path);
+        }
+        if let Some(system_root) = std::env::var_os("SystemRoot") {
+            command.env("SystemRoot", &system_root).env(
+                "COMSPEC",
+                PathBuf::from(&system_root).join("System32/cmd.exe"),
+            );
+        }
+        if let Some(temp) = std::env::var_os("TEMP") {
+            command.env("TEMP", temp);
+        }
+        if let Some(tmp) = std::env::var_os("TMP") {
+            command.env("TMP", tmp);
+        }
+        command
+            .env("PI_CODING_AGENT_DIR", data_dir)
+            .env("CLASHO_CALLER_KEY", key)
+            .env("HOME", profile_dir)
+            .env("USERPROFILE", profile_dir)
+            .env("APPDATA", profile_dir.join("AppData/Roaming"))
+            .env("LOCALAPPDATA", profile_dir.join("AppData/Local"))
+            .env("XDG_CONFIG_HOME", profile_dir.join(".config"))
+            .env("XDG_DATA_HOME", profile_dir.join(".local/share"))
+            .env("XDG_CACHE_HOME", profile_dir.join(".cache"))
+            .env("NO_COLOR", "1")
+            .current_dir(profile_dir);
+        command.kill_on_drop(true);
     }
 
     /// Accepts and reads the full request, then never sends response headers.
@@ -2345,9 +2739,15 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+        let response_request_id = response
+            .headers()
+            .get(REQUEST_ID_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .expect("response request id");
         let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
         let text = fs::read_to_string(path).unwrap();
         let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
+        assert_eq!(last["requestId"], response_request_id);
         assert_eq!(last["phase"], "result");
         assert_eq!(last["outcome"], "forwarded");
         assert_eq!(last["attemptCount"], 1);
@@ -2358,6 +2758,57 @@ mod tests {
         assert!(last["upstreamModelId"].is_null());
         assert!(last["backendRequestId"].is_null());
         assert!(last["upstreamRequestId"].is_null());
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_delivered_sse_stream_records_terminal_evidence_once() {
+        let (upstream, upstream_body_dropped) = spawn_cancellable_upstream().await;
+        let temp = tempdir().unwrap();
+        let evidence_root = temp.path().join("evidence");
+        let gateway = AgentGateway::start(config(upstream.addr, &evidence_root), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let mut response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"model": "clasho-chat", "messages": [], "stream": true}))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let request_id = response
+            .headers()
+            .get(REQUEST_ID_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .expect("response request id")
+            .to_owned();
+        let first_event = response.chunk().await.unwrap().expect("first SSE event");
+        assert!(String::from_utf8_lossy(&first_event).contains("Hi"));
+
+        drop(response);
+        tokio::time::timeout(Duration::from_secs(2), upstream_body_dropped.notified())
+            .await
+            .expect("cancelling the client response drops the upstream body");
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+
+        let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let text = fs::read_to_string(path).unwrap();
+        let rows = text
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>();
+        let terminal_rows = rows
+            .iter()
+            .filter(|row| row["outcome"] == "client_cancelled")
+            .collect::<Vec<_>>();
+        assert_eq!(terminal_rows.len(), 1);
+        let terminal = terminal_rows[0];
+        assert_eq!(terminal["requestId"], request_id);
+        assert_eq!(terminal["outcome"], "client_cancelled");
+        assert_eq!(terminal["delivery"], "cancelled");
+        assert_eq!(terminal["attemptCount"], 1);
     }
 
     #[tokio::test]
@@ -2399,6 +2850,781 @@ mod tests {
         .err()
         .expect("port conflict");
         assert_eq!(error, GatewayError::PortConflict);
+    }
+
+    /// Local Pi CLI smoke only; this does not qualify the locked PI 1.8.0
+    /// candidate or satisfy PI-PREVIEW acceptance. On Windows, run with:
+    /// `$env:CLASHO_PI_CLI='C:\path\to\pi.cmd'; cargo test --manifest-path src-tauri/Cargo.toml --lib agent_gateway::tests::installed_pi_cli_110_routes_through_local_gateway -- --ignored --exact --nocapture`
+    /// It uses a fresh PI_CODING_AGENT_DIR and temporary profile, and never
+    /// reads or writes the operator's `~/.pi/agent` data.
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "local Pi CLI smoke; set CLASHO_PI_CLI and rerun with -- --ignored"]
+    async fn installed_pi_cli_110_routes_through_local_gateway() {
+        const EXPECTED_VERSION: &str = "1.10.0";
+        const PROMPT: &str = "Reply exactly LOCAL_PI_SMOKE_OK.";
+        let cli_path = std::env::var_os("CLASHO_PI_CLI")
+            .map(PathBuf::from)
+            .expect("set CLASHO_PI_CLI to the installed local Pi executable or pi.cmd");
+        assert!(
+            cli_path.is_file(),
+            "CLASHO_PI_CLI must point to a local file"
+        );
+        let temp = tempdir().unwrap();
+        let profile_dir = temp.path().join("isolated-profile");
+        let agent_dir = temp.path().join("pi-agent");
+        let evidence_root = temp.path().join("evidence");
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::create_dir_all(&agent_dir).unwrap();
+
+        let upstream = spawn_pi_smoke_upstream().await;
+        let gateway = AgentGateway::start(config(upstream.addr, &evidence_root), "127.0.0.1:0")
+            .await
+            .unwrap();
+        assert!(gateway.base_url().starts_with("http://127.0.0.1:"));
+        let key = gateway.issue(grant()).unwrap();
+        let caller_key = key.secret().to_owned();
+        let models = json!({
+            "providers": {
+                "clasho": {
+                    "baseUrl": format!("{}/v1", gateway.base_url()),
+                    "apiKey": "$CLASHO_CALLER_KEY",
+                    "api": "openai-completions",
+                    "models": [{
+                        "id": "clasho-chat",
+                        "name": "Clasho local Pi smoke",
+                        "contextWindow": 8192,
+                        "maxTokens": 64
+                    }]
+                }
+            }
+        });
+        let models_path = agent_dir.join("models.json");
+        std::fs::write(&models_path, serde_json::to_vec_pretty(&models).unwrap()).unwrap();
+        let settings_path = agent_dir.join("settings.json");
+        std::fs::write(
+            &settings_path,
+            serde_json::to_vec(&json!({
+                "retry": {
+                    "enabled": false,
+                    "maxRetries": 0,
+                    "provider": {"maxRetries": 0}
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let models_text = std::fs::read_to_string(&models_path).unwrap();
+        assert!(models_text.contains("$CLASHO_CALLER_KEY"));
+        assert!(!models_text.contains(&caller_key));
+
+        let mut version_command = pi_command(&cli_path, &["--version"]);
+        isolate_pi_process(&mut version_command, &agent_dir, &profile_dir, &caller_key);
+        let version_output =
+            tokio::time::timeout(Duration::from_secs(20), version_command.output())
+                .await
+                .expect("Pi version command timed out")
+                .expect("Pi version command failed to start");
+        assert!(
+            version_output.status.success(),
+            "Pi --version failed: {}",
+            String::from_utf8_lossy(&version_output.stderr)
+        );
+        let version_text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&version_output.stdout),
+            String::from_utf8_lossy(&version_output.stderr)
+        );
+        assert!(
+            version_text.contains(EXPECTED_VERSION),
+            "local smoke expects Pi {EXPECTED_VERSION}"
+        );
+
+        let mut command = pi_command(
+            &cli_path,
+            &["--print", "--model", "clasho/clasho-chat", PROMPT],
+        );
+        isolate_pi_process(&mut command, &agent_dir, &profile_dir, &caller_key);
+        let output = tokio::time::timeout(Duration::from_secs(90), command.output())
+            .await
+            .expect("Pi request timed out")
+            .expect("Pi command failed to start");
+        assert!(output.status.success(), "Pi --print command failed");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("LOCAL_PI_SMOKE_OK"),
+            "Pi did not print the fake upstream answer"
+        );
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+
+        let request_id = upstream
+            .request_id
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("fake upstream captured the gateway request id");
+        let request_body = upstream
+            .request_body
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("fake upstream captured the Pi request");
+        assert_eq!(request_body["model"], "clasho-chat");
+        assert!(request_body.to_string().contains(PROMPT));
+
+        let evidence_path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let evidence = std::fs::read_to_string(evidence_path).unwrap();
+        let rows = evidence
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|row| row["requestId"] == request_id)
+            .collect::<Vec<_>>();
+        let intents = rows
+            .iter()
+            .filter(|row| row["phase"] == "intent")
+            .collect::<Vec<_>>();
+        let forwarded = rows
+            .iter()
+            .filter(|row| row["outcome"] == "forwarded")
+            .collect::<Vec<_>>();
+        assert_eq!(intents.len(), 1);
+        assert_eq!(forwarded.len(), 1);
+        assert_eq!(intents[0]["attemptCount"], 1);
+        assert_eq!(forwarded[0]["requestedModel"], "clasho-chat");
+        assert_eq!(forwarded[0]["profileId"], "default");
+    }
+
+    /// Local Pi tool-call smoke only; it reads one synthetic fixture through
+    /// Pi's built-in `read` tool and never enables shell, network, edit, or
+    /// write tools. On Windows, run with:
+    /// `$env:CLASHO_PI_CLI='C:\path\to\pi.cmd'; cargo test --manifest-path src-tauri/Cargo.toml --lib agent_gateway::tests::installed_pi_cli_110_executes_safe_read_tool_through_local_gateway -- --ignored --exact --nocapture`
+    /// The isolated Pi directories and current directory are all temporary.
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "local Pi CLI tool smoke; set CLASHO_PI_CLI and rerun with -- --ignored"]
+    async fn installed_pi_cli_110_executes_safe_read_tool_through_local_gateway() {
+        const EXPECTED_VERSION: &str = "1.10.0";
+        const FIXTURE_CONTENT: &str = "SAFE_LOCAL_PI_TOOL_FIXTURE_7f84b";
+        const FINAL_RESPONSE: &str = "LOCAL_PI_TOOL_RESULT_OK";
+        const PROMPT: &str =
+            "Use the read tool to read the provided local fixture, then report its contents.";
+
+        let cli_path = std::env::var_os("CLASHO_PI_CLI")
+            .map(PathBuf::from)
+            .expect("set CLASHO_PI_CLI to the installed local Pi executable or pi.cmd");
+        assert!(
+            cli_path.is_file(),
+            "CLASHO_PI_CLI must point to a local file"
+        );
+
+        let temp = tempdir().unwrap();
+        let profile_dir = temp.path().join("isolated-profile");
+        let agent_dir = temp.path().join("pi-agent");
+        let evidence_root = temp.path().join("evidence");
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        let fixture_path = temp.path().join("safe-read-fixture.txt");
+        std::fs::write(&fixture_path, FIXTURE_CONTENT).unwrap();
+
+        let upstream =
+            spawn_pi_tool_smoke_upstream(fixture_path.to_string_lossy().into_owned()).await;
+        let gateway = AgentGateway::start(config(upstream.addr, &evidence_root), "127.0.0.1:0")
+            .await
+            .unwrap();
+        assert!(gateway.base_url().starts_with("http://127.0.0.1:"));
+        let key = gateway.issue(grant()).unwrap();
+        let caller_key = key.secret().to_owned();
+        let models = json!({
+            "providers": {
+                "clasho": {
+                    "baseUrl": format!("{}/v1", gateway.base_url()),
+                    "apiKey": "$CLASHO_CALLER_KEY",
+                    "api": "openai-completions",
+                    "models": [{
+                        "id": "clasho-chat",
+                        "name": "Clasho local Pi tool smoke",
+                        "contextWindow": 8192,
+                        "maxTokens": 128
+                    }]
+                }
+            }
+        });
+        let models_path = agent_dir.join("models.json");
+        std::fs::write(&models_path, serde_json::to_vec_pretty(&models).unwrap()).unwrap();
+        std::fs::write(
+            agent_dir.join("settings.json"),
+            serde_json::to_vec(&json!({
+                "retry": {
+                    "enabled": false,
+                    "maxRetries": 0,
+                    "provider": {"maxRetries": 0}
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let models_text = std::fs::read_to_string(&models_path).unwrap();
+        assert!(models_text.contains("$CLASHO_CALLER_KEY"));
+        assert!(!models_text.contains(&caller_key));
+
+        let mut version_command = pi_command(&cli_path, &["--version"]);
+        isolate_pi_process(&mut version_command, &agent_dir, &profile_dir, &caller_key);
+        version_command.current_dir(temp.path());
+        let version_output =
+            tokio::time::timeout(Duration::from_secs(20), version_command.output())
+                .await
+                .expect("Pi version command timed out")
+                .expect("Pi version command failed to start");
+        assert!(
+            version_output.status.success(),
+            "Pi --version failed: {}",
+            String::from_utf8_lossy(&version_output.stderr)
+        );
+        let version_text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&version_output.stdout),
+            String::from_utf8_lossy(&version_output.stderr)
+        );
+        assert!(
+            version_text.contains(EXPECTED_VERSION),
+            "local tool smoke expects Pi {EXPECTED_VERSION}"
+        );
+
+        let mut command = pi_command(
+            &cli_path,
+            &[
+                "--print",
+                "--tools",
+                "read",
+                "--model",
+                "clasho/clasho-chat",
+                PROMPT,
+            ],
+        );
+        isolate_pi_process(&mut command, &agent_dir, &profile_dir, &caller_key);
+        command.current_dir(temp.path());
+        let output = tokio::time::timeout(Duration::from_secs(120), command.output())
+            .await
+            .expect("Pi tool-call request timed out")
+            .expect("Pi tool-call command failed to start");
+        assert!(
+            output.status.success(),
+            "Pi --print tool call failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains(FINAL_RESPONSE),
+            "Pi did not print the fake upstream's final answer: {stdout}"
+        );
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 2);
+
+        let requests = upstream.requests.lock().unwrap().clone();
+        assert_eq!(requests.len(), 2);
+        let request_ids = requests
+            .iter()
+            .map(|(request_id, _)| request_id.clone().expect("gateway request id"))
+            .collect::<Vec<_>>();
+        assert_ne!(request_ids[0], request_ids[1]);
+        assert_eq!(requests[0].1["model"], "clasho-chat");
+        assert_eq!(requests[0].1["stream"], true);
+        assert!(requests[0].1.to_string().contains(PROMPT));
+        assert!(requests[0].1.to_string().contains("\"name\":\"read\""));
+
+        let messages = requests[1].1["messages"]
+            .as_array()
+            .expect("second request contains chat messages");
+        assert!(messages.iter().any(|message| {
+            message["role"] == "assistant" && message["tool_calls"][0]["function"]["name"] == "read"
+        }));
+        assert!(messages.iter().any(|message| {
+            message["role"] == "tool"
+                && message["content"]
+                    .as_str()
+                    .is_some_and(|content| content.contains(FIXTURE_CONTENT))
+        }));
+
+        let evidence_path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let evidence = std::fs::read_to_string(evidence_path).unwrap();
+        let rows = evidence
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>();
+        for request_id in request_ids {
+            let linked = rows
+                .iter()
+                .filter(|row| row["requestId"] == request_id)
+                .collect::<Vec<_>>();
+            let intents = linked
+                .iter()
+                .filter(|row| row["phase"] == "intent")
+                .collect::<Vec<_>>();
+            let forwarded = linked
+                .iter()
+                .filter(|row| row["outcome"] == "forwarded")
+                .collect::<Vec<_>>();
+            assert_eq!(intents.len(), 1);
+            assert_eq!(forwarded.len(), 1);
+            assert_eq!(intents[0]["attemptCount"], 1);
+            assert_eq!(forwarded[0]["requestedModel"], "clasho-chat");
+            assert_eq!(forwarded[0]["profileId"], "default");
+        }
+    }
+
+    /// Verifies that a real local Pi client surfaces an upstream rate limit
+    /// without generating a retry. All Pi state and credentials are isolated.
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "local Pi CLI failure smoke; set CLASHO_PI_CLI and rerun with -- --ignored"]
+    async fn installed_pi_cli_110_does_not_retry_local_rate_limit() {
+        run_pi_failure(PiFailure::RateLimit).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "local Pi CLI disconnect smoke; run serially with CLASHO_PI_CLI"]
+    async fn installed_pi_cli_110_does_not_retry_disconnect_before_event() {
+        run_pi_failure(PiFailure::BeforeEvent).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "local Pi CLI disconnect smoke; run serially with CLASHO_PI_CLI"]
+    async fn installed_pi_cli_110_does_not_retry_disconnect_after_event() {
+        run_pi_failure(PiFailure::AfterEvent).await;
+    }
+
+    #[cfg(windows)]
+    async fn run_pi_failure(failure: PiFailure) {
+        const EXPECTED_VERSION: &str = "1.10.0";
+        const PROMPT: &str = "Reply exactly LOCAL_PI_SHOULD_NOT_COMPLETE.";
+        let cli_path = std::env::var_os("CLASHO_PI_CLI")
+            .map(PathBuf::from)
+            .expect("set CLASHO_PI_CLI to a local Pi executable or pi.cmd");
+        assert!(
+            cli_path.is_file(),
+            "CLASHO_PI_CLI must point to a local file"
+        );
+
+        let temp = tempdir().unwrap();
+        let profile_dir = temp.path().join("isolated-profile");
+        let source_dir = temp.path().join("synthetic-source-pi");
+        let app_root = temp.path().join("synthetic-app-root");
+        let evidence_root = temp.path().join("evidence");
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::create_dir_all(&source_dir).unwrap();
+
+        let upstream = spawn_pi_failure_smoke_upstream(failure).await;
+        let gateway = AgentGateway::start(config(upstream.addr, &evidence_root), "127.0.0.1:43921")
+            .await
+            .expect("bind the product's managed gateway endpoint");
+        let source_models = json!({"providers": {}});
+        let source_settings = json!({
+            "defaultProvider": "original",
+            "defaultModel": "original-chat",
+            "retry": {
+                "enabled": true,
+                "maxRetries": 3,
+                "provider": {"maxRetries": 3}
+            }
+        });
+        std::fs::write(
+            source_dir.join("models.json"),
+            serde_json::to_vec_pretty(&source_models).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            source_dir.join("settings.json"),
+            serde_json::to_vec_pretty(&source_settings).unwrap(),
+        )
+        .unwrap();
+        let source_models_bytes = std::fs::read(source_dir.join("models.json")).unwrap();
+        let source_settings_bytes = std::fs::read(source_dir.join("settings.json")).unwrap();
+        let preview = crate::pi_takeover::preview_at_for_test(
+            &app_root,
+            crate::pi_takeover::PiTakeoverPreviewRequest {
+                profile_id: "default".to_string(),
+                source_dir: Some(source_dir.to_string_lossy().into_owned()),
+                base_url: None,
+                model_id: None,
+            },
+        )
+        .expect("preview synthetic source profile");
+        let applied =
+            crate::pi_takeover::apply_at_for_test(&app_root, "default", &preview.preview_id)
+                .expect("apply synthetic source preview");
+        assert!(applied.saved);
+        let managed_launch =
+            crate::pi_takeover::prepare_launch(&app_root, "default", "pi-failure-no-retry")
+                .expect("materialize the product managed launch");
+        let agent_dir = managed_launch.dir.clone();
+        let route = managed_launch.route.as_ref().expect("active managed route");
+        let key = gateway
+            .issue(CallerGrant {
+                profile_id: "default".to_string(),
+                route_revision: route.generation.clone(),
+                models: vec![route.model.clone()],
+            })
+            .unwrap();
+        let caller_key = key.secret().to_owned();
+        let runtime_settings: Value =
+            serde_json::from_slice(&std::fs::read(agent_dir.join("settings.json")).unwrap())
+                .unwrap();
+        assert_eq!(runtime_settings["retry"]["enabled"], false);
+        assert_eq!(runtime_settings["retry"]["maxRetries"], 0);
+        assert_eq!(runtime_settings["retry"]["provider"]["maxRetries"], 0);
+        assert_eq!(runtime_settings["defaultProvider"], "clasho");
+        assert_eq!(runtime_settings["defaultModel"], "clasho-chat");
+        let models_text = std::fs::read_to_string(agent_dir.join("models.json")).unwrap();
+        assert!(models_text.contains("$CLASHO_CALLER_KEY"));
+        assert!(!models_text.contains(&caller_key));
+
+        let mut version_command = pi_command(&cli_path, &["--version"]);
+        isolate_pi_process(&mut version_command, &agent_dir, &profile_dir, &caller_key);
+        version_command.current_dir(temp.path());
+        let version_output =
+            tokio::time::timeout(Duration::from_secs(20), version_command.output())
+                .await
+                .expect("Pi version command timed out")
+                .expect("Pi version command failed to start");
+        assert!(version_output.status.success());
+        let version_text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&version_output.stdout),
+            String::from_utf8_lossy(&version_output.stderr)
+        );
+        assert!(version_text.contains(EXPECTED_VERSION));
+
+        let mut command = pi_command(&cli_path, &["--print", PROMPT]);
+        isolate_pi_process(&mut command, &agent_dir, &profile_dir, &caller_key);
+        command.current_dir(temp.path());
+        let output = tokio::time::timeout(Duration::from_secs(90), command.output())
+            .await
+            .expect("Pi failure smoke timed out")
+            .expect("Pi command failed to start");
+        assert!(
+            !output.status.success(),
+            "Pi must surface {failure:?} instead of returning an answer"
+        );
+        let pi_output = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if failure == PiFailure::RateLimit {
+            assert!(
+                pi_output.contains("LOCAL_PI_SYNTHETIC_RATE_LIMIT") || pi_output.contains("429"),
+                "Pi output did not expose the rate-limit failure: {pi_output}"
+            );
+        }
+        assert_eq!(
+            upstream.count.load(Ordering::SeqCst),
+            1,
+            "one Pi user intent must produce exactly one upstream request"
+        );
+
+        let request_id = upstream
+            .request_id
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("upstream captured gateway request ID");
+        let request_body = upstream
+            .request_body
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("upstream captured Pi request body");
+        assert_eq!(request_body["model"], "clasho-chat");
+        assert!(request_body.to_string().contains(PROMPT));
+
+        let evidence_path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let evidence = std::fs::read_to_string(evidence_path).unwrap();
+        let rows = evidence
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|row| row["requestId"] == request_id)
+            .collect::<Vec<_>>();
+        assert!(rows.iter().any(|row| row["phase"] == "intent"));
+        let (outcome, status) = match failure {
+            PiFailure::RateLimit => ("upstream_error", 429),
+            PiFailure::BeforeEvent => ("unknown", 502),
+            PiFailure::AfterEvent => ("stream_interrupted", 200),
+        };
+        let rejected = rows
+            .iter()
+            .find(|row| row["outcome"] == outcome)
+            .expect("gateway records the upstream rejection");
+        assert_eq!(rejected["httpStatus"], status);
+        assert_eq!(rejected["attemptCount"], 1);
+        assert_eq!(rejected["requestedModel"], "clasho-chat");
+        assert_eq!(
+            std::fs::read(source_dir.join("models.json")).unwrap(),
+            source_models_bytes
+        );
+        assert_eq!(
+            std::fs::read(source_dir.join("settings.json")).unwrap(),
+            source_settings_bytes
+        );
+        let restored = crate::pi_takeover::restore_at_for_test(&app_root, "default")
+            .expect("restore synthetic profile after failure smoke");
+        assert_eq!(restored.state, crate::pi_takeover::PiTakeoverState::None);
+    }
+
+    /// Product-path smoke for preview/apply, an isolated managed Pi launch,
+    /// and restore. Both pre- and post-restore probes use the source profile
+    /// with no CLI model override.
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "local Pi takeover smoke; set CLASHO_PI_CLI and rerun with -- --ignored"]
+    async fn installed_pi_cli_110_uses_managed_takeover_and_restores_source_route() {
+        const EXPECTED_VERSION: &str = "1.10.0";
+        const PROMPT: &str = "Reply exactly LOCAL_PI_SMOKE_OK.";
+        const PROFILE_ID: &str = "default";
+        let cli_path = std::env::var_os("CLASHO_PI_CLI")
+            .map(PathBuf::from)
+            .expect("set CLASHO_PI_CLI to a local Pi executable or pi.cmd");
+        assert!(
+            cli_path.is_file(),
+            "CLASHO_PI_CLI must point to a local file"
+        );
+
+        let temp = tempdir().unwrap();
+        let profile_dir = temp.path().join("isolated-profile");
+        let source_dir = temp.path().join("synthetic-source-pi");
+        let app_root = temp.path().join("synthetic-app-root");
+        let managed_evidence = temp.path().join("managed-evidence");
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::create_dir_all(&source_dir).unwrap();
+
+        let original_upstream = spawn_pi_smoke_upstream().await;
+        let original_base_url = format!("http://{}/v1", original_upstream.addr);
+        let source_models = json!({
+            "providers": {
+                "original": {
+                    "baseUrl": original_base_url,
+                    "apiKey": "LOCAL_ORIGINAL_ROUTE_FIXTURE_KEY",
+                    "api": "openai-completions",
+                    "models": [{
+                        "id": "original-chat",
+                        "name": "Synthetic original route",
+                        "contextWindow": 8192,
+                        "maxTokens": 64
+                    }]
+                }
+            }
+        });
+        let source_settings = json!({
+            "defaultProvider": "original",
+            "defaultModel": "original-chat",
+            "retry": {
+                "enabled": true,
+                "maxRetries": 3,
+                "provider": {"maxRetries": 3}
+            }
+        });
+        std::fs::write(
+            source_dir.join("models.json"),
+            serde_json::to_vec_pretty(&source_models).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            source_dir.join("settings.json"),
+            serde_json::to_vec_pretty(&source_settings).unwrap(),
+        )
+        .unwrap();
+        let original_models_bytes = std::fs::read(source_dir.join("models.json")).unwrap();
+        let original_settings_bytes = std::fs::read(source_dir.join("settings.json")).unwrap();
+
+        let key_for_probe = "LOCAL_SYNTHETIC_UNUSED_CALLER_KEY";
+        let mut version_command = pi_command(&cli_path, &["--version"]);
+        isolate_pi_process(
+            &mut version_command,
+            &source_dir,
+            &profile_dir,
+            key_for_probe,
+        );
+        version_command.current_dir(temp.path());
+        let version_output =
+            tokio::time::timeout(Duration::from_secs(20), version_command.output())
+                .await
+                .expect("Pi version command timed out")
+                .expect("Pi version command failed to start");
+        assert!(version_output.status.success());
+        let version_text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&version_output.stdout),
+            String::from_utf8_lossy(&version_output.stderr)
+        );
+        assert!(version_text.contains(EXPECTED_VERSION));
+
+        let probe_original_route = |current_dir: PathBuf| {
+            let mut command = pi_command(&cli_path, &["--print", PROMPT]);
+            isolate_pi_process(&mut command, &source_dir, &profile_dir, key_for_probe);
+            command.current_dir(current_dir);
+            command
+        };
+        let before = tokio::time::timeout(
+            Duration::from_secs(90),
+            probe_original_route(temp.path().to_path_buf()).output(),
+        )
+        .await
+        .expect("pre-takeover Pi route probe timed out")
+        .expect("pre-takeover Pi command failed to start");
+        assert!(
+            before.status.success(),
+            "pre-takeover route probe failed: {}",
+            String::from_utf8_lossy(&before.stderr)
+        );
+        assert!(String::from_utf8_lossy(&before.stdout).contains("LOCAL_PI_SMOKE_OK"));
+        assert_eq!(original_upstream.count.load(Ordering::SeqCst), 1);
+        let before_body = original_upstream
+            .request_body
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("original upstream captured the pre-takeover request");
+        assert_eq!(before_body["model"], "original-chat");
+
+        let managed_upstream = spawn_pi_smoke_upstream().await;
+        let gateway = AgentGateway::start(
+            config(managed_upstream.addr, &managed_evidence),
+            "127.0.0.1:43921",
+        )
+        .await
+        .expect("bind the product's managed gateway endpoint");
+        let takeover_preview = crate::pi_takeover::preview_at_for_test(
+            &app_root,
+            crate::pi_takeover::PiTakeoverPreviewRequest {
+                profile_id: PROFILE_ID.to_string(),
+                source_dir: Some(source_dir.to_string_lossy().into_owned()),
+                base_url: None,
+                model_id: None,
+            },
+        )
+        .expect("preview isolated synthetic Pi source");
+        assert!(!takeover_preview.verified);
+        let applied = crate::pi_takeover::apply_at_for_test(
+            &app_root,
+            PROFILE_ID,
+            &takeover_preview.preview_id,
+        )
+        .expect("apply managed generation");
+        assert!(applied.saved);
+        assert!(!applied.verified);
+
+        let managed_launch =
+            crate::pi_takeover::prepare_launch(&app_root, PROFILE_ID, "real-pi-local-smoke")
+                .expect("materialize managed Pi launch");
+        assert_eq!(managed_launch.route.as_ref().unwrap().model, "clasho-chat");
+        let managed_settings: Value = serde_json::from_slice(
+            &std::fs::read(managed_launch.dir.join("settings.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(managed_settings["defaultProvider"], "clasho");
+        assert_eq!(managed_settings["defaultModel"], "clasho-chat");
+        assert_eq!(managed_settings["retry"]["enabled"], false);
+        assert_eq!(managed_settings["retry"]["maxRetries"], 0);
+        assert_eq!(managed_settings["retry"]["provider"]["maxRetries"], 0);
+        assert_eq!(
+            std::fs::read(source_dir.join("settings.json")).unwrap(),
+            original_settings_bytes,
+            "materializing a Pi launch must not alter the source settings"
+        );
+
+        let route = managed_launch.route.as_ref().expect("active managed route");
+        let caller_key = gateway
+            .issue(CallerGrant {
+                profile_id: PROFILE_ID.to_string(),
+                route_revision: route.generation.clone(),
+                models: vec![route.model.clone()],
+            })
+            .unwrap()
+            .secret()
+            .to_owned();
+        let mut managed_command = pi_command(&cli_path, &["--print", PROMPT]);
+        isolate_pi_process(
+            &mut managed_command,
+            &managed_launch.dir,
+            &profile_dir,
+            &caller_key,
+        );
+        managed_command.current_dir(temp.path());
+        let managed_output =
+            tokio::time::timeout(Duration::from_secs(90), managed_command.output())
+                .await
+                .expect("managed Pi request timed out")
+                .expect("managed Pi command failed to start");
+        assert!(
+            managed_output.status.success(),
+            "managed Pi request failed: {}",
+            String::from_utf8_lossy(&managed_output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&managed_output.stdout).contains("LOCAL_PI_SMOKE_OK"));
+        assert_eq!(managed_upstream.count.load(Ordering::SeqCst), 1);
+        let managed_body = managed_upstream
+            .request_body
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("managed upstream captured the request");
+        assert_eq!(managed_body["model"], "clasho-chat");
+        assert!(managed_body.to_string().contains(PROMPT));
+        let managed_request_id = managed_upstream
+            .request_id
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("managed upstream captured the gateway request ID");
+        let evidence_path =
+            managed_evidence.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+        let evidence = std::fs::read_to_string(evidence_path).unwrap();
+        let rows = evidence
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|row| row["requestId"] == managed_request_id)
+            .collect::<Vec<_>>();
+        assert!(rows.iter().any(|row| row["phase"] == "intent"));
+        assert!(rows.iter().any(|row| row["outcome"] == "forwarded"));
+
+        let restored = crate::pi_takeover::restore_at_for_test(&app_root, PROFILE_ID)
+            .expect("restore managed Pi profile");
+        assert_eq!(restored.state, crate::pi_takeover::PiTakeoverState::None);
+        assert_eq!(
+            std::fs::read(source_dir.join("models.json")).unwrap(),
+            original_models_bytes
+        );
+        assert_eq!(
+            std::fs::read(source_dir.join("settings.json")).unwrap(),
+            original_settings_bytes
+        );
+
+        let after = tokio::time::timeout(
+            Duration::from_secs(90),
+            probe_original_route(temp.path().to_path_buf()).output(),
+        )
+        .await
+        .expect("post-restore Pi route probe timed out")
+        .expect("post-restore Pi command failed to start");
+        assert!(
+            after.status.success(),
+            "post-restore route probe failed: {}",
+            String::from_utf8_lossy(&after.stderr)
+        );
+        assert!(String::from_utf8_lossy(&after.stdout).contains("LOCAL_PI_SMOKE_OK"));
+        assert_eq!(original_upstream.count.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            managed_upstream.count.load(Ordering::SeqCst),
+            1,
+            "restored source routing must not reach the managed upstream"
+        );
+        let after_body = original_upstream
+            .request_body
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("original upstream captured the post-restore request");
+        assert_eq!(after_body["model"], "original-chat");
     }
 }
 

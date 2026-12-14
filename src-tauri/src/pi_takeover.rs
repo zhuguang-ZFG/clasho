@@ -212,6 +212,31 @@ pub fn pi_takeover_restore(profile_id: String) -> Result<PiTakeoverStatus, Strin
     restore_at(&crate::config::get_app_config_dir(), &profile_id).map_err(|error| error.to_string())
 }
 
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) fn preview_at_for_test(
+    config_root: &Path,
+    request: PiTakeoverPreviewRequest,
+) -> Result<PiTakeoverPreview, String> {
+    preview_at(config_root, request).map_err(|error| error.to_string())
+}
+
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) fn apply_at_for_test(
+    config_root: &Path,
+    profile_id: &str,
+    preview_id: &str,
+) -> Result<PiTakeoverStatus, String> {
+    apply_at(config_root, profile_id, preview_id).map_err(|error| error.to_string())
+}
+
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) fn restore_at_for_test(
+    config_root: &Path,
+    profile_id: &str,
+) -> Result<PiTakeoverStatus, String> {
+    restore_at(config_root, profile_id).map_err(|error| error.to_string())
+}
+
 fn status_at(config_root: &Path, profile_id: &str) -> TakeoverResult<PiTakeoverStatus> {
     let root = profile_root(config_root, profile_id)?;
     status_for_root(&root, profile_id)
@@ -690,6 +715,9 @@ fn prepare_launch_at(
 
     let written = (|| -> TakeoverResult<()> {
         if let Some((models, settings)) = documents {
+            let mut settings = parse_document(Some(&settings))?;
+            disable_pi_retries(&mut settings)?;
+            let settings = json_bytes(&settings)?;
             atomic_write_private(&launch_dir.join("models.json"), &models)
                 .map_err(|_| TakeoverError::InvalidGeneration)?;
             atomic_write_private(&launch_dir.join("settings.json"), &settings)
@@ -1100,6 +1128,36 @@ fn settings_with_defaults(mut settings: Value, model_id: &str) -> TakeoverResult
     Ok(settings)
 }
 
+/// Keep a launched Pi session from replaying a user intent after the gateway
+/// has forwarded it or when the upstream outcome is unknown. This is applied
+/// only to the fresh launch copy; the source snapshot and managed generation
+/// retain the user's retry preferences for inspection and restoration.
+fn disable_pi_retries(settings: &mut Value) -> TakeoverResult<()> {
+    let root = settings
+        .as_object_mut()
+        .ok_or(TakeoverError::InvalidGeneration)?;
+    let retry = root.entry("retry".to_string()).or_insert_with(|| json!({}));
+    if !retry.is_object() {
+        *retry = json!({});
+    }
+    let retry = retry
+        .as_object_mut()
+        .ok_or(TakeoverError::InvalidGeneration)?;
+    retry.insert("enabled".to_string(), Value::Bool(false));
+    retry.insert("maxRetries".to_string(), Value::from(0));
+    let provider = retry
+        .entry("provider".to_string())
+        .or_insert_with(|| json!({}));
+    if !provider.is_object() {
+        *provider = json!({});
+    }
+    provider
+        .as_object_mut()
+        .ok_or(TakeoverError::InvalidGeneration)?
+        .insert("maxRetries".to_string(), Value::from(0));
+    Ok(())
+}
+
 #[cfg(not(windows))]
 fn source_root_digest(path: &Path) -> TakeoverResult<String> {
     let canonical = path
@@ -1158,6 +1216,7 @@ fn json_bytes<T: Serialize>(value: &T) -> TakeoverResult<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Barrier};
     use tempfile::{tempdir, TempDir};
 
     const MODELS_JSON5: &str = r#"{
@@ -1497,6 +1556,96 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_applies_publish_only_one_complete_generation() {
+        let (config, source) = setup();
+        let mut first_request = request(source.path());
+        first_request.model_id = Some("first-model".to_string());
+        let first = preview_at(config.path(), first_request).expect("first preview");
+        let mut second_request = request(source.path());
+        second_request.model_id = Some("second-model".to_string());
+        let second = preview_at(config.path(), second_request).expect("second preview");
+        assert_ne!(first.preview_id, second.preview_id);
+
+        let start = Arc::new(Barrier::new(3));
+        let config_root = config.path().to_path_buf();
+        let first_start = Arc::clone(&start);
+        let first_preview_id = first.preview_id.clone();
+        let first_thread = std::thread::spawn(move || {
+            first_start.wait();
+            let result = apply_at(&config_root, "profile-1", &first_preview_id);
+            ("first-model", result)
+        });
+
+        let config_root = config.path().to_path_buf();
+        let second_start = Arc::clone(&start);
+        let second_preview_id = second.preview_id.clone();
+        let second_thread = std::thread::spawn(move || {
+            second_start.wait();
+            let result = apply_at(&config_root, "profile-1", &second_preview_id);
+            ("second-model", result)
+        });
+
+        start.wait();
+        let (first_model, first_result) = first_thread.join().expect("first apply thread");
+        let (second_model, second_result) = second_thread.join().expect("second apply thread");
+        let (winner_model, winner_status) = match (first_result, second_result) {
+            (Ok(status), Err(TakeoverError::ActiveConflict)) => (first_model, status),
+            (Err(TakeoverError::ActiveConflict), Ok(status)) => (second_model, status),
+            (first, second) => panic!(
+                "exactly one concurrent apply must succeed and the other must conflict; got {first:?} and {second:?}"
+            ),
+        };
+
+        assert_eq!(winner_status.state, PiTakeoverState::Active);
+        assert!(!winner_status.verified);
+        let winner_generation = winner_status
+            .active_generation
+            .as_deref()
+            .expect("published generation");
+        let root = profile_root_for(config.path());
+        let active: TakeoverRecord = serde_json::from_slice(
+            &fs::read(root.join("active.json")).expect("read active pointer"),
+        )
+        .expect("parse active pointer");
+        assert_eq!(active.generation, winner_generation);
+        assert_eq!(active.defaults_after.model.as_deref(), Some(winner_model));
+
+        let generations_root = root.join("generations");
+        let mut generations: Vec<String> = fs::read_dir(&generations_root)
+            .expect("read generations")
+            .map(|entry| {
+                entry
+                    .expect("generation entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+        generations.sort();
+        assert_eq!(generations, vec![winner_generation.to_string()]);
+
+        let generation_dir = generations_root.join(winner_generation);
+        let generation_record: TakeoverRecord = serde_json::from_slice(
+            &fs::read(generation_dir.join("generation.json")).expect("read generation record"),
+        )
+        .expect("parse generation record");
+        assert_eq!(generation_record, active);
+        let models: Value = serde_json::from_slice(
+            &fs::read(generation_dir.join("models.json")).expect("read generation models"),
+        )
+        .expect("parse generation models");
+        assert_eq!(
+            models["providers"][PROVIDER_KEY]["models"][0]["id"].as_str(),
+            Some(winner_model)
+        );
+        let settings: Value = serde_json::from_slice(
+            &fs::read(generation_dir.join("settings.json")).expect("read generation settings"),
+        )
+        .expect("parse generation settings");
+        assert_eq!(settings["defaultModel"].as_str(), Some(winner_model));
+    }
+
+    #[test]
     fn operation_apply_is_idempotent_and_reuses_the_intent_identity() {
         let (config, source) = setup();
         let preview = preview_at(config.path(), request(source.path())).expect("preview");
@@ -1794,6 +1943,47 @@ mod tests {
     }
 
     #[test]
+    fn restore_retains_materialized_launch_session_data() {
+        let (config, source) = setup();
+        apply_preview(config.path(), source.path());
+        let launch = prepare_launch(config.path(), "profile-1", "launch-with-session")
+            .expect("prepare managed launch");
+        let session_dir = launch.dir.join("sessions");
+        fs::create_dir_all(&session_dir).expect("create synthetic session directory");
+        let session = session_dir.join("session.jsonl");
+        fs::write(&session, b"synthetic session data\n").expect("write synthetic session");
+
+        restore_at(config.path(), "profile-1").expect("restore active profile");
+
+        assert!(!profile_root_for(config.path()).join("active.json").exists());
+        assert_eq!(
+            fs::read(session).expect("session remains available"),
+            b"synthetic session data\n"
+        );
+        assert!(launch.dir.join("models.json").is_file());
+        assert!(launch.dir.join("settings.json").is_file());
+    }
+
+    #[test]
+    fn restore_reports_conflict_when_active_pointer_cannot_be_removed() {
+        let (config, _source) = setup();
+        let root = profile_root_for(config.path());
+        fs::create_dir_all(root.join("active.json")).expect("create conflicting pointer directory");
+        let sentinel = root.join("active.json").join("preserve-me");
+        fs::write(&sentinel, b"leave intact").expect("write pointer sentinel");
+
+        assert_eq!(
+            restore_at(config.path(), "profile-1")
+                .expect_err("cannot remove a directory as a pointer"),
+            TakeoverError::ActiveConflict
+        );
+        assert_eq!(
+            fs::read(&sentinel).expect("sentinel is preserved"),
+            b"leave intact"
+        );
+    }
+
+    #[test]
     fn status_reports_conflict_when_the_active_generation_is_deleted() {
         let (config, source) = setup();
         apply_preview(config.path(), source.path());
@@ -1900,6 +2090,69 @@ mod tests {
     }
 
     #[test]
+    fn runtime_launch_disables_retries_without_mutating_source_or_generation() {
+        let (config, source) = setup();
+        let source_settings = json!({
+            "defaultProvider": "existing",
+            "defaultModel": "existing-model",
+            "retry": {
+                "enabled": true,
+                "maxRetries": 3,
+                "provider": {"maxRetries": 2, "backoffMs": 17},
+                "request": {"keep": true}
+            },
+            "otherSetting": "preserved"
+        });
+        fs::write(
+            source.path().join("settings.json"),
+            serde_json::to_vec(&source_settings).expect("serialize source settings"),
+        )
+        .expect("write source settings");
+        let source_settings_bytes =
+            fs::read(source.path().join("settings.json")).expect("capture source settings");
+        let preview = preview_at(config.path(), request(source.path())).expect("preview");
+        let active = apply_at(config.path(), "profile-1", &preview.preview_id).expect("apply");
+        let generation = active.active_generation.expect("active generation");
+        let generation_settings_path = profile_root_for(config.path())
+            .join("generations")
+            .join(&generation)
+            .join("settings.json");
+        let saved_settings: Value = serde_json::from_slice(
+            &fs::read(&generation_settings_path).expect("read saved generation settings"),
+        )
+        .expect("parse saved generation settings");
+        assert_eq!(saved_settings["retry"], source_settings["retry"]);
+
+        let launch = prepare_launch(config.path(), "profile-1", "retry-safe-session")
+            .expect("prepare retry-safe session");
+        let runtime_settings: Value = serde_json::from_slice(
+            &fs::read(launch.dir.join("settings.json")).expect("read runtime settings"),
+        )
+        .expect("parse runtime settings");
+        assert_eq!(runtime_settings["retry"]["enabled"], false);
+        assert_eq!(runtime_settings["retry"]["maxRetries"], 0);
+        assert_eq!(runtime_settings["retry"]["provider"]["maxRetries"], 0);
+        assert_eq!(runtime_settings["retry"]["provider"]["backoffMs"], 17);
+        assert_eq!(runtime_settings["retry"]["request"]["keep"], true);
+        assert_eq!(runtime_settings["otherSetting"], "preserved");
+
+        restore_at(config.path(), "profile-1").expect("restore profile");
+
+        assert_eq!(
+            fs::read(source.path().join("settings.json")).expect("source settings unchanged"),
+            source_settings_bytes
+        );
+        let saved_after_restore: Value = serde_json::from_slice(
+            &fs::read(&generation_settings_path).expect("saved generation retained"),
+        )
+        .expect("parse retained generation settings");
+        assert_eq!(saved_after_restore["retry"], source_settings["retry"]);
+        assert_eq!(runtime_settings["retry"]["enabled"], false);
+        assert_eq!(runtime_settings["retry"]["maxRetries"], 0);
+        assert_eq!(runtime_settings["retry"]["provider"]["maxRetries"], 0);
+    }
+
+    #[test]
     fn launch_materializes_the_active_generation_into_a_fresh_directory() {
         let (config, source) = setup();
         let before = source_bytes(source.path());
@@ -1918,10 +2171,30 @@ mod tests {
             fs::read(launch.dir.join("models.json")).expect("read launch models"),
             fs::read(generation_dir.join("models.json")).expect("read generation models")
         );
+        let runtime_settings: Value = serde_json::from_slice(
+            &fs::read(launch.dir.join("settings.json")).expect("read launch settings"),
+        )
+        .expect("parse launch settings");
+        let generation_settings: Value = serde_json::from_slice(
+            &fs::read(generation_dir.join("settings.json")).expect("read generation settings"),
+        )
+        .expect("parse generation settings");
         assert_eq!(
-            fs::read(launch.dir.join("settings.json")).expect("read launch settings"),
-            fs::read(generation_dir.join("settings.json")).expect("read generation settings")
+            runtime_settings["defaultProvider"],
+            generation_settings["defaultProvider"]
         );
+        assert_eq!(
+            runtime_settings["defaultModel"],
+            generation_settings["defaultModel"]
+        );
+        assert_eq!(
+            runtime_settings["sessionDir"],
+            generation_settings["sessionDir"]
+        );
+        assert_eq!(runtime_settings["extra"], generation_settings["extra"]);
+        assert_eq!(runtime_settings["retry"]["enabled"], false);
+        assert_eq!(runtime_settings["retry"]["maxRetries"], 0);
+        assert_eq!(runtime_settings["retry"]["provider"]["maxRetries"], 0);
         assert_eq!(
             launch.route,
             Some(ManagedRoute {

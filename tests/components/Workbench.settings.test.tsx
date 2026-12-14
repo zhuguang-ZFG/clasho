@@ -23,6 +23,9 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: native.invoke,
 }));
 vi.mock("@/hooks/useTrayNavigation", () => ({ useTrayNavigation: () => {} }));
+vi.mock("@/components/workbench/PiTakeoverCard", () => ({
+  PiTakeoverCard: () => null,
+}));
 vi.mock("@/components/DeepLinkImportDialog", () => ({
   DeepLinkImportDialog: () => null,
 }));
@@ -70,21 +73,7 @@ function openSettings() {
 beforeEach(() => {
   native.desktop = true;
   native.invoke.mockReset();
-  native.invoke.mockImplementation(async (command: string) => {
-    if (command === "external_newapi_status") {
-      return { configured: false, baseUrl: null };
-    }
-    if (command === "managed_newapi_status") {
-      return {
-        state: "unavailable",
-        reason: "managed_backend_not_packaged",
-        version: null,
-        executableSha256: null,
-        instanceId: null,
-        port: null,
-        lastVerifiedUnix: null,
-      };
-    }
+  native.invoke.mockImplementation(async () => {
     return undefined;
   });
   guard.dirty = false;
@@ -97,7 +86,6 @@ describe("workbench settings directory", () => {
       <WorkbenchSettings
         desktop={false}
         openEditor={vi.fn()}
-        onNavigateToAgent={vi.fn()}
         onOpenOnboarding={vi.fn()}
         snapshot={{
           schemaVersion: 1,
@@ -201,7 +189,7 @@ describe("workbench settings directory", () => {
     );
   });
 
-  it("exposes the eight groups while limiting backend reads to resource inventory and Pi status", () => {
+  it("exposes seven settings groups and omits the removed channels area", () => {
     openSettings();
     expect(
       screen
@@ -210,7 +198,6 @@ describe("workbench settings directory", () => {
     ).toEqual([
       "workbench.settingsGroups.general.title",
       "workbench.tools",
-      "workbench.settingsGroups.backends.title",
       "workbench.settingsGroups.external.title",
       "workbench.settingsGroups.migration.title",
       "workbench.settingsGroups.updates.title",
@@ -221,8 +208,20 @@ describe("workbench settings directory", () => {
       screen
         .getByRole("navigation")
         .querySelectorAll("[data-workbench-section]"),
-    ).toHaveLength(4);
-    for (const group of ["external", "updates"]) {
+    ).toHaveLength(3);
+    expect(
+      screen.queryByRole("button", { name: "workbench.channels" }),
+    ).not.toBeInTheDocument();
+    const external = screen.getByRole("region", {
+      name: "workbench.settingsGroups.external.title",
+    });
+    expect(
+      within(external).getByText("workbench.chipdeck.intro"),
+    ).toBeVisible();
+    expect(
+      within(external).getByText("workbench.chipdeck.notReady"),
+    ).toBeVisible();
+    for (const group of ["updates"]) {
       const region = screen.getByRole("region", {
         name: `workbench.settingsGroups.${group}.title`,
       });
@@ -231,6 +230,13 @@ describe("workbench settings directory", () => {
       ).toBeVisible();
       expect(within(region).queryByRole("button")).not.toBeInTheDocument();
       expect(within(region).queryByRole("link")).not.toBeInTheDocument();
+    }
+    for (const action of ["read", "preview", "apply", "rollback"]) {
+      expect(
+        within(external).getByRole("button", {
+          name: `workbench.chipdeck.${action}`,
+        }),
+      ).toBeDisabled();
     }
     const migration = screen.getByRole("region", {
       name: "workbench.settingsGroups.migration.title",
@@ -246,49 +252,7 @@ describe("workbench settings directory", () => {
         name: "workbench.onboarding.open",
       }),
     ).toBeVisible();
-    const backends = screen.getByRole("region", {
-      name: "workbench.settingsGroups.backends.title",
-    });
-    expect(
-      within(backends).getByRole("button", { name: "workbench.agent" }),
-    ).toBeVisible();
-    expect(
-      within(backends).getByRole("button", {
-        name: /workbench.managedBackendStart/,
-      }),
-    ).toBeDisabled();
-    expect(native.invoke).toHaveBeenCalledTimes(4);
-    expect(native.invoke).toHaveBeenCalledWith("managed_newapi_status");
-    expect(native.invoke).toHaveBeenCalledWith("external_newapi_status");
-    expect(native.invoke).toHaveBeenCalledWith("pi_takeover_status", {
-      profileId: "default",
-    });
-  });
-
-  it("shows explicit external NewAPI controls while keeping managed start disabled without a bundle", async () => {
-    openSettings();
-
-    const backends = screen.getByRole("region", {
-      name: "workbench.settingsGroups.backends.title",
-    });
-    expect(
-      await within(backends).findByText("workbench.externalNewApiNotConnected"),
-    ).toBeInTheDocument();
-    expect(
-      within(backends).getByRole("button", {
-        name: "workbench.externalNewApiConnect",
-      }),
-    ).toBeDisabled();
-    await waitFor(() =>
-      expect(
-        within(backends).getByRole("button", {
-          name: /workbench.managedBackendStart/,
-        }),
-      ).toBeDisabled(),
-    );
-    expect(
-      within(backends).getByLabelText("workbench.externalNewApiUrl"),
-    ).toBeInTheDocument();
+    expect(native.invoke).not.toHaveBeenCalled();
   });
 
   it("opens actual compatibility owners and preserves their dirty leave guard", async () => {
@@ -312,16 +276,20 @@ describe("workbench settings directory", () => {
     expect(await screen.findByText("Compatibility tools")).toBeVisible();
   });
 
-  it("returns to the previous workbench area rather than opening a new primary page", () => {
+  it("returns to the previous workbench area and keeps only three primary pages", () => {
     render(<Workbench initialSnapshot={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "workbench.channels" }));
     fireEvent.click(screen.getByRole("button", { name: "workbench.settings" }));
     fireEvent.click(
       screen.getByRole("button", { name: "workbench.backToWorkbench" }),
     );
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "workbench.channels",
-    );
+    expect(
+      screen.getByRole("button", { name: "workbench.agent" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      screen
+        .getByRole("navigation")
+        .querySelectorAll("[data-workbench-section]"),
+    ).toHaveLength(3);
   });
 
   it("keeps desktop-only editors inert in browser preview and shows honest unknown diagnostic facts", () => {
@@ -377,12 +345,6 @@ function snapshot(overrides: Record<string, unknown> = {}) {
           reason: null,
         },
         {
-          id: "channels",
-          label: "workbench.channels",
-          availability: "available",
-          reason: null,
-        },
-        {
           id: "documents",
           label: "workbench.documents",
           availability: "unavailable",
@@ -414,7 +376,7 @@ describe("workbench snapshot build facts", () => {
       geometryEpoch: 3,
       commands: { "reader.mount": { state: "available" } },
     });
-    bundled.navigation.sections[2] = {
+    bundled.navigation.sections[1] = {
       id: "documents",
       label: "workbench.documents",
       availability: "available",
@@ -431,7 +393,7 @@ describe("workbench snapshot build facts", () => {
     const inconsistent = snapshot({
       commands: { "reader.mount": { state: "available" } },
     });
-    inconsistent.navigation.sections[2] = {
+    inconsistent.navigation.sections[1] = {
       id: "documents",
       label: "workbench.documents",
       availability: "available",

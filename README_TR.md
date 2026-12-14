@@ -7,9 +7,7 @@ AI ağ geçitlerini yönetmek ve yerel belgeleri okumak için Windows masaüstü
 ## Durum
 
 - **Doğrulandı:** bağımsız bir Windows x64 hata ayıklama tabanı açılır, tepsi girdisini gösterir ve geçici bir hesapta kurulup kaldırılır; belge okuyucunun tarayıcı modülü tek başına yapılan denetimlerde çalışır.
-- **Aşama 0:** dört doğrulayıcı kapısının tamamı 2026-12-09 tarihinde aynı input lock kullanılarak geçti. P0-4 kapsamındaki üç plan denetimi hâlâ `unverified` durumunda: bağımsız yalnızca sistem vekilini devreye alma, AI dışı bir istemcinin vekile gerçekten ulaşması ve aynı vekil üzerinden bağlantının doğrulanması. Ek doğrulamalar bu bilgisayardaki onaylı yalıtılmış bir Windows VM'de yapılabilir; ikinci bir fiziksel bilgisayar gerekmez.
-- **Pi önizlemesi:** gerçek Pi trafiğiyle yapılmış bir çalıştırma kaydı yok; `PI-PREVIEW` hâlâ `unverified`.
-- **Teslim edilmedi:** Windows aday paketi, yönetilen NewAPI çalışma zamanı entegrasyonu, aynı pencerede okuyucu ve denetlenmiş herhangi bir kamu yararı sitesi check-in bağlayıcısı.
+- **Teslim edilmedi:** Windows aday paketi, aynı pencerede okuyucu ve denetlenmiş herhangi bir kamu yararı sitesi check-in bağlayıcısı.
 - **Askıda (2026-12-10):** ağ vekilliği ve kamu yararı sitesi check-in kapsam dışında; gezinme, durum ve ayar girişleri kaldırıldı.
 - Prototipler, ekran görüntüleri ve denetim çalıştırmaları birer gösterimdir; ürün kabulü sayılmaz. Kapı raporu olmayan bir çalıştırma `unverified` sayılır.
 
@@ -18,8 +16,7 @@ AI ağ geçitlerini yönetmek ve yerel belgeleri okumak için Windows masaüstü
 Convia şu yüzeyleri tek bir Tauri penceresinde tutar:
 
 - AI sağlayıcıları, jetonlar ve kullanım için çalışma tezgâhı;
-- ağ vekili ve yönlendirme hedefleri (askıda, mevcut kapsam dışında);
-- yönetilen NewAPI yaşam döngüsü ve tanılama;
+- vekil durumu, yönlendirme ve istek ilişkilendirmesi (askıda);
 - yerel PDF ve Markdown okumak için belge sayfası.
 
 Sınır tek kurulum paketi, tek ana pencere ve tek tepsi girdisidir; sürekli çalışan hizmetleri uygulama sürer, ikinci bir arayüz açılmaz. Derin okuma (vurgu, not, alıntı, açıklama) askıya alındı: Zotero Reader aktarımı lisans gerekçesiyle kapatıldı, bu yüzden PDF sayfası temel ve salt okunur kalır. Buradan hiçbir belge ağa yüklenmez.

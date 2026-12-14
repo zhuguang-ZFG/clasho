@@ -16,12 +16,10 @@ The [Deep Link Protocol](../user-manual/en/5-faq/5.3-deeplink.md) page in the us
 
 ## Quickest path
 
-> Is your site built on New API or Sub2API? Both already have an "Import to CC Switch" button in their key list, so it works out of the box with no development needed. The difference is the balance: New API links carry no usage query script, so users don't see a balance on the card after import; Sub2API links do. Follow this guide if you want to add the balance, include your icon, or support more apps.
-
 Most site owners only need to do three things. Reading the sections below in order is enough:
 
 1. Read "Key points", then "The minimal link", "Supported apps" and "Common parameters" under "Provider links", and decide which apps to generate links for and how to write the endpoint and format. You can fill in the form in the [online generator](https://ccswitch.io/deplink.html) to produce a link, click it on your own computer, and see what the confirmation dialog looks like.
-2. If you want users to see their balance after import, read "Show the balance right after import: usage query scripts". NewAPI / OneAPI and Sub2API style sites have ready-made scripts you can copy as is.
+2. If you want users to see their balance after import, read "Show the balance right after import: usage query scripts". Sub2API style sites have ready-made scripts you can copy as is.
 3. Read "Code for generating links" and "Putting the link behind a button": the backend generates the link per user, and the frontend shows the button.
 
 The collapsed sections (embedded config, the summary of rejected links, MCP / prompts / Skills) can be expanded when you need them.
@@ -309,7 +307,7 @@ The script is untrusted input, and CC Switch puts hard limits on it:
 - **Each query sends only one request**, so you can't log in first and then query.
 - **The request must be HTTPS and have the same origin as `{{baseUrl}}`** (same domain, same port). Requests to a different origin are rejected. If your balance endpoint is on another domain (for example the dashboard is at `console.example.com` and the API at `api.example.com`), point `usageBaseUrl` at the dashboard domain.
 - The response must be JSON.
-- CC Switch sends the request directly from the user's computer, not through a browser, so your balance endpoint doesn't need CORS. The endpoint must accept API key authentication. If it can only be queried with a login session or a system access token, put the token in the link with `usageAccessToken` (see the NewAPI section below).
+- CC Switch sends the request directly from the user's computer, not through a browser, so your balance endpoint doesn't need CORS. The endpoint must accept API key authentication. If it can only be queried with a login session or a system access token, put the token in the link with `usageAccessToken`.
 - Script execution is limited to 5 seconds and 16 MiB of memory; the HTTP request times out after 10 seconds.
 
 ### Enabled or not
@@ -324,36 +322,6 @@ The script is untrusted input, and CC Switch puts hard limits on it:
 The confirmation dialog shows the full script and an "Enabled" / "Disabled" tag.
 
 `usageAutoInterval` sets the automatic query interval in minutes. `0` or leaving it out means no scheduled queries. Don't make it too short: every user will hit your endpoint at that rate.
-
-### NewAPI / OneAPI style sites
-
-The balance endpoint on these sites uses a system access token and a user ID, not the API key. Include `usageAccessToken` and `usageUserId` in the link:
-
-```javascript
-({
-  request: {
-    url: "{{baseUrl}}/api/user/self",
-    method: "GET",
-    headers: {
-      "Authorization": "Bearer {{accessToken}}",
-      "New-Api-User": "{{userId}}"
-    }
-  },
-  extractor: function (response) {
-    if (response.success && response.data) {
-      return {
-        planName: response.data.group,
-        remaining: response.data.quota / 500000,
-        used: response.data.used_quota / 500000,
-        unit: "USD"
-      };
-    }
-    return { isValid: false, invalidMessage: response.message };
-  }
-})
-```
-
-`500000` is NewAPI's default quota conversion ratio. If you changed it, use your own value. A system access token has more power than an API key, so only put it in links generated after the user has logged in.
 
 ### Sub2API style sites
 

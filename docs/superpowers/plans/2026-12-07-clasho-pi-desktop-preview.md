@@ -1,92 +1,49 @@
-# Clasho 首条 Pi 桌面预览 Implementation Plan
+# Clasho 首条 Pi 桌面预览：本机验证计划
 
-**Goal:** 在阶段 0 四项门槛通过之后，用固定 Windows 桌面候选与隔离 Pi 配置档，跑通「建渠道 → 选模型 → 接管反代 → 真实文本／工具流 → 归因 → 恢复原路由」，并证明越权零转发、超时／取消语义与接管冲突拒写。
+> 2026-12-14 修订：NewAPI 与阶段 0 网络实验已退出当前前置条件。本计划使用本机真实 Pi、Convia AgentGateway 与回环受控假上游，不连接 NewAPI、不创建渠道、不触碰用户现有配置。历史阶段 0 报告不能代替当前链路证据。
 
-**Architecture:** 复用阶段 0 已放行的受管 NewAPI 候选与实验观测手段；在 Clasho 桌面工作树上启用首条 Pi 产品链（非 HTML 原型）。Pi 使用独立 `PI_CODING_AGENT_DIR` 与 Clasho 私有活动代际指针；Caller key 只进受管子进程环境。本计划不验收 OMP、系统代理／TUN 联合、旧工具退役或芯舟。
+**目标：** 在当前一台 Windows 电脑上，以独立 Pi 配置跑通「配置通用 provider → 接管 → 真实文本/工具流 → 请求证据 → 恢复原路由」，验证鉴权、模型授权、失败语义与取消。
 
-**Tech Stack:** Windows x64 桌面基线（权威文档树外的实现工作树 `.worktrees/clasho-public`，分支 `feat/clasho-workbench`）；阶段 0 锁定的 NewAPI／观测夹具；固定 [Pi 1.8.0](https://github.com/earendil-works/pi/tree/867444aa64f64a5dd69efe74a620530fa5fd37ea)（`867444aa64f64a5dd69efe74a620530fa5fd37ea`），另记录可执行文件或发行包 SHA-256。Python 3.12 `unittest`、现有 `task_verify` 基线。
+**结构：** 真实 Pi → 本机回环 AgentGateway → 受控回环假上游。假上游实现约定的兼容协议、nonce、工具结果和故障注入，并独立计数。全程使用隔离 `PI_CODING_AGENT_DIR`、临时合成数据和非生产凭据。Caller key 仅注入受管子进程环境，不写入模型/设置文件、命令行或全局环境。
 
-**Spec:** [分期交付 · 首条 Pi 桌面预览](../specs/2026-12-06-clasho-design.md#分期交付与放行矩阵)、[Pi／OMP 接管契约](../specs/2026-12-06-clasho-design.md#piomp-接管契约)、[交付声明 · Pi 桌面预览](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)、[工作台 Agent 界面](../specs/2026-12-06-clasho-workbench.md#41-agent)。前置：[阶段 0](2026-12-06-clasho-phase0.md)。不替代 [桌面阅读器](2026-12-06-clasho-desktop-reader.md) 或 [芯舟配置客户端计划](2026-12-06-clasho-chipdeck-config-client.md)。
+**关联：** [产品总规格](../specs/2026-12-06-clasho-design.md)、[工作台 Agent 契约](../specs/2026-12-06-clasho-workbench.md#41-agent)、[交付与验收](../specs/2026-12-06-clasho-delivery.md)。不验收暂停的网络接管、NewAPI、渠道、用量、芯舟业务操作或旧工具替代。
 
-## Global Constraints
+## 任务 0：固定本机输入与仪器
 
-- 阶段 0 四个 verifier 必须按任务 0 通过并绑定同一组输入，缺项或漂移时本计划整轨保持 `unverified`。P0-4 的三项补验和风险记录按[交付契约 §5](../specs/2026-12-06-clasho-delivery.md#5-声明与放行)执行。不得用部分桌面 UI 或上游 CC Switch 代理能力冒充 Pi 预览通过。
-- 只使用授权隔离数据目录、隔离 Pi 档与实验／受控上游。禁止切换用户现有 Pi／OMP、生产 NewAPI、真实订阅或本机长期配置。
-- 首批只做 **Pi**；OMP、网络联合、渠道试请求、阅读器、芯舟均不在本计划放行范围。
-- 接管遵循设计稿：只新增／更新自有 `providers.clasho`；只替换 `defaultProvider`／`defaultModel`；不写 `auth.json`；不原地覆盖非受管文件；冲突、外部修改、同名非自有 provider 一律拒写并保留原档。
-- Caller key 不写入 `models.json`／`settings.json`、命令行或全局环境；OMP 相关字面量规则不适用于本 Pi 轨，但仍禁止把占位名称当凭据。
-- 验收夹具关闭外层重试（Pi：`retry.provider.maxRetries=0` 等设计稿约束），以入口与上游计数证明无额外生成请求。
-- 证据写入 [`evidence/pi-desktop-preview/`](../../../evidence/pi-desktop-preview/)；夹具源码约定 [`validation/pi-desktop-preview/`](../../../validation/pi-desktop-preview/)（创建前视为未就绪）。字段对齐 delivery §2。
-- 不修改操作员既有测试策略；新增断言先审查。`task_verify` 未覆盖记 `unverified`。
+- [ ] 记录桌面源码/构建身份、锁文件摘要、Windows/WebView2 版本和临时数据目录；当前工作目录无 Git 元数据时记录文件摘要及构建产物身份，不编造提交。
+- [x] 固定真实 Pi 可执行文件路径、版本与 SHA-256。原基线为 Pi 1.8.0；使用其他本机版本时单独记录，不能继承原版本结论。Pi 1.10.0 本机 smoke 只证明该跑次链路，不替代完整放行矩阵。本机实际跑次固定 `@earendil-works/pi-coding-agent` 1.10.0 与 launcher/hash，脱敏记录见[PI-PREVIEW 局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)；1.8.0 未安装，不能继承其结论。
+- [ ] 准备无项目级覆盖的隔离 Pi 配置；记录原档和临时档摘要，确认不读取或改写用户现有 Pi/OMP/CC Switch 数据。
+- [x] 启动回环假上游，固定协议和模型映射；以正向/负向仪器自检证明能记录请求与双发。所有计数只含合成请求标识，不记录秘密。本机真实 Pi 文本 smoke 记录 1 次回环请求；AgentGateway 定向测试验证拒绝路径为 0 次派发和成功路径恰为 1 次派发，见局部跑次报告。
 
-## Review Focus
+## 任务 1：模型授权与通用 endpoint
 
-1. **阶段 0 证据漂移**：Pi 跑次使用的受管后端／补丁哈希与阶段 0 放行锁不一致 → 整轨无效。
-2. **保存 ≠ 已验证**：工作台「已保存」或配置读回不能升级为 Agent「已验证」；须真实客户端请求。
-3. **越权与伪造 ID**：错误 caller key、越权模型、伪造／跨实例请求 ID 须零上游转发，且不产生错误渠道归因。
-4. **超时相位**：连接前失败、首包前断开、首包后断开、明确上游错误、客户端取消的交付语义与重试边界须可区分；未知结果不重发。
-5. **冲突拒写**：预览后原档被改、旧进程仍占用、发布失败时不得留下半截 Clasho 代际指针冒充已接管。
+- [ ] 通过通用自定义 OpenAI-compatible provider 配置假上游 endpoint 与模型，发布稳定模型别名；没有上游映射时 fail closed。
+- [x] 缺失/撤销 caller key、越权模型和不支持协议均在入口被拒，上游增量计数为 0；合法授权只到达指定 endpoint 一次。`cargo test --offline --lib agent_gateway::tests` 通过 25 项；真实 Pi 1.10.0 smoke 另证明合法调用恰好到达指定回环上游一次。见局部跑次报告；这里只验本机 gateway/fake upstream，不代表真实业务后端。
+- [x] 工作台显示 provider/model、路由版本与待验证状态；配置保存或读回不能标“已验证”，不显示渠道/用量或管理 API 能力。已核对 PiTakeoverCard 的 defaultsAfter、activeGeneration、savedNotVerified 及其组件测试。
 
-## 固定输入与文件职责
+## 任务 2：接管、冲突与恢复
 
-下表是本预览的**起始基线**，不是发版承诺。替换候选须重跑受影响门槛。
+- [x] 对隔离 Pi 档预览 → 暂存新代际 → 校验 → 单写者锁下发布自有活动指针；仅改自有 `providers.clasho` 和默认 provider/model，不写 `auth.json`。
+- [ ] 预览后改档、同名非自有 provider、发布中断或不能取得稳定输入时拒写，原档和用户进程保持完整，无半截活动指针。
+- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。
+- [ ] 恢复后读回原默认 provider/model，并以原路由探针证明恢复；如设计需要用户重载，准确显示“已恢复，待重载”，不能宣称已验证。
+- [x] Pi 1.10.0 本机 backend/session 子项：使用产品 `preview → apply → prepare_launch` 和绑定 generation 的 caller grant，托管路由恰收 1 次请求；恢复后原路由累计 2 次、托管上游仍为 1 次，`models.json` 与 `settings.json` 字节还原且 takeover state 为 `None`。这不覆盖桌面 UI 操作。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
 
-| 组件 | 验证基线 | 用途 |
-|---|---|---|
-| 阶段 0 放行锁 | `evidence/phase0/` 中四项 `pass` 指向的同一 `inputs.lock`／产物哈希 | 受管 NewAPI 与观测前提；缺失则本计划不开始产品断言 |
-| Clasho 桌面工作树 | `.worktrees/clasho-public`（记录实际 `sourceCommit`） | 工作台与反代入口 |
-| Pi | `867444aa64f64a5dd69efe74a620530fa5fd37ea` + 实测 SHA-256 | 真实客户端 |
-| 实验上游／计数 | 阶段 0 同源或经审查的后继夹具 | 文本／工具流、超时、取消、越权计数 |
+## 任务 3：真实流量与故障矩阵
 
-| 路径 | 职责 |
-|---|---|
-| `validation/pi-desktop-preview/` | 输入锁、脱敏夹具、Pi 启动封装、计数断言（创建后填入计划执行） |
-| `evidence/pi-desktop-preview/<run-id>/` | `gateId=PI-PREVIEW` 报告与用例行 |
+- [x] 真实 Pi 文本请求返回约定 nonce、流正常结束，入口请求标识与假上游计数可关联。Pi 1.10.0 本机 smoke 通过，stdout 含 `LOCAL_PI_SMOKE_OK`，回环计数为 1，同一 request ID 关联唯一 intent/forwarded evidence 行；完整 PI-PREVIEW 仍未放行。见[PI-PREVIEW 局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
+- [x] 真实 Pi 工具调用与工具结果回传完成（Pi 1.10.0 本机局部 smoke）：只启用内置 `read` 读取临时合成夹具，两次回环上游请求分别关联独立 request ID 及 intent/forwarded evidence，工具结果回传后得到约定回复；没有启用 shell、网络、编辑或写入工具。见[PI-PREVIEW 局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。这仅通过该工具往返用例，不能替代接管/恢复和桌面验收。
+- [ ] 分别注入拨号前失败、收齐请求但首包前断开、首包后断开、明确错误/限流和客户端取消。预发送失败上游计数 0；其余每次意图最多接收一次；结果未知不重发，取消传播并回收连接。
+- [x] 真实 Pi 1.10.0 的合成 429 子项：上游恰收 1 次；同一请求 ID 关联 intent 与 `upstream_error`，终态为 429 且 `attemptCount=1`，恢复后 takeover state 为 `None`。
+- [x] 2026-12-15 真实 Pi 首个 SSE 事件前后分别断流，均报告失败且上游只收到 1 次请求。首事件前记为 unknown，首事件后记为 stream_interrupted。真实客户端主动取消与拨号前故障仍待验证。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
+- [ ] 关闭客户端/上游自动重试；伪造请求 ID、丢失关联或跨配置重用 ID 不产生虚假 provider/model 归因，缺失证据字段保持未知。
 
-## 任务 0：锁定前置与桌面候选身份
+## 任务 4：本机桌面与证据
 
-- [x] 确认 `evidence/phase0/` 中 P0-1…P0-4 均有 `result: pass`，且指向同一输入锁与候选产物；任一门禁缺失、未通过或哈希不一致则停止，本计划全部保持未验证。2026-12-09 已核对：`final-status` 四项 PASS，同一锁／ISO，`bindings` 16/16；后续桌面候选与 Pi 身份仍按下列任务记录。**已知缺口：P0-4 verifier 46/46 PASS，但三项计划级子项仍未验证：独立的仅系统代理接管、非 AI 客户端实际命中代理、以及通过该代理命中的连通验证。本计划可继续开发；Pi 预览放行前须在获批隔离 VM 逐项补验，或由操作员在该报告明确记录风险接受人、范围、日期和理由。接受风险的子项仍标记为 `unverified`。**
-- [x] 记录桌面工作树 `sourceCommit`、前后端锁文件摘要、Windows／WebView2 版本、隔离数据目录与构建入口；确认候选不自动连接生产上游、不读取用户现有 `~/.cc-switch`。2026-12-10：`sourceCommit=e4637b8`，`pnpm-lock=ff6290ed…`，`Cargo.lock=72845c6a…`，Windows `10.0.26300.9974`，WebView2 `158.0.4370.61`；默认数据目录 `~/.clasho`，`default_data_directory_does_not_use_cc_switch_database` 通过，Pi 默认 `baseUrl` 为回环 `127.0.0.1:43921`。**范围：源码／配置层；启动期网络探针未运行。**
-- [x] 固定 Pi 可执行文件／包 SHA-256 与 `--version`；准备空的隔离 `PI_CODING_AGENT_DIR` 与无项目级模型覆盖的夹具设置。2026-12-10：Pi `1.8.0`，CLI bundle `e79626f2…`，包树 `aa0b58bf…`；空临时档仅生成 `{}` 的 `auth.json`／`models-store.json`，无 `settings.json` 或模型覆盖。
-- [x] 建立或审查 `validation/pi-desktop-preview/` 输入锁；预检仪器：已知合法请求能被上游计数，已知越权路径计数保持 0。2026-12-10：`inputs.lock.json` + `preflight_counter.py`；合法请求上游计数 1，越权模型／路径／缺失 caller key 的上游新增计数均为 0。真实 Pi 流量仍未运行，`PI-PREVIEW` 保持 `unverified`。
+- [ ] 在真实桌面操作 Agent 详情、接管、取消、错误恢复与托盘；检查键盘及 125%/150% 缩放。HTML 原型或仅 CLI 结果不能替代桌面验收。
+- [x] 修改完成后执行仓库实际可用且与变更相关的测试/类型检查/构建；记录命令、结果与缺口。不存在可识别 `task_verify` 基线时明确该项未运行，仍完成其余可执行检查。结果见局部跑次的仓库回归记录。
+- [x] 将 `gateId=PI-PREVIEW` 的脱敏局部跑次保存到 `evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/`，包含候选身份、各已运行用例的 expected/observed/result、请求计数与证据引用。尚未运行的完整矩阵仍逐项保留为 `unverified`。
 
-## 任务 1：渠道、模型别名与受限 caller key
+## 放行
 
-- [ ] 在隔离受管后端创建一条（或最小集合）渠道与模型映射，发布 Clasho 稳定别名（夹具可用 `clasho-chat`）；生成至少 256 位 caller key，仅绑定该档授权的 `ModelGrant`。
-- [ ] 负对照：缺失／撤销 key、越权模型、未支持协议 → 入口失败且上游接收计数为 0；合法授权请求上游恰好可观测到预期次数。
-- [ ] 工作台「渠道／Agent」只读展示不含秘密；保存配置后状态为「已保存，待验证」，不得显示「已验证」。
-
-> 2026-12-10 实现进度：新增 `agent_gateway` 调用方网关（256 位一次性 key、模型授权、单次转发、归因证据、无 upstream 时 503 fail closed），Pi 启动路径已改为签发并仅向隔离子进程注入 key；预览／应用／启动均固定校验 `providers.clasho.baseUrl` 为 `http://127.0.0.1:43921/v1`，且启动在复制并校验代际后才签发 key。受管 NewAPI 尚未产生真实渠道／正向流量，故以上验收项不勾选。
-
-## 任务 2：预览接管、冲突拒写与启动隔离
-
-- [ ] 按设计稿对隔离 Pi 档做只读预览 → 暂存完整新代际 → 校验 → 单写者锁下原子发布 Clasho 私有活动代际指针；核对仅改自有 `providers.clasho` 与 `defaultProvider`／`defaultModel`。
-- [ ] 冲突用例：预览后修改原档、同名非自有 provider、发布中断、无法取得稳定输入 → 拒写、原档保留、无半截指针。
-- [ ] 由 Clasho 启动**新** Pi 进程／会话，注入 caller key 至子进程环境；不传掩盖默认值的 `--model`；不停止仍在运行的旧进程，指针只影响本次显式启动。
-- [ ] 工作台显示实际接入方式、路由版本、后端实例；无真实请求前保持待验证。
-
-## 任务 3：真实文本流、工具流、超时与取消
-
-- [ ] 固定候选下跑真实 Pi **文本**请求：助手返回约定 nonce；流式正常完成；入口 `requestId` 可查。
-- [ ] 跑真实 **工具**结果回传路径（夹具内无外连危险工具）；确认工具结果回到会话且上游／入口计数符合单次意图。
-- [ ] 超时／截断矩阵（与设计稿交付语义一致）：拨号前失败；上游收全请求但首包前断开；首包后断开；明确限流／错误；客户端取消。断言：未知结果不重发；已开始输出与首包前可区分；取消后本地连接回收；备用渠道不因本计划夹具被额外击中（`maxRetries=0`）。
-- [ ] 负对照：仪器先证明能数到重放／双发，再断言产品路径无重放。
-
-## 任务 4：归因、零越权与原路由恢复
-
-- [ ] 合法链路：由入口 `requestId` 查到已确认渠道／尝试证据；`AttemptEvidence` 中无证据字段为 `null`，不用当前选中节点或猜测填实际出口。
-- [ ] 伪造请求 ID、跨实例同 ID、撤掉后端关联 → 不产生错误渠道归因；仍可返回自有请求标识。
-- [ ] 恢复原路由：执行恢复后读回 Pi 原 `defaultProvider`／`defaultModel`（或夹具原值）；Clasho 活动指针不影响原档内容约定；用原路由再发探针证明生效（或明确「已恢复待用户重载」的设计可见状态，且与「已验证」区分）。
-- [ ] 接管冲突与在途：存在待恢复／外部冲突时详情展示实际读回与下一步；不提供静默覆盖。
-
-## 任务 5：工作台条目与 task_verify
-
-- [ ] 在实际工作台核对 Agent 详情中的真实请求标识、任务 4 的渠道归因、保存与验证状态以及错误提示。独立「请求与用量」页暂停期间不要求跳转。浏览器或静态原型不能替代桌面验收。
-- [ ] 最终改动后运行 `task_verify run`，分别记录通过、失败、未验证；新增断言须已审查。
-- [ ] 将脱敏报告写入 `evidence/pi-desktop-preview/<run-id>/`，`gateId=PI-PREVIEW`，用例覆盖任务 1–4 的允许与故障场景。
-
-## 首条 Pi 桌面预览放行
-
-- [ ] 任务 0–5 中产品断言均为 `pass`，且阶段 0 锁未漂移；失败项已保留证据并阻断放行。
-- [ ] 交付声明「Pi 桌面预览」仅在本 `gateId` 报告齐全时主张；不宣称网络联合、OMP、旧工具退役、试请求或阅读器。
-- [ ] 网络联合预览保持暂停，Pi 放行不会自动恢复该计划，也无需等待该计划再推进 OMP。未放行前不切换、停止或卸载用户旧工具。
+本机可以完成的项必须实测，不能因只有一台电脑而整体留空。仅确实依赖隔离 VM、真实外部后端或当前不具备的客户端版本的具体项可记 `unverified`，同时写明依赖、已做的本机替代检查及不能替代的部分。关键文本/工具流、鉴权零越权转发、防重放、取消、接管/恢复和真实桌面操作缺项时，不宣称完整 Pi 桌面预览通过；单次 smoke 按实际版本和范围单独报告。

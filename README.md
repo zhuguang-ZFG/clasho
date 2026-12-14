@@ -7,9 +7,9 @@ Windows desktop workbench for AI gateways and local document reading, with netwo
 ## Status
 
 - **Verified:** an independent Windows x64 debug base starts, shows its tray entry, and installs/uninstalls under a temporary account; the document-reader browser module runs on standalone probes.
-- **Phase 0:** all four verifier gates passed on 2026-12-09 against one input lock. The three plan-level P0-4 checks remain unverified: independent system-proxy-only takeover, a proxy hit from a non-AI client, and connectivity verified through that hit. They can be completed in an authorized isolated Windows VM on this computer. A second physical computer is not required.
+- **Phase 0:** all four verifier gates passed on 2026-12-09 against one input lock. The plan-level proxy-only takeover and proxy-hit check in P0-4 remains unverified.
 - **Pi preview:** no real Pi traffic run is recorded; `PI-PREVIEW` remains unverified.
-- **Not delivered:** a Windows candidate package, managed NewAPI runtime integration, the single-window reader, and any audited welfare check-in connector.
+- **Not delivered:** a Windows candidate package, the single-window reader, and any audited welfare check-in connector.
 - **Suspended (2026-12-10):** network proxying and welfare check-in are out of the current scope; their navigation, status and settings entries were removed.
 - Prototypes, screenshots and probe runs are demonstrations, never product acceptance. A missing gate report means `unverified`.
 
@@ -18,8 +18,7 @@ Windows desktop workbench for AI gateways and local document reading, with netwo
 Convia keeps these surfaces in one Tauri window:
 
 - a workbench for AI providers, tokens and usage;
-- network proxying and routing goals (paused; out of current scope);
-- managed NewAPI lifecycle and diagnostics;
+- archived network proxy state and routing goals (suspended; out of current scope);
 - a document page for local PDF and Markdown reading.
 
 The boundary is one installer, one main window and one tray entry; long-running services are driven by the app, not by a second UI. Deep reading (highlights, notes, excerpts) is suspended: the Zotero Reader transplant was closed on licence grounds, so the PDF page stays read-only and basic. Nothing here uploads documents to the network.

@@ -81,7 +81,6 @@ const NODE_UNISOLATED_INCLUDE = [
   "tests/config/languages.test.ts",
   "tests/config/localeCoverage.test.ts",
   "tests/config/localeParity.test.ts",
-  "tests/config/newapiDistribution.test.ts",
   "tests/config/longcatProviderPresets.test.ts",
   "tests/config/mimoTokenPlanPresets.test.ts",
   "tests/config/mistralPiProviderPresets.test.ts",

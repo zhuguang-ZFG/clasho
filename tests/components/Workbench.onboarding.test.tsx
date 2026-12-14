@@ -21,9 +21,6 @@ vi.mock("@/hooks/useTrayNavigation", () => ({ useTrayNavigation: () => {} }));
 vi.mock("@/components/DeepLinkImportDialog", () => ({
   DeepLinkImportDialog: () => null,
 }));
-vi.mock("@/components/workbench/ManagedBackendCard", () => ({
-  ManagedBackendCard: () => null,
-}));
 vi.mock("@/components/workbench/PiTakeoverCard", () => ({
   PiTakeoverCard: () => null,
 }));
@@ -105,24 +102,6 @@ describe("workbench first-run gate", () => {
     expect(
       screen.getByRole("dialog", { name: "workbench.onboarding.title" }),
     ).toBeInTheDocument();
-  });
-
-  it("continues to backend settings for existing NewAPI users", async () => {
-    render(<Workbench initialSnapshot={null} />);
-
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "workbench.onboarding.existingAction",
-      }),
-    );
-
-    expect(
-      await screen.findByRole("heading", {
-        level: 1,
-        name: "workbench.settings",
-      }),
-    ).toBeInTheDocument();
-    expect(mocks.invoke).toHaveBeenCalledWith("mark_clasho_onboarding_seen");
   });
 
   it("keeps setup open when the flag cannot be written", async () => {

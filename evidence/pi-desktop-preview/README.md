@@ -1,5 +1,7 @@
 # 首条 Pi 桌面预览证据
 
-状态：`PI-PREVIEW` 保持 `unverified`。目前没有真实 Pi 流量的入库跑次。目录中的 task 0 文件仅记录候选身份、Pi 配置夹具和预检结果，不能证明真实请求、请求归因、取消、越权零转发或原路由恢复通过。
+状态：`PI-PREVIEW` 保持 `unverified`。[Pi 1.10.0 本机局部跑次](./20261214-local-pi110-text-smoke/REPORT.md)记录真实 Pi 经本机 AgentGateway 到 localhost 假上游的文本单次转发、安全 read 工具往返、首事件前后断流无重发、合成 429 单次转发，以及产品 backend preview/apply/prepare_launch 接管与原路由恢复；请求 ID 与 intent/forwarded 或 upstream_error evidence 关联、上游计数与源配置字节还原均按对应 case 记录。
 
-Pi 预览放行前，P0-4 三项计划级子项须在获批隔离 VM 逐项通过：独立的仅系统代理接管、非 AI 客户端实际命中代理、以及通过该代理命中的连通验证。操作员也可在 `PI-PREVIEW` 报告中记录风险接受人、范围、日期和理由；接受风险的子项仍标记为 `unverified`。
+该跑次不证明完整故障/取消矩阵、真实桌面 UI 交互或 Pi 1.8.0 候选。接管/恢复仅验证产品 backend/session 路径，没有操作真实桌面控件。它使用 Pi 1.10.0 的隔离临时档；没有读取用户 Pi/OMP/CC Switch 配置。目录中的 task 0 文件仍是 2026-12-10 的候选身份、Pi 配置夹具和预检记录。
+
+阶段 0 P0-4 三项计划级子项仍为 `unverified`：独立的仅系统代理接管、非 AI 客户端实际命中代理，以及通过该代理命中的连通验证；它们不由本机 Pi smoke 覆盖。

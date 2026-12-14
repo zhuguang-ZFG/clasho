@@ -71,6 +71,31 @@ function renderModal(
   );
 }
 
+describe("UsageScriptModal legacy template compatibility", () => {
+  it("saves a removed template as custom while preserving its code and credentials", async () => {
+    const onSave = vi.fn();
+    const legacy = {
+      ...provider.meta!.usage_script!,
+      templateType: "newapi",
+      accessToken: "legacy-access-token",
+      userId: "legacy-user",
+    };
+    renderModal(onSave, legacy as unknown as UsageScript);
+    expect(screen.getByTestId("usage-script-code")).toHaveValue(legacy.code);
+    await userEvent.click(
+      screen.getByRole("button", { name: "usageScript.saveConfig" }),
+    );
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        templateType: "custom",
+        code: legacy.code,
+        accessToken: legacy.accessToken,
+        userId: legacy.userId,
+      }),
+    );
+  });
+});
+
 describe("UsageScriptModal Sub2API template", () => {
   it.each(["qoder"] as const)(
     "reads %s credentials from its native provider",

@@ -16,12 +16,10 @@
 
 ## 最快路径
 
-> 你的站是用 New API 或 Sub2API 搭的？两者的 Key 列表里都自带「导入到 CC Switch」按钮，开箱即用，不用自己开发。区别在余额：New API 的链接不带用量查询脚本，用户导入后卡片上看不到余额；Sub2API 的链接带。想补上余额、带上你的图标，或者支持更多应用，再按这篇改。
-
 大多数站长只要做三件事，按顺序读下面几节就够了：
 
 1. 读「先看结论」，再读「供应商链接」里的「最小的一条」「支持哪些应用」「常用参数」，定下给哪些应用生成链接、地址和格式怎么写。可以先在 [在线生成器](https://ccswitch.io/deplink.html) 里填表单生成一条，在自己电脑上点一下，看看确认框长什么样。
-2. 想让用户导入后看到余额，读「用量查询脚本」。NewAPI / OneAPI、Sub2API 系的站有现成脚本，照抄即可。
+2. 想让用户导入后看到余额，读「用量查询脚本」。Sub2API 系的站有现成脚本，照抄即可。
 3. 读「生成链接的代码」和「把链接放到按钮上」：后端按用户生成链接，前端放按钮。
 
 折叠起来的几节（附带配置原文、会被拒绝的链接汇总、MCP / 提示词 / Skill）用到时再展开。
@@ -309,7 +307,7 @@ CC Switch 的供应商卡片可以显示余额或套餐用量，数据来自一�
 - **每次查询只发一个请求**，不能先登录再查询。
 - **请求必须是 HTTPS，且与 `{{baseUrl}}` 同源**（同域名、同端口）。不同源的请求会被拒绝。余额接口在另一个域名时（比如控制台在 `console.example.com`，API 在 `api.example.com`），用 `usageBaseUrl` 指向控制台域名。
 - 响应必须是 JSON。
-- 请求由 CC Switch 从用户电脑上直接发出，不经过浏览器，你的余额接口不需要配置 CORS。接口要能用 API Key 认证；只能用登录态或系统访问令牌查询时，用 `usageAccessToken` 把令牌带进链接（见下面 NewAPI 一节）。
+- 请求由 CC Switch 从用户电脑上直接发出，不经过浏览器，你的余额接口不需要配置 CORS。接口要能用 API Key 认证；只能用登录态或系统访问令牌查询时，用 `usageAccessToken` 把令牌带进链接。
 - 脚本执行时间上限 5 秒，内存上限 16 MiB；HTTP 请求超时 10 秒。
 
 ### 启用与否
@@ -324,36 +322,6 @@ CC Switch 的供应商卡片可以显示余额或套餐用量，数据来自一�
 确认框会完整显示脚本正文和「已启用 / 未启用」标记。
 
 `usageAutoInterval` 设自动查询间隔（分钟），`0` 或不写表示不定时查询。别设得太短，每个用户都会按这个频率打你的接口。
-
-### NewAPI / OneAPI 系的站
-
-这类站的余额接口用的是系统访问令牌和用户 ID，不是 API Key。链接里带上 `usageAccessToken` 和 `usageUserId`：
-
-```javascript
-({
-  request: {
-    url: "{{baseUrl}}/api/user/self",
-    method: "GET",
-    headers: {
-      "Authorization": "Bearer {{accessToken}}",
-      "New-Api-User": "{{userId}}"
-    }
-  },
-  extractor: function (response) {
-    if (response.success && response.data) {
-      return {
-        planName: response.data.group,
-        remaining: response.data.quota / 500000,
-        used: response.data.used_quota / 500000,
-        unit: "USD"
-      };
-    }
-    return { isValid: false, invalidMessage: response.message };
-  }
-})
-```
-
-`500000` 是 NewAPI 默认的额度换算比例，你改过的话按自己的值写。系统访问令牌的权限比 API Key 大，只在用户本人登录后生成的链接里放。
 
 ### Sub2API 系的站
 
