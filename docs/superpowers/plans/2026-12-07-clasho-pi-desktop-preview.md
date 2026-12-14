@@ -33,9 +33,9 @@
 
 - [x] 真实 Pi 文本请求返回约定 nonce、流正常结束，入口请求标识与假上游计数可关联。Pi 1.10.0 本机 smoke 通过，stdout 含 `LOCAL_PI_SMOKE_OK`，回环计数为 1，同一 request ID 关联唯一 intent/forwarded evidence 行；完整 PI-PREVIEW 仍未放行。见[PI-PREVIEW 局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
 - [x] 真实 Pi 工具调用与工具结果回传完成（Pi 1.10.0 本机局部 smoke）：只启用内置 `read` 读取临时合成夹具，两次回环上游请求分别关联独立 request ID 及 intent/forwarded evidence，工具结果回传后得到约定回复；没有启用 shell、网络、编辑或写入工具。见[PI-PREVIEW 局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。这仅通过该工具往返用例，不能替代接管/恢复和桌面验收。
-- [ ] 分别注入拨号前失败、收齐请求但首包前断开、首包后断开、明确错误/限流和客户端取消。预发送失败上游计数 0；其余每次意图最多接收一次；结果未知不重发，取消传播并回收连接。
+- [x] 分别注入拨号前失败、收齐请求但首包前断开、首包后断开、明确错误/限流和客户端取消。预发送失败上游计数 0；其余每次意图最多接收一次；结果未知不重发，取消传播并回收连接。
 - [x] 真实 Pi 1.10.0 的合成 429 子项：上游恰收 1 次；同一请求 ID 关联 intent 与 `upstream_error`，终态为 429 且 `attemptCount=1`，恢复后 takeover state 为 `None`。
-- [x] 2026-12-15 真实 Pi 首个 SSE 事件前后分别断流，均报告失败且上游只收到 1 次请求。首事件前记为 unknown，首事件后记为 stream_interrupted。真实客户端主动取消与拨号前故障仍待验证。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
+- [x] 2026-12-15 真实 Pi 首个 SSE 事件前后分别断流，均报告失败且上游只收到 1 次请求。首事件前记为 unknown，首事件后记为 stream_interrupted。主动取消和拨号前失败也已通过，见[故障矩阵](../../../evidence/pi-desktop-preview/20261215-local-pi110-failure-matrix/REPORT.md)。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
 - [ ] 关闭客户端/上游自动重试；伪造请求 ID、丢失关联或跨配置重用 ID 不产生虚假 provider/model 归因，缺失证据字段保持未知。
 
 ## 任务 4：本机桌面与证据

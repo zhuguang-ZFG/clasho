@@ -678,6 +678,7 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
             Some(StatusCode::SERVICE_UNAVAILABLE.as_u16()),
             0,
         );
+        evidence.delivery = Some("not_sent");
         evidence.profile_id = Some(&grant.profile_id);
         evidence.caller_key_id = Some(key_id.to_string());
         evidence.grant_revision = Some(&grant.route_revision);
@@ -1885,12 +1886,17 @@ mod tests {
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum PiFailure {
+        BeforeDial,
+        Cancel,
         RateLimit,
         BeforeEvent,
         AfterEvent,
     }
 
-    async fn spawn_pi_failure_smoke_upstream(failure: PiFailure) -> PiSmokeUpstream {
+    async fn spawn_pi_failure_smoke_upstream(
+        failure: PiFailure,
+        dropped: Arc<tokio::sync::Notify>,
+    ) -> PiSmokeUpstream {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let count = Arc::new(AtomicUsize::new(0));
@@ -1904,6 +1910,7 @@ mod tests {
                 "/v1/chat/completions",
                 axum_post(move |headers: HeaderMap, Json(body): Json<Value>| {
                     let count = count_for_route.clone();
+                    let dropped = dropped.clone();
                     let request_id = request_id_for_route.clone();
                     let request_body = request_body_for_route.clone();
                     async move {
@@ -1913,6 +1920,15 @@ mod tests {
                             .and_then(|value| value.to_str().ok())
                             .map(str::to_owned);
                         *request_body.lock().unwrap() = Some(body);
+                        if failure == PiFailure::Cancel {
+                            let guard = NotifyOnDrop(dropped);
+                            let stream = futures::stream::once(async { Ok::<_,io::Error>(Bytes::from_static(b"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"PARTIAL\"},\"finish_reason\":null}]}\n\n")) })
+                                .chain(futures::stream::once(async move {
+                                    let _guard = guard;
+                                    std::future::pending().await
+                                }));
+                            return Response::builder().header(header::CONTENT_TYPE, "text/event-stream").body(Body::from_stream(stream)).unwrap();
+                        }
                         if failure != PiFailure::RateLimit {
                             let frames = (failure == PiFailure::AfterEvent).then_some(
                                 "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"PARTIAL\"},\"finish_reason\":null}]}\n\n"
@@ -3194,6 +3210,62 @@ mod tests {
         run_pi_failure(PiFailure::AfterEvent).await;
     }
 
+    #[tokio::test]
+    #[ignore = "local Pi CLI smoke; run serially with CLASHO_PI_CLI"]
+    async fn installed_pi_cli_110_rejects_before_dial() {
+        run_pi_failure(PiFailure::BeforeDial).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "local Pi CLI smoke; run serially with CLASHO_PI_CLI"]
+    async fn installed_pi_cli_110_aborts_live_stream() {
+        run_pi_failure(PiFailure::Cancel).await;
+    }
+
+    async fn abort_pi_stream(mut command: Command, prompt: &str, dropped: &tokio::sync::Notify) {
+        use std::process::Stdio;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let request = json!({"type":"prompt", "message":prompt});
+        input
+            .write_all(format!("{request}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut sent = false;
+        loop {
+            let line = lines
+                .next_line()
+                .await
+                .unwrap()
+                .expect("Pi RPC ended before abort");
+            let event: Value = serde_json::from_str(&line).unwrap();
+            if !sent && event["assistantMessageEvent"]["delta"] == "PARTIAL" {
+                sent = true;
+                input
+                    .write_all(b"{\"type\":\"abort\",\"id\":\"cancel\"}\n")
+                    .await
+                    .unwrap();
+            }
+            if event["id"] == "cancel" {
+                assert!(sent);
+                assert_eq!(event["success"], true);
+                break;
+            }
+        }
+        tokio::time::timeout(Duration::from_secs(5), dropped.notified())
+            .await
+            .expect("upstream must close while Pi remains alive");
+        assert!(child.try_wait().unwrap().is_none());
+        drop(input);
+        child.wait().await.unwrap();
+    }
+
     #[cfg(windows)]
     async fn run_pi_failure(failure: PiFailure) {
         const EXPECTED_VERSION: &str = "1.10.0";
@@ -3214,8 +3286,13 @@ mod tests {
         std::fs::create_dir_all(&profile_dir).unwrap();
         std::fs::create_dir_all(&source_dir).unwrap();
 
-        let upstream = spawn_pi_failure_smoke_upstream(failure).await;
-        let gateway = AgentGateway::start(config(upstream.addr, &evidence_root), "127.0.0.1:43921")
+        let dropped = Arc::new(tokio::sync::Notify::new());
+        let upstream = spawn_pi_failure_smoke_upstream(failure, dropped.clone()).await;
+        let mut cfg = config(upstream.addr, &evidence_root);
+        if failure == PiFailure::BeforeDial {
+            cfg.upstream_base_url = None;
+        }
+        let gateway = AgentGateway::start(cfg, "127.0.0.1:43921")
             .await
             .expect("bind the product's managed gateway endpoint");
         let source_models = json!({"providers": {}});
@@ -3295,69 +3372,96 @@ mod tests {
         );
         assert!(version_text.contains(EXPECTED_VERSION));
 
-        let mut command = pi_command(&cli_path, &["--print", PROMPT]);
-        isolate_pi_process(&mut command, &agent_dir, &profile_dir, &caller_key);
-        command.current_dir(temp.path());
-        let output = tokio::time::timeout(Duration::from_secs(90), command.output())
+        if failure == PiFailure::Cancel {
+            let mut command = pi_command(&cli_path, &["--mode", "rpc", "--no-session"]);
+            isolate_pi_process(&mut command, &agent_dir, &profile_dir, &caller_key);
+            tokio::time::timeout(
+                Duration::from_secs(40),
+                abort_pi_stream(command, PROMPT, &dropped),
+            )
             .await
-            .expect("Pi failure smoke timed out")
-            .expect("Pi command failed to start");
-        assert!(
-            !output.status.success(),
-            "Pi must surface {failure:?} instead of returning an answer"
-        );
-        let pi_output = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        if failure == PiFailure::RateLimit {
+            .expect("Pi RPC timed out");
+        } else {
+            let mut command = pi_command(&cli_path, &["--print", PROMPT]);
+            isolate_pi_process(&mut command, &agent_dir, &profile_dir, &caller_key);
+            command.current_dir(temp.path());
+            let output = tokio::time::timeout(Duration::from_secs(90), command.output())
+                .await
+                .expect("Pi failure smoke timed out")
+                .expect("Pi command failed to start");
             assert!(
-                pi_output.contains("LOCAL_PI_SYNTHETIC_RATE_LIMIT") || pi_output.contains("429"),
-                "Pi output did not expose the rate-limit failure: {pi_output}"
+                !output.status.success(),
+                "Pi must surface {failure:?} instead of returning an answer"
             );
+            let pi_output = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            if failure == PiFailure::RateLimit {
+                assert!(
+                    pi_output.contains("LOCAL_PI_SYNTHETIC_RATE_LIMIT")
+                        || pi_output.contains("429"),
+                    "Pi output did not expose the rate-limit failure: {pi_output}"
+                );
+            }
         }
-        assert_eq!(
-            upstream.count.load(Ordering::SeqCst),
-            1,
-            "one Pi user intent must produce exactly one upstream request"
-        );
+        if failure == PiFailure::BeforeDial {
+            assert_eq!(upstream.count.load(Ordering::SeqCst), 0);
+            let path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+            let evidence = std::fs::read_to_string(path).unwrap();
+            assert_eq!(evidence.lines().count(), 1);
+            let row: Value = serde_json::from_str(&evidence).unwrap();
+            assert_eq!(row["delivery"], "not_sent");
+            assert_eq!(row["attemptCount"], 0);
+            assert_eq!(row["httpStatus"], 503);
+            assert_eq!(row["outcome"], "upstream_unavailable");
+        } else {
+            assert_eq!(
+                upstream.count.load(Ordering::SeqCst),
+                1,
+                "one Pi user intent must produce exactly one upstream request"
+            );
 
-        let request_id = upstream
-            .request_id
-            .lock()
-            .unwrap()
-            .clone()
-            .expect("upstream captured gateway request ID");
-        let request_body = upstream
-            .request_body
-            .lock()
-            .unwrap()
-            .clone()
-            .expect("upstream captured Pi request body");
-        assert_eq!(request_body["model"], "clasho-chat");
-        assert!(request_body.to_string().contains(PROMPT));
+            let request_id = upstream
+                .request_id
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("upstream captured gateway request ID");
+            let request_body = upstream
+                .request_body
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("upstream captured Pi request body");
+            assert_eq!(request_body["model"], "clasho-chat");
+            assert!(request_body.to_string().contains(PROMPT));
 
-        let evidence_path = evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
-        let evidence = std::fs::read_to_string(evidence_path).unwrap();
-        let rows = evidence
-            .lines()
-            .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .filter(|row| row["requestId"] == request_id)
-            .collect::<Vec<_>>();
-        assert!(rows.iter().any(|row| row["phase"] == "intent"));
-        let (outcome, status) = match failure {
-            PiFailure::RateLimit => ("upstream_error", 429),
-            PiFailure::BeforeEvent => ("unknown", 502),
-            PiFailure::AfterEvent => ("stream_interrupted", 200),
-        };
-        let rejected = rows
-            .iter()
-            .find(|row| row["outcome"] == outcome)
-            .expect("gateway records the upstream rejection");
-        assert_eq!(rejected["httpStatus"], status);
-        assert_eq!(rejected["attemptCount"], 1);
-        assert_eq!(rejected["requestedModel"], "clasho-chat");
+            let evidence_path =
+                evidence_root.join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+            let evidence = std::fs::read_to_string(evidence_path).unwrap();
+            let rows = evidence
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .filter(|row| row["requestId"] == request_id)
+                .collect::<Vec<_>>();
+            assert!(rows.iter().any(|row| row["phase"] == "intent"));
+            let (outcome, status) = match failure {
+                PiFailure::BeforeDial => unreachable!(),
+                PiFailure::Cancel => ("client_cancelled", 200),
+                PiFailure::RateLimit => ("upstream_error", 429),
+                PiFailure::BeforeEvent => ("unknown", 502),
+                PiFailure::AfterEvent => ("stream_interrupted", 200),
+            };
+            let rejected = rows
+                .iter()
+                .find(|row| row["outcome"] == outcome)
+                .expect("gateway records the upstream rejection");
+            assert_eq!(rejected["httpStatus"], status);
+            assert_eq!(rejected["attemptCount"], 1);
+            assert_eq!(rejected["requestedModel"], "clasho-chat");
+        }
         assert_eq!(
             std::fs::read(source_dir.join("models.json")).unwrap(),
             source_models_bytes
