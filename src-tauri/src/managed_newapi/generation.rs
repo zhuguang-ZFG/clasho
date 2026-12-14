@@ -36,16 +36,36 @@ pub(crate) fn load_or_create(data_root: &Path) -> Result<Uuid, GenerationError> 
             if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
                 return Err(GenerationError::Invalid);
             }
-            let value = fs::read_to_string(&marker).map_err(|_| GenerationError::Invalid)?;
-            let instance_id = Uuid::parse_str(&value).map_err(|_| GenerationError::Invalid)?;
-            if instance_id.to_string() != value {
-                return Err(GenerationError::Invalid);
-            }
-            Ok(instance_id)
+            read_marker(&marker)
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => create_marker(data_root, &marker),
         Err(_) => Err(GenerationError::PrivateDataUnavailable),
     }
+}
+
+/// Read the active generation without creating one. Read paths must never
+/// initialize a database generation or its administrator credential.
+pub(crate) fn load_existing(data_root: &Path) -> Result<Option<Uuid>, GenerationError> {
+    let marker = data_root.join(GENERATION_FILE);
+    match fs::symlink_metadata(&marker) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+                return Err(GenerationError::Invalid);
+            }
+            read_marker(&marker).map(Some)
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(GenerationError::PrivateDataUnavailable),
+    }
+}
+
+fn read_marker(marker: &Path) -> Result<Uuid, GenerationError> {
+    let value = fs::read_to_string(marker).map_err(|_| GenerationError::Invalid)?;
+    let instance_id = Uuid::parse_str(&value).map_err(|_| GenerationError::Invalid)?;
+    if instance_id.to_string() != value {
+        return Err(GenerationError::Invalid);
+    }
+    Ok(instance_id)
 }
 
 fn create_marker(data_root: &Path, marker: &Path) -> Result<Uuid, GenerationError> {
@@ -88,6 +108,16 @@ mod tests {
             fs::read_to_string(temp.path().join(GENERATION_FILE)).unwrap(),
             first.to_string()
         );
+    }
+
+    #[test]
+    fn read_only_lookup_never_creates_a_generation() {
+        let temp = tempdir().unwrap();
+        assert_eq!(load_existing(temp.path()).unwrap(), None);
+        assert!(!temp.path().join(GENERATION_FILE).exists());
+
+        let created = load_or_create(temp.path()).unwrap();
+        assert_eq!(load_existing(temp.path()).unwrap(), Some(created));
     }
 
     #[test]

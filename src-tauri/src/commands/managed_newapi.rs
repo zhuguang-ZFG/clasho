@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{webview::Webview, AppHandle, Manager, State};
 
-use crate::managed_newapi::{ManagedBackend, Snapshot};
+use crate::managed_newapi::{ChannelCredentialStatus, ManagedBackend, Snapshot};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,4 +80,20 @@ pub(crate) fn managed_newapi_stop(
 ) -> Result<ManagedNewApiStatus, &'static str> {
     main_webview(&webview)?;
     Ok(backend.stop().into())
+}
+
+/// Read-only view of the local credential binding for one managed channel.
+/// Never touches the vault and never creates a generation.
+#[tauri::command]
+pub(crate) fn managed_newapi_channel_credential(
+    webview: Webview,
+    channel_id: i64,
+) -> Result<ChannelCredentialStatus, &'static str> {
+    main_webview(&webview)?;
+    if channel_id <= 0 {
+        return Err("managed_credential_invalid_channel");
+    }
+    let config_dir = crate::config::get_app_config_dir();
+    crate::managed_newapi::channel_credential_status(&config_dir, channel_id)
+        .map_err(|_| "managed_credential_unavailable")
 }

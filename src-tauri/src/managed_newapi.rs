@@ -6,7 +6,7 @@
 //! [`StartPlan`]; nothing in this module starts the sidecar on read paths.
 
 use ring::rand::{SecureRandom, SystemRandom};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -48,6 +48,55 @@ mod tls;
 pub(crate) use supervisor::{ManagedBackend, ManagedChannel, ManagedChannelCreate, Snapshot};
 #[cfg(not(windows))]
 pub(crate) use supervisor_stub::{ManagedBackend, ManagedChannel, ManagedChannelCreate, Snapshot};
+
+/// Private data root for the managed sidecar, shared across generations.
+pub(crate) fn data_root(config_root: &Path) -> PathBuf {
+    config_root.join("managed").join("newapi")
+}
+
+/// Read-only credential binding status for one managed channel.
+///
+/// Missing generation means no binding can exist yet, so the read returns
+/// empty without creating anything or touching the vault.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChannelCredentialStatus {
+    pub(crate) binding: Option<channel_credential::CredentialBinding>,
+    pub(crate) pending_cleanup: bool,
+}
+
+pub(crate) fn channel_credential_status(
+    config_root: &Path,
+    channel_id: i64,
+) -> Result<ChannelCredentialStatus, channel_credential::CredentialError> {
+    let root = data_root(config_root);
+    let instance = match generation::load_existing(&root) {
+        Ok(Some(instance)) => instance.to_string(),
+        Ok(None) => {
+            return Ok(ChannelCredentialStatus {
+                binding: None,
+                pending_cleanup: false,
+            })
+        }
+        Err(_) => return Err(channel_credential::CredentialError::InvalidIdentity),
+    };
+    let store =
+        channel_credential::ChannelCredentialStore::new(root, channel_credential::SystemVault);
+    let binding = store.binding(
+        &instance,
+        channel_id,
+        channel_credential::CredentialPurpose::ChannelTrial,
+    )?;
+    let pending_cleanup = store.pending_cleanup(
+        &instance,
+        channel_id,
+        channel_credential::CredentialPurpose::ChannelTrial,
+    )?;
+    Ok(ChannelCredentialStatus {
+        binding,
+        pending_cleanup,
+    })
+}
 
 const BUNDLE_SUBDIR: &str = "newapi";
 const EXECUTABLE_NAME: &str = "new-api.exe";
@@ -222,7 +271,7 @@ pub(crate) fn resolve_bundle(
         manifest.patch_byte_length,
     )?;
 
-    let data_root = config_root.join("managed").join("newapi");
+    let data_root = data_root(&config_root);
     reject_linked_path(&config_root, &data_root)?;
 
     Ok(VerifiedBundle {
@@ -869,6 +918,75 @@ mod tests {
         assert_eq!(
             Lifecycle::PendingRestore.transition(LifecycleEvent::RecoveryVerified),
             Ok(Lifecycle::Stopped)
+        );
+    }
+
+    fn write_credential_file(root: &Path, instance: &str, pending: bool) {
+        fs::create_dir_all(root).unwrap();
+        fs::write(root.join(generation::GENERATION_FILE), instance).unwrap();
+        let reference = Uuid::new_v4();
+        let binding = format!(
+            r#"{{"credentialRef":"{reference}","backendInstanceId":"{instance}","channelId":7,"purpose":"channel_trial","state":"verified","createdAt":"2026-12-14T00:00:00Z","lastVerifiedAt":"2026-12-14T00:00:00Z"}}"#
+        );
+        let cleanup = if pending {
+            format!(
+                r#"[{{"credentialRef":"{}","backendInstanceId":"{instance}","channelId":7,"purpose":"channel_trial"}}]"#,
+                Uuid::new_v4()
+            )
+        } else {
+            "[]".to_string()
+        };
+        fs::write(
+            root.join("channel-credentials.json"),
+            format!(r#"{{"schemaVersion":1,"bindings":[{binding}],"pendingCleanup":{cleanup}}}"#),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn channel_credential_status_is_read_only_without_a_generation() {
+        let temp = tempdir().unwrap();
+        let status = channel_credential_status(temp.path(), 7).unwrap();
+        assert_eq!(status.binding, None);
+        assert!(!status.pending_cleanup);
+        assert!(!data_root(temp.path())
+            .join(generation::GENERATION_FILE)
+            .exists());
+    }
+
+    #[test]
+    fn channel_credential_status_reports_binding_and_pending_cleanup() {
+        let temp = tempdir().unwrap();
+        let instance = Uuid::new_v4().to_string();
+        let root = data_root(temp.path());
+        write_credential_file(&root, &instance, false);
+
+        let status = channel_credential_status(temp.path(), 7).unwrap();
+        let binding = status.binding.expect("binding");
+        assert_eq!(binding.backend_instance_id, instance);
+        assert_eq!(binding.channel_id, 7);
+        assert_eq!(binding.state, channel_credential::CredentialState::Verified);
+        assert!(!status.pending_cleanup);
+        assert_eq!(
+            channel_credential_status(temp.path(), 8).unwrap().binding,
+            None
+        );
+
+        write_credential_file(&root, &instance, true);
+        let status = channel_credential_status(temp.path(), 7).unwrap();
+        assert!(status.pending_cleanup);
+        assert!(status.binding.is_some());
+    }
+
+    #[test]
+    fn channel_credential_status_rejects_a_malformed_generation() {
+        let temp = tempdir().unwrap();
+        let root = data_root(temp.path());
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join(generation::GENERATION_FILE), "not-a-uuid").unwrap();
+        assert_eq!(
+            channel_credential_status(temp.path(), 7).unwrap_err(),
+            channel_credential::CredentialError::InvalidIdentity
         );
     }
 

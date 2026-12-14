@@ -54,6 +54,51 @@ export interface ManagedChannelDeleteResult {
   deleted: boolean;
 }
 
+export type ManagedCredentialState =
+  | "unverified"
+  | "verified"
+  | "rejected"
+  | "missing"
+  | "vault_unavailable"
+  | "vault_locked"
+  | "pending_cleanup";
+
+export interface ManagedCredentialBinding {
+  credentialRef: string;
+  backendInstanceId: string;
+  channelId: number;
+  purpose: "channel_trial";
+  state: ManagedCredentialState;
+  createdAt: string;
+  lastVerifiedAt: string;
+}
+
+export interface ManagedChannelCredential {
+  binding: ManagedCredentialBinding | null;
+  pendingCleanup: boolean;
+}
+
+const CREDENTIAL_STATES: Record<ManagedCredentialState, true> = {
+  unverified: true,
+  verified: true,
+  rejected: true,
+  missing: true,
+  vault_unavailable: true,
+  vault_locked: true,
+  pending_cleanup: true,
+};
+const CREDENTIAL_STATE_KEYS = [
+  "backendInstanceId",
+  "channelId",
+  "createdAt",
+  "credentialRef",
+  "lastVerifiedAt",
+  "purpose",
+  "state",
+].join(",");
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 const PENDING_INTENT_KEY = "convia.managedChannel.pendingIntent.v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -92,6 +137,42 @@ function isCreateFields(value: unknown): value is ManagedChannelCreateFields {
     typeof value.baseUrl === "string" &&
     (value.status === CHANNEL_STATUS_ENABLED ||
       value.status === CHANNEL_STATUS_MANUALLY_DISABLED)
+  );
+}
+
+function isCredentialBinding(
+  value: unknown,
+): value is ManagedCredentialBinding {
+  if (!isRecord(value)) return false;
+  if (Object.keys(value).sort().join(",") !== CREDENTIAL_STATE_KEYS) {
+    return false;
+  }
+  return (
+    typeof value.credentialRef === "string" &&
+    UUID_PATTERN.test(value.credentialRef) &&
+    typeof value.backendInstanceId === "string" &&
+    UUID_PATTERN.test(value.backendInstanceId) &&
+    typeof value.channelId === "number" &&
+    Number.isInteger(value.channelId) &&
+    value.channelId > 0 &&
+    value.purpose === "channel_trial" &&
+    typeof value.state === "string" &&
+    value.state in CREDENTIAL_STATES &&
+    typeof value.createdAt === "string" &&
+    !Number.isNaN(Date.parse(value.createdAt)) &&
+    typeof value.lastVerifiedAt === "string" &&
+    !Number.isNaN(Date.parse(value.lastVerifiedAt))
+  );
+}
+
+function isChannelCredential(
+  value: unknown,
+): value is ManagedChannelCredential {
+  return (
+    isRecord(value) &&
+    Object.keys(value).sort().join(",") === "binding,pendingCleanup" &&
+    (value.binding === null || isCredentialBinding(value.binding)) &&
+    typeof value.pendingCleanup === "boolean"
   );
 }
 
@@ -186,6 +267,22 @@ export async function listManagedChannels(): Promise<ManagedChannel[]> {
   const result = await invoke<unknown>("managed_channel_list");
   if (!Array.isArray(result) || !result.every(isManagedChannel)) {
     throw new Error("managed_channel_list_invalid");
+  }
+  return result;
+}
+
+/** Read-only local credential binding for one managed channel. */
+export async function readManagedChannelCredential(
+  channelId: number,
+): Promise<ManagedChannelCredential> {
+  if (!Number.isInteger(channelId) || channelId <= 0) {
+    throw new Error("managed_credential_invalid_channel");
+  }
+  const result = await invoke<unknown>("managed_newapi_channel_credential", {
+    channelId,
+  });
+  if (!isChannelCredential(result)) {
+    throw new Error("managed_channel_credential_invalid");
   }
   return result;
 }
