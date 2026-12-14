@@ -33,10 +33,10 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
-    authorize_start, generation, identity::ProcessIdentity, instance_lock, job::Job, launch,
-    port_owner, prepare_start, private_dir, resolve_bundle, secret_store, tls, BootstrapCredential,
-    BundleError, Lifecycle, LifecycleEvent, RuntimePreflight, StartPlan, StartUnavailable,
-    VerifiedBundle,
+    authorize_start, channel_credential, generation, identity::ProcessIdentity, instance_lock,
+    job::Job, launch, port_owner, prepare_start, private_dir, resolve_bundle, secret_store, tls,
+    BootstrapCredential, BundleError, Lifecycle, LifecycleEvent, RuntimePreflight, StartPlan,
+    StartUnavailable, VerifiedBundle,
 };
 
 const READY_DEADLINE: Duration = Duration::from_secs(30);
@@ -45,6 +45,8 @@ const EXIT_POLL_MS: u32 = 200;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const PROBE_LIMIT: usize = 8 * 1024;
 const CHANNEL_RESPONSE_LIMIT: usize = 1024 * 1024;
+const MODELS_PATH: &str = "/v1/models";
+const MODELS_RESPONSE_LIMIT: usize = 1024 * 1024;
 const STATUS_PATH: &str = "/api/status";
 const PROBE_PATH: &str = "/api/convia/probe";
 pub(crate) const MANAGED_USERNAME: &str = "convia-root";
@@ -462,6 +464,33 @@ impl ManagedBackend {
             .position(|window| window == b"\r\n\r\n")
             .ok_or("managed_backend_unavailable")?;
         Ok((status, response[separator + 4..].to_vec()))
+    }
+
+    /// Verify one call token with a single `GET /v1/models` against the
+    /// running backend. Only the status code and JSON shape decide the
+    /// outcome; the token never leaves the pinned-TLS request buffer.
+    pub(crate) fn verify_call_token(
+        &self,
+        token: &channel_credential::SecretBytes,
+    ) -> Result<(), channel_credential::VerifyError> {
+        let (port, pin) = {
+            let inner = lock(&self.inner);
+            let running = inner
+                .running
+                .as_ref()
+                .ok_or(channel_credential::VerifyError::BackendUnavailable)?;
+            (running.port, running.pin)
+        };
+        let request = models_request(token.expose())?;
+        let response = exchange_with_limit(port, pin, request.as_bytes(), MODELS_RESPONSE_LIMIT)
+            .map_err(|_| channel_credential::VerifyError::BackendUnavailable)?;
+        let status = response_status_code(&response)
+            .map_err(|_| channel_credential::VerifyError::BackendUnavailable)?;
+        let separator = response
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .ok_or(channel_credential::VerifyError::BackendUnavailable)?;
+        classify_models_response(status, &response[separator + 4..])
     }
 
     pub(crate) fn managed_channel_list(&self) -> Result<Vec<ManagedChannel>, &'static str> {
@@ -1170,6 +1199,40 @@ fn exchange(port: u16, pin: [u8; 32], request: &[u8]) -> Result<Zeroizing<Vec<u8
     exchange_with_limit(port, pin, request, PROBE_LIMIT)
 }
 
+/// Build the one verification request. Printable ASCII only: a token with
+/// whitespace, control bytes, or non-ASCII can never be a NewAPI call token and
+/// would corrupt the request line or headers instead of being rejected.
+fn models_request(token: &[u8]) -> Result<Zeroizing<String>, channel_credential::VerifyError> {
+    if token.is_empty()
+        || token.len() > 512
+        || !token.iter().all(|byte| (0x21..=0x7e).contains(byte))
+    {
+        return Err(channel_credential::VerifyError::Rejected);
+    }
+    let token =
+        std::str::from_utf8(token).map_err(|_| channel_credential::VerifyError::Rejected)?;
+    Ok(Zeroizing::new(format!(
+        "GET {MODELS_PATH} HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+    )))
+}
+
+fn classify_models_response(
+    status: u16,
+    body: &[u8],
+) -> Result<(), channel_credential::VerifyError> {
+    match status {
+        200 => {
+            if serde_json::from_slice::<serde_json::Value>(body).is_ok() {
+                Ok(())
+            } else {
+                Err(channel_credential::VerifyError::Rejected)
+            }
+        }
+        401 | 403 => Err(channel_credential::VerifyError::Rejected),
+        _ => Err(channel_credential::VerifyError::BackendUnavailable),
+    }
+}
+
 fn exchange_with_limit(
     port: u16,
     pin: [u8; 32],
@@ -1277,6 +1340,49 @@ mod tests {
     use crate::managed_newapi::{
         resolve_manifest_path, sha256_file, verify_manifest_artifact, BundleManifest,
     };
+
+    #[test]
+    fn models_request_is_ascii_only_and_unambiguous() {
+        let request = models_request(b"sk-synthetic-token").expect("request");
+        assert!(request.starts_with("GET /v1/models HTTP/1.0\r\n"));
+        assert!(request.contains("\r\nAuthorization: Bearer sk-synthetic-token\r\n"));
+        assert!(request.ends_with("\r\n\r\n"));
+
+        for invalid in [
+            b"".as_slice(),
+            b"sk-token with space",
+            b"sk-token\r\nInjected: 1",
+            b"sk-token\n",
+            "sk-令牌".as_bytes(),
+            &[b'a'; 513],
+        ] {
+            assert_eq!(
+                models_request(invalid).unwrap_err(),
+                channel_credential::VerifyError::Rejected
+            );
+        }
+    }
+
+    #[test]
+    fn models_response_classification_matches_the_contract() {
+        assert_eq!(classify_models_response(200, br#"{"data":[]}"#), Ok(()));
+        assert_eq!(
+            classify_models_response(200, b"not json"),
+            Err(channel_credential::VerifyError::Rejected)
+        );
+        for status in [401, 403] {
+            assert_eq!(
+                classify_models_response(status, b""),
+                Err(channel_credential::VerifyError::Rejected)
+            );
+        }
+        for status in [400, 404, 429, 500, 503] {
+            assert_eq!(
+                classify_models_response(status, b""),
+                Err(channel_credential::VerifyError::BackendUnavailable)
+            );
+        }
+    }
 
     #[test]
     fn runtime_environment_names_the_contract_exactly() {

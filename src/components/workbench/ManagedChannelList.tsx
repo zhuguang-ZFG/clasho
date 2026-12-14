@@ -11,6 +11,9 @@ import {
   listManagedChannels,
   loadManagedChannelPendingIntent,
   readManagedChannelCredential,
+  rebindManagedChannelCredential,
+  registerManagedChannelCredential,
+  revokeManagedChannelCredential,
   registerManagedChannelCreateIntent,
   registerManagedChannelDeleteIntent,
   registerManagedChannelIntent,
@@ -103,6 +106,12 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [credentialLoaded, setCredentialLoaded] = useState(false);
   const [credentialError, setCredentialError] = useState(false);
   const credentialRequest = useRef(0);
+  const [tokenInput, setTokenInput] = useState("");
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialActionError, setCredentialActionError] = useState<
+    string | null
+  >(null);
+  const [armedCredentialRevoke, setArmedCredentialRevoke] = useState(false);
   const [editName, setEditName] = useState("");
   const [editType, setEditType] = useState("1");
   const [editGroup, setEditGroup] = useState("");
@@ -126,7 +135,29 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     setCredential(null);
     setCredentialLoaded(false);
     setCredentialError(false);
+    setTokenInput("");
+    setCredentialActionError(null);
+    setArmedCredentialRevoke(false);
   }, []);
+
+  const credentialFailureKey = (failure: unknown): string => {
+    const code =
+      typeof failure === "string"
+        ? failure
+        : failure instanceof Error
+          ? failure.message
+          : "";
+    if (
+      code === "managed_credential_rejected" ||
+      code === "managed_credential_invalid_token"
+    ) {
+      return "workbench.managedCredentialRejected";
+    }
+    if (code === "managed_credential_vault_locked") {
+      return "workbench.managedCredentialVaultLocked";
+    }
+    return "workbench.managedCredentialUnavailable";
+  };
 
   // The credential read is metadata only (no vault access). A slower response
   // for a previously selected channel must not overwrite the current panel.
@@ -430,6 +461,48 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     fields.type > 0 &&
     fields.models.length > 0;
 
+  const submitCredential = async () => {
+    if (editingId === null || busy || credentialBusy) return;
+    setCredentialBusy(true);
+    setCredentialActionError(null);
+    try {
+      const next = credential?.binding
+        ? await rebindManagedChannelCredential(editingId, tokenInput)
+        : await registerManagedChannelCredential(editingId, tokenInput);
+      credentialRequest.current += 1;
+      setCredential(next);
+      setCredentialLoaded(true);
+      setTokenInput("");
+      setArmedCredentialRevoke(false);
+    } catch (failure) {
+      setCredentialActionError(credentialFailureKey(failure));
+    } finally {
+      setCredentialBusy(false);
+    }
+  };
+
+  const revokeCredential = async () => {
+    if (editingId === null || busy || credentialBusy) return;
+    if (!armedCredentialRevoke) {
+      setArmedCredentialRevoke(true);
+      return;
+    }
+    setCredentialBusy(true);
+    setCredentialActionError(null);
+    try {
+      const next = await revokeManagedChannelCredential(editingId);
+      credentialRequest.current += 1;
+      setCredential(next);
+      setCredentialLoaded(true);
+      setTokenInput("");
+      setArmedCredentialRevoke(false);
+    } catch (failure) {
+      setCredentialActionError(credentialFailureKey(failure));
+    } finally {
+      setCredentialBusy(false);
+    }
+  };
+
   const beginEdit = (channel: ManagedChannel) => {
     if (!desktop || busy) return;
     resetCredential();
@@ -701,23 +774,81 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                 onChange={(event) => setEditBaseUrl(event.target.value)}
               />
               <p>{t("workbench.managedChannelEditKeepsKey")}</p>
-              <p role={credentialError ? "alert" : "status"}>
+              <p
+                role={
+                  credentialActionError || credentialError ? "alert" : "status"
+                }
+              >
                 <strong>{t("workbench.managedCredentialTitle")}</strong>{" "}
-                {credentialError
-                  ? t("workbench.managedCredentialLoadError")
-                  : !credentialLoaded
-                    ? t("workbench.managedCredentialLoading")
-                    : credential?.binding
-                      ? t("workbench.managedCredentialBound", {
-                          ref: credential.binding.credentialRef,
-                          verified: credential.binding.lastVerifiedAt,
-                        })
-                      : t("workbench.managedCredentialUnbound")}
+                {credentialActionError
+                  ? t(credentialActionError)
+                  : credentialError
+                    ? t("workbench.managedCredentialLoadError")
+                    : !credentialLoaded
+                      ? t("workbench.managedCredentialLoading")
+                      : credential?.binding
+                        ? t("workbench.managedCredentialBound", {
+                            ref: credential.binding.credentialRef,
+                            verified: credential.binding.lastVerifiedAt,
+                          })
+                        : t("workbench.managedCredentialUnbound")}
               </p>
               {credential?.pendingCleanup ? (
                 <p role="status">
                   {t("workbench.managedCredentialPendingCleanup")}
                 </p>
+              ) : null}
+              <label htmlFor={`${fieldId}-credential-token`}>
+                {t("workbench.managedCredentialTokenLabel")}
+              </label>
+              <input
+                id={`${fieldId}-credential-token`}
+                type="password"
+                autoComplete="off"
+                value={tokenInput}
+                disabled={busy || credentialBusy}
+                onChange={(event) => setTokenInput(event.target.value)}
+              />
+              <button
+                type="button"
+                className="wb-action"
+                disabled={busy || credentialBusy || tokenInput.length === 0}
+                onClick={() => void submitCredential()}
+              >
+                {credential?.binding
+                  ? t("workbench.managedCredentialRebind")
+                  : t("workbench.managedCredentialRegister")}
+              </button>
+              {credential?.binding ? (
+                armedCredentialRevoke ? (
+                  <>
+                    <button
+                      type="button"
+                      className="wb-action"
+                      disabled={busy || credentialBusy}
+                      onClick={() => void revokeCredential()}
+                    >
+                      {t("workbench.managedCredentialRevokeConfirm")}
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-action"
+                      disabled={busy || credentialBusy}
+                      onClick={() => setArmedCredentialRevoke(false)}
+                    >
+                      {t("workbench.managedCredentialRevokeCancel")}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="wb-action"
+                    disabled={busy || credentialBusy}
+                    onClick={() => setArmedCredentialRevoke(true)}
+                  >
+                    {t("workbench.managedCredentialRevoke")}
+                  </button>
+                )
               ) : null}
               <button
                 type="submit"

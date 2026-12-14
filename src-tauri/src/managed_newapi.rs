@@ -54,6 +54,12 @@ pub(crate) fn data_root(config_root: &Path) -> PathBuf {
     config_root.join("managed").join("newapi")
 }
 
+/// Active generation for custody operations, without creating one.
+pub(crate) fn load_instance_id(config_root: &Path) -> Result<Option<Uuid>, &'static str> {
+    generation::load_existing(&data_root(config_root))
+        .map_err(|_| "managed_backend_generation_invalid")
+}
+
 /// Read-only credential binding status for one managed channel.
 ///
 /// Missing generation means no binding can exist yet, so the read returns

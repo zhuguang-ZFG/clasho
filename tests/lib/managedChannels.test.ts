@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
-import { readManagedChannelCredential } from "@/lib/api/managedChannels";
+import {
+  readManagedChannelCredential,
+  rebindManagedChannelCredential,
+  registerManagedChannelCredential,
+  revokeManagedChannelCredential,
+} from "@/lib/api/managedChannels";
 
 const instance = "11111111-2222-4333-8444-555555555555";
 const reference = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -91,6 +96,50 @@ describe("managed channel credential status", () => {
     for (const channelId of [0, -1, 1.5]) {
       await expect(readManagedChannelCredential(channelId)).rejects.toThrow(
         "managed_credential_invalid_channel",
+      );
+    }
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("registers and rebinds through the mutation commands", async () => {
+    invokeMock.mockResolvedValue(credential());
+
+    await expect(
+      registerManagedChannelCredential(7, "sk-synthetic"),
+    ).resolves.toEqual(credential());
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      "managed_newapi_register_credential",
+      { channelId: 7, token: "sk-synthetic" },
+    );
+
+    await expect(
+      rebindManagedChannelCredential(7, "sk-replacement"),
+    ).resolves.toEqual(credential());
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      "managed_newapi_rebind_credential",
+      { channelId: 7, token: "sk-replacement" },
+    );
+  });
+
+  it("revokes the reference and reloads the empty status", async () => {
+    invokeMock.mockResolvedValue({ binding: null, pendingCleanup: false });
+    await expect(revokeManagedChannelCredential(7)).resolves.toEqual({
+      binding: null,
+      pendingCleanup: false,
+    });
+    expect(invokeMock).toHaveBeenCalledWith(
+      "managed_newapi_revoke_credential",
+      { channelId: 7 },
+    );
+  });
+
+  it("rejects non-ASCII or whitespace tokens before invoking", async () => {
+    for (const token of ["", "sk-token with space", "sk-令牌", "sk\nline"]) {
+      await expect(registerManagedChannelCredential(7, token)).rejects.toThrow(
+        "managed_credential_invalid_token",
+      );
+      await expect(rebindManagedChannelCredential(7, token)).rejects.toThrow(
+        "managed_credential_invalid_token",
       );
     }
     expect(invokeMock).not.toHaveBeenCalled();
