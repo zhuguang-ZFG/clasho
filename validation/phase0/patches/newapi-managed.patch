@@ -209,10 +209,10 @@ index 4342500..23e99fb 100644
  	t.Setenv("SESSION_COOKIE_SECURE", "")
 diff --git a/controller/managed_channel.go b/controller/managed_channel.go
 new file mode 100644
-index 0000000..55e1cb8
+index 0000000..8c21aa4
 --- /dev/null
 +++ b/controller/managed_channel.go
-@@ -0,0 +1,465 @@
+@@ -0,0 +1,466 @@
 +package controller
 +
 +import (
@@ -409,10 +409,11 @@ index 0000000..55e1cb8
 +		Tokens     int64
 +		LastUsedAt int64
 +	}
-+	since := time.Now().Unix() - managedUsageWindowSeconds
++	now := time.Now().Unix()
++	since := now - managedUsageWindowSeconds
 +	err := model.LOG_DB.Table("logs").
 +		Select("channel_id, COUNT(*) AS requests, COALESCE(SUM(quota), 0) AS quota, COALESCE(SUM(prompt_tokens), 0) + COALESCE(SUM(completion_tokens), 0) AS tokens, COALESCE(MAX(created_at), 0) AS last_used_at").
-+		Where("type = ? AND created_at >= ? AND channel_id IN ?", model.LogTypeConsume, since, channelIDs).
++		Where("type = ? AND created_at >= ? AND created_at <= ? AND channel_id IN ?", model.LogTypeConsume, since, now, channelIDs).
 +		Group("channel_id").
 +		Scan(&queried).Error
 +	if err != nil {
@@ -680,10 +681,10 @@ index 0000000..55e1cb8
 +}
 diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
 new file mode 100644
-index 0000000..004dd48
+index 0000000..ee3d5d2
 --- /dev/null
 +++ b/controller/managed_channel_test.go
-@@ -0,0 +1,490 @@
+@@ -0,0 +1,494 @@
 +package controller
 +
 +import (
@@ -1114,6 +1115,10 @@ index 0000000..004dd48
 +		Quota: 999, PromptTokens: 100, CompletionTokens: 100, RequestId: "trial-usage-alpha-old",
 +	}).Error)
 +	require.NoError(t, model.LOG_DB.Create(&model.Log{
++		UserId: 1, CreatedAt: now + 3600, Type: model.LogTypeConsume, ChannelId: alpha.Id,
++		Quota: 777, PromptTokens: 50, CompletionTokens: 50, RequestId: "trial-usage-alpha-future",
++	}).Error)
++	require.NoError(t, model.LOG_DB.Create(&model.Log{
 +		UserId: 1, CreatedAt: now - 3600, Type: model.LogTypeManage, ChannelId: alpha.Id,
 +		Quota: 500, RequestId: "trial-usage-alpha-manage",
 +	}).Error)
@@ -1152,8 +1157,8 @@ index 0000000..004dd48
 +		require.True(t, row.UsageAvailable, "usage must be available when the log database is readable")
 +	}
 +	alphaUsage := envelope.Data[byName["alpha"]].Usage
-+	require.EqualValues(t, 2, alphaUsage.Requests, "only consume logs inside seven days count")
-+	require.EqualValues(t, 30, alphaUsage.Quota)
++	require.EqualValues(t, 2, alphaUsage.Requests, "only consume logs inside the closed seven-day window count")
++	require.EqualValues(t, 30, alphaUsage.Quota, "future-dated logs must not enter the window")
 +	require.EqualValues(t, 15, alphaUsage.Tokens)
 +	require.Equal(t, now-3600, alphaUsage.LastUsedAt)
 +	betaUsage := envelope.Data[byName["beta"]].Usage
