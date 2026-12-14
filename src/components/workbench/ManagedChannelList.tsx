@@ -10,6 +10,7 @@ import {
   createManagedChannelIntentKey,
   listManagedChannels,
   loadManagedChannelPendingIntent,
+  readManagedChannelCredential,
   registerManagedChannelCreateIntent,
   registerManagedChannelDeleteIntent,
   registerManagedChannelIntent,
@@ -19,6 +20,7 @@ import {
   CHANNEL_STATUS_MANUALLY_DISABLED,
   type ManagedChannel,
   type ManagedChannelCreateFields,
+  type ManagedChannelCredential,
   type ManagedChannelUpdateFields,
 } from "@/lib/api/managedChannels";
 
@@ -95,6 +97,12 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [formStatus, setFormStatus] = useState("1");
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [credential, setCredential] = useState<ManagedChannelCredential | null>(
+    null,
+  );
+  const [credentialLoaded, setCredentialLoaded] = useState(false);
+  const [credentialError, setCredentialError] = useState(false);
+  const credentialRequest = useRef(0);
   const [editName, setEditName] = useState("");
   const [editType, setEditType] = useState("1");
   const [editGroup, setEditGroup] = useState("");
@@ -111,6 +119,32 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const loadChannels = useCallback(async () => {
     const next = await listManagedChannels();
     setChannels(next);
+  }, []);
+
+  const resetCredential = useCallback(() => {
+    credentialRequest.current += 1;
+    setCredential(null);
+    setCredentialLoaded(false);
+    setCredentialError(false);
+  }, []);
+
+  // The credential read is metadata only (no vault access). A slower response
+  // for a previously selected channel must not overwrite the current panel.
+  const loadCredential = useCallback(async (channelId: number) => {
+    const request = ++credentialRequest.current;
+    setCredential(null);
+    setCredentialLoaded(false);
+    setCredentialError(false);
+    try {
+      const next = await readManagedChannelCredential(channelId);
+      if (credentialRequest.current !== request) return;
+      setCredential(next);
+    } catch {
+      if (credentialRequest.current !== request) return;
+      setCredentialError(true);
+    } finally {
+      if (credentialRequest.current === request) setCredentialLoaded(true);
+    }
   }, []);
 
   const executeApply = useCallback(
@@ -201,6 +235,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
         setApplyLocked(false);
         setArmedDeleteId(null);
         setEditingId(null);
+        resetCredential();
         if (intent.action === "create") setFormKey("");
         setNotice(intent.action);
         await loadChannels();
@@ -222,7 +257,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
         setBusy(false);
       }
     },
-    [loadChannels],
+    [loadChannels, resetCredential],
   );
 
   const loadAll = useCallback(async () => {
@@ -397,6 +432,8 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
 
   const beginEdit = (channel: ManagedChannel) => {
     if (!desktop || busy) return;
+    resetCredential();
+    void loadCredential(channel.id);
     setEditingId(channel.id);
     setEditName(channel.name);
     setEditType(String(channel.type));
@@ -413,6 +450,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
 
   const cancelEdit = () => {
     if (busy) return;
+    resetCredential();
     setEditingId(null);
   };
 
@@ -663,6 +701,24 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                 onChange={(event) => setEditBaseUrl(event.target.value)}
               />
               <p>{t("workbench.managedChannelEditKeepsKey")}</p>
+              <p role={credentialError ? "alert" : "status"}>
+                <strong>{t("workbench.managedCredentialTitle")}</strong>{" "}
+                {credentialError
+                  ? t("workbench.managedCredentialLoadError")
+                  : !credentialLoaded
+                    ? t("workbench.managedCredentialLoading")
+                    : credential?.binding
+                      ? t("workbench.managedCredentialBound", {
+                          ref: credential.binding.credentialRef,
+                          verified: credential.binding.lastVerifiedAt,
+                        })
+                      : t("workbench.managedCredentialUnbound")}
+              </p>
+              {credential?.pendingCleanup ? (
+                <p role="status">
+                  {t("workbench.managedCredentialPendingCleanup")}
+                </p>
+              ) : null}
               <button
                 type="submit"
                 className="wb-action"
