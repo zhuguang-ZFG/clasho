@@ -6007,6 +6007,7 @@
       "statusError": "無法讀取受管設定狀態。",
       "previewError": "無法預覽受管設定。",
       "applyError": "無法套用受管設定。",
+      "applyUnknown": "套用結果未確認。請重試同一操作，不要建立新的意圖。",
       "restoreError": "無法停用受管設定。",
       "warnings": "警告"
     },

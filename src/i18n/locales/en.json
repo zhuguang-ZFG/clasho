@@ -6008,6 +6008,7 @@
       "statusError": "Could not read the managed profile status.",
       "previewError": "Could not preview the managed profile.",
       "applyError": "Could not apply the managed profile.",
+      "applyUnknown": "The apply result is not confirmed. Retry the same operation; do not start a new intent.",
       "restoreError": "Could not restore the previous profile.",
       "warnings": "Warnings"
     },
