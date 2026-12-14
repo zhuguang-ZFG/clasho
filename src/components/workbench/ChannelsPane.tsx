@@ -17,9 +17,10 @@ interface ChannelsPaneProps {
 }
 
 /**
- * Read-only channels page for an explicitly connected external NewAPI
- * instance. Managed channels, edits, and trial requests stay unavailable until
- * their backend capabilities exist; this pane never writes remote data.
+ * Channels page: renders the managed channel list (edits go through the
+ * managed backend) plus read-only external instance channels and models.
+ * Trial requests stay unavailable until their backend capability exists;
+ * this pane never writes remote data itself.
  */
 export function ChannelsPane({
   desktop,
