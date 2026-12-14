@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-14T16:17:51.907Z",
+  "generatedAt": "2026-12-14T18:26:04.446Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -10275,7 +10275,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
-      "bytes": 7726,
+      "bytes": 7815,
       "lines": 50,
       "statements": [
         {
@@ -10490,7 +10490,7 @@
           "index": 24,
           "firstLine": 36,
           "lastLine": 36,
-          "text": "- [ ] 分别注入拨号前失败、收齐请求但首包前断开、首包后断开、明确错误/限流和客户端取消。预发送失败上游计数 0；其余每次意图最多接收一次；结果未知不重发，取消传播并回收连接。",
+          "text": "- [x] 分别注入拨号前失败、收齐请求但首包前断开、首包后断开、明确错误/限流和客户端取消。预发送失败上游计数 0；其余每次意图最多接收一次；结果未知不重发，取消传播并回收连接。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -10508,7 +10508,7 @@
           "index": 26,
           "firstLine": 38,
           "lastLine": 38,
-          "text": "- [x] 2026-12-15 真实 Pi 首个 SSE 事件前后分别断流，均报告失败且上游只收到 1 次请求。首事件前记为 unknown，首事件后记为 stream_interrupted。真实客户端主动取消与拨号前故障仍待验证。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。",
+          "text": "- [x] 2026-12-15 真实 Pi 首个 SSE 事件前后分别断流，均报告失败且上游只收到 1 次请求。首事件前记为 unknown，首事件后记为 stream_interrupted。主动取消和拨号前失败也已通过，见[故障矩阵](../../../evidence/pi-desktop-preview/20261215-local-pi110-failure-matrix/REPORT.md)。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
