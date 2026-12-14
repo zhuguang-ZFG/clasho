@@ -16,7 +16,10 @@ use tauri::{webview::Webview, State};
 use crate::managed_newapi::channel_credential::{
     ChannelCredentialStore, CredentialError, CredentialPurpose, SystemVault,
 };
-use crate::managed_newapi::{ManagedBackend, ManagedChannel, ManagedChannelCreate};
+use crate::managed_newapi::{
+    ManagedBackend, ManagedChannel, ManagedChannelCreate, ManagedChannelTestResult,
+    ManagedRequestRecord,
+};
 
 pub(crate) const CHANNEL_STATUS_ENABLED: i64 = 1;
 pub(crate) const CHANNEL_STATUS_MANUALLY_DISABLED: i64 = 2;
@@ -35,6 +38,8 @@ pub(crate) struct ManagedChannelView {
     pub key_configured: bool,
     pub usage_available: bool,
     pub usage: crate::managed_newapi::ManagedChannelUsage,
+    pub tested_at: i64,
+    pub response_time_ms: i64,
 }
 
 /// Creation fields bound into the operation digest. The channel key is
@@ -79,6 +84,8 @@ impl From<ManagedChannel> for ManagedChannelView {
             key_configured: channel.key_configured,
             usage_available: channel.usage_available,
             usage: channel.usage,
+            tested_at: channel.tested_at,
+            response_time_ms: channel.response_time_ms,
         }
     }
 }
@@ -978,6 +985,56 @@ pub(crate) fn managed_channel_list(
         .map(|channels| channels.into_iter().map(ManagedChannelView::from).collect())
 }
 
+/// Run one explicit administrator health probe. It is not a trial request and
+/// never marks an Agent as verified.
+#[tauri::command]
+pub(crate) async fn managed_channel_test(
+    webview: Webview,
+    backend: State<'_, Arc<ManagedBackend>>,
+    channel_id: i64,
+    model: Option<String>,
+) -> Result<ManagedChannelTestResult, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    if channel_id <= 0 {
+        return Err("invalid_channel_id".to_string());
+    }
+    let model = model.unwrap_or_default();
+    let model = model.trim().to_string();
+    if model.len() > 128 || model.chars().any(char::is_control) {
+        return Err("invalid_channel_test_model".to_string());
+    }
+    let backend = Arc::clone(backend.inner());
+    tauri::async_runtime::spawn_blocking(move || backend.managed_channel_test(channel_id, &model))
+        .await
+        .map_err(|_| "managed_channel_test_unavailable".to_string())?
+        .map_err(|code| code.to_string())
+}
+
+fn valid_request_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+}
+
+/// Look up one consumed request by its backend request id.
+#[tauri::command]
+pub(crate) async fn managed_request_lookup(
+    webview: Webview,
+    backend: State<'_, Arc<ManagedBackend>>,
+    request_id: String,
+) -> Result<ManagedRequestRecord, String> {
+    require_main_webview(&webview).map_err(|code| code.to_string())?;
+    let request_id = request_id.trim().to_string();
+    if !valid_request_id(&request_id) {
+        return Err("invalid_request_id".to_string());
+    }
+    let backend = Arc::clone(backend.inner());
+    tauri::async_runtime::spawn_blocking(move || backend.managed_request_log(&request_id))
+        .await
+        .map_err(|_| "managed_backend_unavailable".to_string())?
+        .map_err(|code| code.to_string())
+}
+
 /// Register one explicit enable/disable intent before any backend write.
 #[tauri::command]
 pub(crate) fn managed_channel_register_intent(
@@ -1119,6 +1176,16 @@ mod tests {
     use std::sync::Mutex as StdMutex;
     use tempfile::tempdir;
 
+    #[test]
+    fn request_id_validation_accepts_printable_ascii_and_rejects_controls() {
+        assert!(valid_request_id("20261214-request-1"));
+        assert!(valid_request_id("req_ABC.123"));
+        assert!(!valid_request_id(""));
+        assert!(!valid_request_id("has space"));
+        assert!(!valid_request_id("line\nbreak"));
+        assert!(!valid_request_id(&"x".repeat(129)));
+    }
+
     struct FakeClient {
         list_result: Result<Vec<ManagedChannel>, &'static str>,
         set_result: Result<i64, &'static str>,
@@ -1160,6 +1227,8 @@ mod tests {
                 key_configured: true,
                 usage_available: true,
                 usage: Default::default(),
+                tested_at: 0,
+                response_time_ms: 0,
             }
         }
         fn created_channel() -> ManagedChannel {
@@ -1174,6 +1243,8 @@ mod tests {
                 key_configured: true,
                 usage_available: true,
                 usage: Default::default(),
+                tested_at: 0,
+                response_time_ms: 0,
             }
         }
         fn create_fields() -> ManagedChannelCreateFields {
@@ -1198,6 +1269,8 @@ mod tests {
                 key_configured: true,
                 usage_available: true,
                 usage: Default::default(),
+                tested_at: 0,
+                response_time_ms: 0,
             }
         }
         fn update_fields() -> ManagedChannelUpdateFields {

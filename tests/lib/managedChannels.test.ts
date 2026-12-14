@@ -4,10 +4,12 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
 import {
+  lookupManagedRequest,
   readManagedChannelCredential,
   rebindManagedChannelCredential,
   registerManagedChannelCredential,
   revokeManagedChannelCredential,
+  testManagedChannel,
 } from "@/lib/api/managedChannels";
 
 const instance = "11111111-2222-4333-8444-555555555555";
@@ -140,6 +142,89 @@ describe("managed channel credential status", () => {
       );
       await expect(rebindManagedChannelCredential(7, token)).rejects.toThrow(
         "managed_credential_invalid_token",
+      );
+    }
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("managed diagnostics", () => {
+  beforeEach(() => invokeMock.mockReset());
+
+  it("validates probe results and channel ids", async () => {
+    invokeMock.mockResolvedValue({
+      success: true,
+      timeMs: 42,
+      errorCode: null,
+      statusCode: null,
+    });
+    await expect(testManagedChannel(7)).resolves.toEqual({
+      success: true,
+      timeMs: 42,
+      errorCode: null,
+      statusCode: null,
+    });
+    expect(invokeMock).toHaveBeenCalledWith("managed_channel_test", {
+      channelId: 7,
+      model: null,
+    });
+
+    for (const value of [
+      null,
+      { success: true, timeMs: -1, errorCode: null, statusCode: null },
+      {
+        success: true,
+        timeMs: 1,
+        errorCode: null,
+        statusCode: null,
+        extra: true,
+      },
+    ]) {
+      invokeMock.mockResolvedValue(value);
+      await expect(testManagedChannel(7)).rejects.toThrow(
+        "managed_channel_test_invalid",
+      );
+    }
+    invokeMock.mockClear();
+    await expect(testManagedChannel(0)).rejects.toThrow("invalid_channel_id");
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("validates request records and request ids", async () => {
+    const record = {
+      backendInstanceId: "11111111-2222-4333-8444-555555555555",
+      requestId: "req-1",
+      createdAt: 1797000000,
+      channelId: 7,
+      channelName: "alpha",
+      modelName: "gpt-4o-mini",
+      quota: 12,
+      promptTokens: 3,
+      completionTokens: 5,
+      useTime: 40,
+      isStream: true,
+      upstreamRequestId: "up-1",
+    };
+    invokeMock.mockResolvedValue(record);
+    await expect(lookupManagedRequest(" req-1 ")).resolves.toEqual(record);
+    expect(invokeMock).toHaveBeenCalledWith("managed_request_lookup", {
+      requestId: "req-1",
+    });
+
+    for (const value of [
+      { ...record, extra: true },
+      { ...record, channelId: -1 },
+      { ...record, isStream: "yes" },
+    ]) {
+      invokeMock.mockResolvedValue(value);
+      await expect(lookupManagedRequest("req-1")).rejects.toThrow(
+        "managed_request_invalid",
+      );
+    }
+    invokeMock.mockClear();
+    for (const requestId of ["", "has space", "x".repeat(129)]) {
+      await expect(lookupManagedRequest(requestId)).rejects.toThrow(
+        "invalid_request_id",
       );
     }
     expect(invokeMock).not.toHaveBeenCalled();

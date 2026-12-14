@@ -19,11 +19,13 @@ import {
   registerManagedChannelIntent,
   registerManagedChannelUpdateIntent,
   saveManagedChannelPendingIntent,
+  testManagedChannel,
   CHANNEL_STATUS_ENABLED,
   CHANNEL_STATUS_MANUALLY_DISABLED,
   type ManagedChannel,
   type ManagedChannelCreateFields,
   type ManagedChannelCredential,
+  type ManagedChannelTestResult,
   type ManagedChannelUpdateFields,
 } from "@/lib/api/managedChannels";
 
@@ -86,6 +88,10 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
   const [channels, setChannels] = useState<ManagedChannel[]>([]);
   const [loading, setLoading] = useState(desktop);
   const [busy, setBusy] = useState(false);
+  const [probeBusy, setProbeBusy] = useState<number | null>(null);
+  const [probeResults, setProbeResults] = useState<
+    Record<number, ManagedChannelTestResult | "error">
+  >({});
   const [error, setError] = useState<ManagedError | null>(null);
   const [notice, setNotice] = useState<
     "status" | "delete" | "create" | "update" | null
@@ -129,6 +135,25 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
     const next = await listManagedChannels();
     setChannels(next);
   }, []);
+
+  const runProbe = async (channel: ManagedChannel) => {
+    if (!desktop || probeBusy !== null) return;
+    setProbeBusy(channel.id);
+    setProbeResults((previous) => {
+      const next = { ...previous };
+      delete next[channel.id];
+      return next;
+    });
+    try {
+      const result = await testManagedChannel(channel.id);
+      setProbeResults((previous) => ({ ...previous, [channel.id]: result }));
+      await loadChannels();
+    } catch {
+      setProbeResults((previous) => ({ ...previous, [channel.id]: "error" }));
+    } finally {
+      setProbeBusy(null);
+    }
+  };
 
   const resetCredential = useCallback(() => {
     credentialRequest.current += 1;
@@ -875,6 +900,7 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                 const manageable =
                   channel.status === CHANNEL_STATUS_ENABLED ||
                   channel.status === CHANNEL_STATUS_MANUALLY_DISABLED;
+                const probe = probeResults[channel.id];
                 const toggleDisabled =
                   busy ||
                   (applyLocked && pending?.channelId !== channel.id) ||
@@ -900,6 +926,16 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                             tokens: channel.usage.tokens,
                           })
                         : t("workbench.managedChannelUsageUnknown")}
+                    </span>{" "}
+                    <span>
+                      {channel.testedAt > 0
+                        ? t("workbench.managedChannelLastProbe", {
+                            time: new Date(
+                              channel.testedAt * 1000,
+                            ).toLocaleString(),
+                            latency: channel.responseTimeMs,
+                          })
+                        : t("workbench.managedChannelNeverProbed")}
                     </span>{" "}
                     {armedDeleteId === channel.id ? (
                       <>
@@ -937,6 +973,16 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                         <button
                           type="button"
                           className="wb-action"
+                          disabled={probeBusy !== null || busy}
+                          onClick={() => void runProbe(channel)}
+                        >
+                          {probeBusy === channel.id
+                            ? t("workbench.managedChannelProbing")
+                            : t("workbench.managedChannelProbe")}
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-action"
                           disabled={toggleDisabled}
                           onClick={() => beginEdit(channel)}
                         >
@@ -951,6 +997,19 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                           {t("workbench.managedChannelDelete")}
                         </button>
                       </>
+                    )}
+                    {probe && (
+                      <span role="status">
+                        {probe === "error"
+                          ? t("workbench.managedChannelProbeError")
+                          : probe.success
+                            ? t("workbench.managedChannelProbePassed", {
+                                time: probe.timeMs,
+                              })
+                            : t("workbench.managedChannelProbeFailed", {
+                                code: probe.errorCode ?? t("workbench.unknown"),
+                              })}
+                      </span>
                     )}
                   </li>
                 );

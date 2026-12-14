@@ -52,6 +52,8 @@ const channelsFixture: ManagedChannel[] = [
     keyConfigured: true,
     usageAvailable: true,
     usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+    testedAt: 0,
+    responseTimeMs: 0,
   },
   {
     id: 8,
@@ -64,6 +66,8 @@ const channelsFixture: ManagedChannel[] = [
     keyConfigured: false,
     usageAvailable: true,
     usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+    testedAt: 0,
+    responseTimeMs: 0,
   },
 ];
 
@@ -147,6 +151,33 @@ describe("managed channel list", () => {
     expect(
       screen.queryByText("workbench.managedChannelUsage"),
     ).not.toBeInTheDocument();
+  });
+
+  it("runs one explicit health probe and shows its result", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_channel_test: () => ({
+        success: true,
+        timeMs: 42,
+        errorCode: null,
+        statusCode: null,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelProbe",
+      })[0],
+    );
+    await screen.findByText("workbench.managedChannelProbePassed");
+    expect(
+      calls.filter(({ command }) => command === "managed_channel_test"),
+    ).toHaveLength(1);
+    expect(
+      calls.find(({ command }) => command === "managed_channel_test")?.args,
+    ).toEqual({ channelId: 7, model: null });
   });
 
   it("registers one intent and applies the returned operation", async () => {
@@ -355,6 +386,8 @@ describe("managed channel list", () => {
         keyConfigured: true,
         usageAvailable: true,
         usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+        testedAt: 0,
+        responseTimeMs: 0,
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -469,6 +502,8 @@ describe("managed channel list", () => {
         keyConfigured: true,
         usageAvailable: true,
         usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+        testedAt: 0,
+        responseTimeMs: 0,
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -519,6 +554,8 @@ describe("managed channel list", () => {
           keyConfigured: true,
           usageAvailable: true,
           usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+          testedAt: 0,
+          responseTimeMs: 0,
         };
       },
     });
@@ -750,6 +787,8 @@ describe("managed channel list", () => {
         keyConfigured: true,
         usageAvailable: true,
         usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+        testedAt: 0,
+        responseTimeMs: 0,
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -846,6 +885,8 @@ describe("managed channel list", () => {
           keyConfigured: true,
           usageAvailable: true,
           usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+          testedAt: 0,
+          responseTimeMs: 0,
         };
       },
     });
@@ -890,6 +931,8 @@ describe("managed channel list", () => {
           keyConfigured: true,
           usageAvailable: true,
           usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
+          testedAt: 0,
+          responseTimeMs: 0,
         };
       },
     });

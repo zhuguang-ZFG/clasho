@@ -32,6 +32,8 @@ pub(crate) struct ManagedChannel {
     pub key_configured: bool,
     pub usage_available: bool,
     pub usage: super::ManagedChannelUsage,
+    pub tested_at: i64,
+    pub response_time_ms: i64,
 }
 
 pub(crate) struct ManagedChannelCreate {
@@ -55,6 +57,21 @@ impl ManagedBackend {
         _token: &super::channel_credential::SecretBytes,
     ) -> Result<(), super::channel_credential::VerifyError> {
         Err(super::channel_credential::VerifyError::BackendUnavailable)
+    }
+
+    pub(crate) fn managed_channel_test(
+        &self,
+        _channel_id: i64,
+        _model: &str,
+    ) -> Result<super::ManagedChannelTestResult, &'static str> {
+        Err("managed_backend_unavailable")
+    }
+
+    pub(crate) fn managed_request_log(
+        &self,
+        _request_id: &str,
+    ) -> Result<super::ManagedRequestRecord, &'static str> {
+        Err("managed_backend_unavailable")
     }
 
     pub(crate) fn snapshot(&self, resource_dir: &Path, config_dir: &Path) -> Snapshot {

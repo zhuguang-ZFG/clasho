@@ -6,6 +6,7 @@ import {
   type WorkbenchSnapshot,
 } from "@/lib/api/workbench";
 import { ManagedBackendSettings } from "./ManagedBackendSettings";
+import { ManagedRequestLookup } from "./ManagedRequestLookup";
 
 const settingsSectionIds = [
   "general",
@@ -167,6 +168,7 @@ export function WorkbenchSettings({
                     )}
                   </p>
                 )}
+                <ManagedRequestLookup desktop={desktop} />
               </>
             ) : (
               <>

@@ -60,6 +60,36 @@ pub(crate) struct ManagedChannelUsage {
     pub last_used_at: i64,
 }
 
+/// One explicit administrator health probe result. The managed root
+/// credential authorizes the probe; the channel key goes to the upstream.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManagedChannelTestResult {
+    pub success: bool,
+    pub time_ms: i64,
+    pub error_code: Option<String>,
+    pub status_code: Option<u16>,
+}
+
+/// Sanitized consume-log record selected by request id. It carries only
+/// attribution and billing fields, never prompt content or credentials.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManagedRequestRecord {
+    pub backend_instance_id: String,
+    pub request_id: String,
+    pub created_at: i64,
+    pub channel_id: i64,
+    pub channel_name: String,
+    pub model_name: String,
+    pub quota: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub use_time: i64,
+    pub is_stream: bool,
+    pub upstream_request_id: String,
+}
+
 /// Private data root for the managed sidecar, shared across generations.
 pub(crate) fn data_root(config_root: &Path) -> PathBuf {
     config_root.join("managed").join("newapi")

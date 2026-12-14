@@ -21,6 +21,30 @@ export interface ManagedChannel {
   keyConfigured: boolean;
   usageAvailable: boolean;
   usage: ManagedChannelUsage;
+  testedAt: number;
+  responseTimeMs: number;
+}
+
+export interface ManagedChannelTestResult {
+  success: boolean;
+  timeMs: number;
+  errorCode: string | null;
+  statusCode: number | null;
+}
+
+export interface ManagedRequestRecord {
+  backendInstanceId: string;
+  requestId: string;
+  createdAt: number;
+  channelId: number;
+  channelName: string;
+  modelName: string;
+  quota: number;
+  promptTokens: number;
+  completionTokens: number;
+  useTime: number;
+  isStream: boolean;
+  upstreamRequestId: string;
 }
 
 export interface ManagedChannelIntent {
@@ -145,7 +169,68 @@ function isManagedChannel(value: unknown): value is ManagedChannel {
     typeof value.group === "string" &&
     typeof value.keyConfigured === "boolean" &&
     typeof value.usageAvailable === "boolean" &&
-    isManagedChannelUsage(value.usage)
+    isManagedChannelUsage(value.usage) &&
+    typeof value.testedAt === "number" &&
+    Number.isInteger(value.testedAt) &&
+    value.testedAt >= 0 &&
+    typeof value.responseTimeMs === "number" &&
+    Number.isInteger(value.responseTimeMs) &&
+    value.responseTimeMs >= 0
+  );
+}
+
+function isManagedChannelTestResult(
+  value: unknown,
+): value is ManagedChannelTestResult {
+  return (
+    isRecord(value) &&
+    Object.keys(value).sort().join(",") ===
+      "errorCode,statusCode,success,timeMs" &&
+    typeof value.success === "boolean" &&
+    typeof value.timeMs === "number" &&
+    Number.isInteger(value.timeMs) &&
+    value.timeMs >= 0 &&
+    (value.errorCode === null || typeof value.errorCode === "string") &&
+    (value.statusCode === null ||
+      (typeof value.statusCode === "number" &&
+        Number.isInteger(value.statusCode) &&
+        value.statusCode >= 0))
+  );
+}
+
+function isManagedRequestRecord(value: unknown): value is ManagedRequestRecord {
+  const keys =
+    "backendInstanceId,channelId,channelName,completionTokens,createdAt,isStream," +
+    "modelName,promptTokens,quota,requestId,upstreamRequestId,useTime";
+  return (
+    isRecord(value) &&
+    Object.keys(value).sort().join(",") === keys &&
+    typeof value.backendInstanceId === "string" &&
+    UUID_PATTERN.test(value.backendInstanceId) &&
+    typeof value.requestId === "string" &&
+    value.requestId.length > 0 &&
+    typeof value.createdAt === "number" &&
+    Number.isInteger(value.createdAt) &&
+    value.createdAt >= 0 &&
+    typeof value.channelId === "number" &&
+    Number.isInteger(value.channelId) &&
+    value.channelId >= 0 &&
+    typeof value.channelName === "string" &&
+    typeof value.modelName === "string" &&
+    typeof value.quota === "number" &&
+    Number.isInteger(value.quota) &&
+    value.quota >= 0 &&
+    typeof value.promptTokens === "number" &&
+    Number.isInteger(value.promptTokens) &&
+    value.promptTokens >= 0 &&
+    typeof value.completionTokens === "number" &&
+    Number.isInteger(value.completionTokens) &&
+    value.completionTokens >= 0 &&
+    typeof value.useTime === "number" &&
+    Number.isInteger(value.useTime) &&
+    value.useTime >= 0 &&
+    typeof value.isStream === "boolean" &&
+    typeof value.upstreamRequestId === "string"
   );
 }
 
@@ -296,6 +381,45 @@ export async function listManagedChannels(): Promise<ManagedChannel[]> {
   const result = await invoke<unknown>("managed_channel_list");
   if (!Array.isArray(result) || !result.every(isManagedChannel)) {
     throw new Error("managed_channel_list_invalid");
+  }
+  return result;
+}
+
+/** Run one explicit administrator health probe for one managed channel. */
+export async function testManagedChannel(
+  channelId: number,
+  model?: string,
+): Promise<ManagedChannelTestResult> {
+  if (!Number.isInteger(channelId) || channelId <= 0) {
+    throw new Error("invalid_channel_id");
+  }
+  const trimmed = model?.trim() ?? "";
+  if (trimmed.length > 128 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+    throw new Error("invalid_channel_test_model");
+  }
+  const result = await invoke<unknown>("managed_channel_test", {
+    channelId,
+    model: trimmed || null,
+  });
+  if (!isManagedChannelTestResult(result)) {
+    throw new Error("managed_channel_test_invalid");
+  }
+  return result;
+}
+
+/** Look up one consumed request by its backend request id. */
+export async function lookupManagedRequest(
+  requestId: string,
+): Promise<ManagedRequestRecord> {
+  const trimmed = requestId.trim();
+  if (!/^[\x21-\x7e]{1,128}$/.test(trimmed)) {
+    throw new Error("invalid_request_id");
+  }
+  const result = await invoke<unknown>("managed_request_lookup", {
+    requestId: trimmed,
+  });
+  if (!isManagedRequestRecord(result)) {
+    throw new Error("managed_request_invalid");
   }
   return result;
 }

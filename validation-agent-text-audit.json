@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-14T07:31:11.925Z",
+  "generatedAt": "2026-12-14T08:23:26.163Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -17427,7 +17427,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-newapi-integration.md",
-      "bytes": 22386,
+      "bytes": 22551,
       "lines": 145,
       "statements": [
         {
@@ -18128,7 +18128,7 @@
           "index": 78,
           "firstLine": 144,
           "lastLine": 144,
-          "text": "外部实例已包含显式连接、管理读取（渠道快照与近 7 天用量）、模型 API 授权探测（`GET /v1/models`）和只读展示，不提供渠道启停或任何远端写入。托管实例已包含渠道列表、新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）、启停与删除，以及近 7 天 consume 日志用量聚合（请求数、配额、tokens；日志库不可用时为未知），经固定补丁的 `/api/convia/channel/*` 路由执行，写入带操作身份与意图恢复；密钥只以「已配置/未配置」状态暴露，界面不读取、不回显密钥内容。未包含实际模型生成调用或试请求。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。",
+          "text": "外部实例已包含显式连接、管理读取（渠道快照与近 7 天用量）、模型 API 授权探测（`GET /v1/models`）和只读展示，不提供渠道启停或任何远端写入。托管实例已包含渠道列表、新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）、启停与删除，以及近 7 天 consume 日志用量聚合（请求数、配额、tokens；日志库不可用时为未知）；托管渠道提供独立的管理员健康探测，诊断页可按请求标识查询 consume 记录（只含归因与计费字段，并绑定当前运行代际），经固定补丁的 `/api/convia/channel/*` 路由执行，写入带操作身份与意图恢复；密钥只以「已配置/未配置」状态暴露，界面不读取、不回显密钥内容。未包含实际模型生成调用或试请求。真实发行包仍须通过许可与分发审核：暂存器生成的候选清单强制 `acceptance.state=staged_only`、`runtimeEnabled=false`、`packageAccepted=false`，Rust 资源解析器拒绝将其视作可启动发行包，因此当前构建的托管后端保持 `unavailable`。本机单测覆盖契约、状态机和失败路径，不等于真实 NewAPI 运行、身份、网络或许可验收；完整门槛仍按阶段 0 计划和交付契约执行。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         }
@@ -18136,7 +18136,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 68812,
+      "bytes": 69117,
       "lines": 700,
       "statements": [
         {
@@ -18594,7 +18594,7 @@
           "index": 51,
           "firstLine": 76,
           "lastLine": 76,
-          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）与密钥配置状态（已配置/未配置，不含密钥内容）已在后续切片实现；托管渠道列表同时显示近 7 天 consume 日志聚合（请求数、配额、tokens；日志库不可用显示未知，不补零）。试请求不计入该基线。令牌引用的展示与重绑遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)；绑定与平台保管模块已在 Windows 实测（macOS Keychain 仅编译检查，Linux 未实现并 fail closed），展示、登记、重绑与撤销已接入渠道编辑面板，但令牌验证需要运行中的托管后端、真实试请求发送尚未接通；各项运行能力仍须按固定候选和实测证据验收。",
+          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）与密钥配置状态（已配置/未配置，不含密钥内容）已在后续切片实现；托管渠道列表同时显示近 7 天 consume 日志聚合（请求数、配额、tokens；日志库不可用显示未知，不补零）。托管渠道行提供独立的健康探测（管理员单渠道探测，记录最近探测时间与耗时，不升级为试请求或 Agent 验证）；设置 → 诊断提供按请求标识查询 consume 记录，结果绑定当前运行代际的 `backendInstanceId`，查询期间代际变化则拒绝。试请求不计入该基线。令牌引用的展示与重绑遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)；绑定与平台保管模块已在 Windows 实测（macOS Keychain 仅编译检查，Linux 未实现并 fail closed），展示、登记、重绑与撤销已接入渠道编辑面板，但令牌验证需要运行中的托管后端、真实试请求发送尚未接通；各项运行能力仍须按固定候选和实测证据验收。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
