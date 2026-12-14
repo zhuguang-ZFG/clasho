@@ -1454,6 +1454,86 @@ index 0000000..8c23e99
 +	require.Equal(t, http.StatusNotFound,
 +		postManagedChannel(t, router, "/api/convia/log/request", `{`+creds+`,"requestId":"req-error-only"}`).Code)
 +}
+diff --git a/controller/managed_probe_success_test.go b/controller/managed_probe_success_test.go
+new file mode 100644
+index 0000000..aabd503
+--- /dev/null
++++ b/controller/managed_probe_success_test.go
+@@ -0,0 +1,74 @@
++package controller
++
++import (
++	"encoding/json"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/i18n"
++	"github.com/QuantumNous/new-api/model"
++	"github.com/QuantumNous/new-api/setting/ratio_setting"
++	"github.com/stretchr/testify/require"
++)
++
++func TestManagedChannelTestProbeSuccess(t *testing.T) {
++	require.NoError(t, i18n.Init())
++	managedSetupTestDB(t)
++	require.NoError(t, model.InitLogDB())
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++
++	previousGroup := ratio_setting.GroupRatio2JSONString()
++	previousModel := ratio_setting.ModelRatio2JSONString()
++	previousPrice := ratio_setting.ModelPrice2JSONString()
++	t.Cleanup(func() {
++		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(previousGroup))
++		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(previousModel))
++		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(previousPrice))
++	})
++	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1}`))
++	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"gpt-4o-mini":1}`))
++	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
++
++	var requests atomic.Int32
++	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		requests.Add(1)
++		if r.Header.Get("Authorization") != "Bearer sk-channel" {
++			w.WriteHeader(http.StatusUnauthorized)
++			return
++		}
++		w.Header().Set("Content-Type", "application/json")
++		_, _ = io.WriteString(w, `{"id":"chatcmpl-managed-test","object":"chat.completion","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`)
++	}))
++	defer upstream.Close()
++
++	baseURL := upstream.URL
++	channel := model.Channel{
++		Name: "alpha", Key: "sk-channel", Status: common.ChannelStatusEnabled,
++		Type: 1, Group: "default", Models: "gpt-4o-mini", BaseURL: &baseURL,
++	}
++	require.NoError(t, model.DB.Create(&channel).Error)
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	body := `{` + creds + `,"channelId":` + itoa(channel.Id) + `,"model":"gpt-4o-mini"}`
++	recorder := postManagedChannel(t, router, "/api/convia/channel/test", body)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	var result struct {
++		Success   bool   `json:"success"`
++		TimeMs    int64  `json:"timeMs"`
++		ErrorCode string `json:"errorCode"`
++	}
++	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
++	require.True(t, result.Success, recorder.Body.String())
++	require.EqualValues(t, 1, requests.Load())
++	require.Eventually(t, func() bool {
++		stored, err := model.GetChannelById(channel.Id, false)
++		return err == nil && stored.TestTime > 0 && stored.ResponseTime >= 0
++	}, time.Second, 10*time.Millisecond)
++}
 diff --git a/controller/managed_setup_test.go b/controller/managed_setup_test.go
 new file mode 100644
 index 0000000..d951a04
