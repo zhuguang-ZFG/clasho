@@ -91,6 +91,8 @@ pub(crate) struct ManagedChannel {
     pub key_configured: bool,
     pub usage_available: bool,
     pub usage: super::ManagedChannelUsage,
+    pub tested_at: i64,
+    pub response_time_ms: i64,
 }
 
 /// Fields for one managed channel creation. The key is used only to build
@@ -522,6 +524,10 @@ impl ManagedBackend {
             usage_available: bool,
             #[serde(default)]
             usage: RawUsage,
+            #[serde(default, rename = "testedAt")]
+            tested_at: i64,
+            #[serde(default, rename = "responseTimeMs")]
+            response_time_ms: i64,
         }
         #[derive(Default, serde::Deserialize)]
         struct RawUsage {
@@ -563,8 +569,143 @@ impl ManagedBackend {
                     tokens: channel.usage.tokens,
                     last_used_at: channel.usage.last_used_at,
                 },
+                tested_at: channel.tested_at,
+                response_time_ms: channel.response_time_ms,
             })
             .collect())
+    }
+
+    /// Runs one explicit administrator health probe against a single channel.
+    pub(crate) fn managed_channel_test(
+        &self,
+        channel_id: i64,
+        model: &str,
+    ) -> Result<super::ManagedChannelTestResult, &'static str> {
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "channelId".to_string(),
+            serde_json::Value::Number(channel_id.into()),
+        );
+        if !model.is_empty() {
+            extra.insert(
+                "model".to_string(),
+                serde_json::Value::String(model.to_string()),
+            );
+        }
+        let (code, body) = self.managed_api_post("/api/convia/channel/test", extra)?;
+        match code {
+            200 => {}
+            401 | 403 => return Err("managed_authentication_failed"),
+            400 => return Err("managed_backend_rejected"),
+            404 => return Err("managed_channel_not_found"),
+            _ => return Err("managed_backend_unavailable"),
+        }
+        #[derive(serde::Deserialize)]
+        struct RawResult {
+            success: bool,
+            #[serde(default, rename = "timeMs")]
+            time_ms: i64,
+            #[serde(default, rename = "errorCode")]
+            error_code: Option<String>,
+            #[serde(default, rename = "statusCode")]
+            status_code: Option<u16>,
+        }
+        let result: RawResult =
+            serde_json::from_slice(&body).map_err(|_| "managed_backend_unavailable")?;
+        Ok(super::ManagedChannelTestResult {
+            success: result.success,
+            time_ms: result.time_ms,
+            error_code: result.error_code,
+            status_code: result.status_code,
+        })
+    }
+
+    /// Looks up one consumed request by its backend request id. The managed
+    /// endpoint returns only attribution and billing fields.
+    pub(crate) fn managed_request_log(
+        &self,
+        request_id: &str,
+    ) -> Result<super::ManagedRequestRecord, &'static str> {
+        let instance_id = {
+            let inner = lock(&self.inner);
+            inner
+                .running
+                .as_ref()
+                .map(|running| running.instance_id)
+                .ok_or("managed_backend_not_running")?
+        };
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "requestId".to_string(),
+            serde_json::Value::String(request_id.to_string()),
+        );
+        let (code, body) = self.managed_api_post("/api/convia/log/request", extra)?;
+        match code {
+            200 => {}
+            401 | 403 => return Err("managed_authentication_failed"),
+            400 => return Err("managed_backend_rejected"),
+            404 => return Err("managed_request_not_found"),
+            _ => return Err("managed_backend_unavailable"),
+        }
+        #[derive(serde::Deserialize)]
+        struct Envelope {
+            success: bool,
+            data: RawRecord,
+        }
+        #[derive(serde::Deserialize)]
+        struct RawRecord {
+            #[serde(rename = "requestId")]
+            request_id: String,
+            #[serde(rename = "createdAt")]
+            created_at: i64,
+            #[serde(rename = "channelId")]
+            channel_id: i64,
+            #[serde(default, rename = "channelName")]
+            channel_name: String,
+            #[serde(default, rename = "modelName")]
+            model_name: String,
+            #[serde(default)]
+            quota: i64,
+            #[serde(default, rename = "promptTokens")]
+            prompt_tokens: i64,
+            #[serde(default, rename = "completionTokens")]
+            completion_tokens: i64,
+            #[serde(default, rename = "useTime")]
+            use_time: i64,
+            #[serde(default, rename = "isStream")]
+            is_stream: bool,
+            #[serde(default, rename = "upstreamRequestId")]
+            upstream_request_id: String,
+        }
+        let envelope: Envelope =
+            serde_json::from_slice(&body).map_err(|_| "managed_backend_unavailable")?;
+        if !envelope.success {
+            return Err("managed_backend_rejected");
+        }
+        let unchanged = {
+            let inner = lock(&self.inner);
+            inner
+                .running
+                .as_ref()
+                .is_some_and(|running| running.instance_id == instance_id)
+        };
+        if !unchanged {
+            return Err("managed_backend_generation_changed");
+        }
+        Ok(super::ManagedRequestRecord {
+            backend_instance_id: instance_id.to_string(),
+            request_id: envelope.data.request_id,
+            created_at: envelope.data.created_at,
+            channel_id: envelope.data.channel_id,
+            channel_name: envelope.data.channel_name,
+            model_name: envelope.data.model_name,
+            quota: envelope.data.quota,
+            prompt_tokens: envelope.data.prompt_tokens,
+            completion_tokens: envelope.data.completion_tokens,
+            use_time: envelope.data.use_time,
+            is_stream: envelope.data.is_stream,
+            upstream_request_id: envelope.data.upstream_request_id,
+        })
     }
 
     /// Returns the channel status read back by the backend after the write.
@@ -668,6 +809,10 @@ impl ManagedBackend {
             usage_available: bool,
             #[serde(default)]
             usage: RawUsage,
+            #[serde(default, rename = "testedAt")]
+            tested_at: i64,
+            #[serde(default, rename = "responseTimeMs")]
+            response_time_ms: i64,
         }
         #[derive(Default, serde::Deserialize)]
         struct RawUsage {
@@ -710,6 +855,8 @@ impl ManagedBackend {
                 tokens: envelope.data.channel.usage.tokens,
                 last_used_at: envelope.data.channel.usage.last_used_at,
             },
+            tested_at: envelope.data.channel.tested_at,
+            response_time_ms: envelope.data.channel.response_time_ms,
         })
     }
 
@@ -769,6 +916,10 @@ impl ManagedBackend {
             usage_available: bool,
             #[serde(default)]
             usage: RawUsage,
+            #[serde(default, rename = "testedAt")]
+            tested_at: i64,
+            #[serde(default, rename = "responseTimeMs")]
+            response_time_ms: i64,
         }
         #[derive(Default, serde::Deserialize)]
         struct RawUsage {
@@ -811,6 +962,8 @@ impl ManagedBackend {
                 tokens: envelope.data.channel.usage.tokens,
                 last_used_at: envelope.data.channel.usage.last_used_at,
             },
+            tested_at: envelope.data.channel.tested_at,
+            response_time_ms: envelope.data.channel.response_time_ms,
         })
     }
 
