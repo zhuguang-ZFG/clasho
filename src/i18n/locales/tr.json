@@ -6010,6 +6010,8 @@
     "managedCredentialUnavailable": "Kimlik kasası kullanılamıyor.",
     "managedChannelKeyConfigured": "API anahtarı yapılandırıldı",
     "managedChannelKeyMissing": "API anahtarı yok",
+    "managedChannelUsage": "Son 7 gün: {{requests}} istek / kota {{quota}} / token {{tokens}}",
+    "managedChannelUsageUnknown": "Son 7 gün: bilinmiyor",
     "managedBackendStart": "Yönetilen arka ucu başlat",
     "managedBackendStop": "Yönetilen arka ucu durdur",
     "managedBackendInstance": "Örnek",

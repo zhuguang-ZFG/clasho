@@ -209,16 +209,17 @@ index 4342500..23e99fb 100644
  	t.Setenv("SESSION_COOKIE_SECURE", "")
 diff --git a/controller/managed_channel.go b/controller/managed_channel.go
 new file mode 100644
-index 0000000..c1ba185
+index 0000000..55e1cb8
 --- /dev/null
 +++ b/controller/managed_channel.go
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,465 @@
 +package controller
 +
 +import (
 +	"errors"
 +	"net/http"
 +	"strings"
++	"time"
 +
 +	"github.com/QuantumNous/new-api/common"
 +	"github.com/QuantumNous/new-api/model"
@@ -227,6 +228,10 @@ index 0000000..c1ba185
 +	"github.com/gin-gonic/gin"
 +	"gorm.io/gorm"
 +)
++
++// managedUsageWindowSeconds is the fixed billing window shown in the channel
++// list. NewAPI's consume log remains the billing source of truth.
++const managedUsageWindowSeconds int64 = 7 * 24 * 60 * 60
 +
 +// Managed channel endpoints let the owning desktop process read and flip
 +// managed channel status over the same pinned-TLS, root-password contract as
@@ -262,15 +267,24 @@ index 0000000..c1ba185
 +	BaseURL   string   `json:"baseUrl"`
 +}
 +
++type managedChannelUsage struct {
++	Requests   int64 `json:"requests"`
++	Quota      int64 `json:"quota"`
++	Tokens     int64 `json:"tokens"`
++	LastUsedAt int64 `json:"lastUsedAt"`
++}
++
 +type managedChannelView struct {
-+	ID            int    `json:"id"`
-+	Name          string `json:"name"`
-+	Status        int    `json:"status"`
-+	Type          int    `json:"type"`
-+	Group         string `json:"group"`
-+	Models        string `json:"models"`
-+	BaseURL       string `json:"baseUrl"`
-+	KeyConfigured bool   `json:"keyConfigured"`
++	ID             int                 `json:"id"`
++	Name           string              `json:"name"`
++	Status         int                 `json:"status"`
++	Type           int                 `json:"type"`
++	Group          string              `json:"group"`
++	Models         string              `json:"models"`
++	BaseURL        string              `json:"baseUrl"`
++	KeyConfigured  bool                `json:"keyConfigured"`
++	UsageAvailable bool                `json:"usageAvailable"`
++	Usage          managedChannelUsage `json:"usage"`
 +}
 +
 +// managedChannelRow reads the list fields without loading the key itself:
@@ -347,24 +361,72 @@ index 0000000..c1ba185
 +		c.JSON(http.StatusInternalServerError, gin.H{"success": false})
 +		return
 +	}
++	usage, usageErr := managedChannelUsageFor(rows)
 +	views := make([]managedChannelView, 0, len(rows))
 +	for _, row := range rows {
 +		baseURL := ""
 +		if row.BaseURL != nil {
 +			baseURL = *row.BaseURL
 +		}
-+		views = append(views, managedChannelView{
-+			ID:            row.ID,
-+			Name:          row.Name,
-+			Status:        row.Status,
-+			Type:          row.Type,
-+			Group:         row.Group,
-+			Models:        row.Models,
-+			BaseURL:       baseURL,
-+			KeyConfigured: row.KeyConfigured,
-+		})
++		view := managedChannelView{
++			ID:             row.ID,
++			Name:           row.Name,
++			Status:         row.Status,
++			Type:           row.Type,
++			Group:          row.Group,
++			Models:         row.Models,
++			BaseURL:        baseURL,
++			KeyConfigured:  row.KeyConfigured,
++			UsageAvailable: usageErr == nil,
++		}
++		if usageErr == nil {
++			view.Usage = usage[row.ID]
++		}
++		views = append(views, view)
 +	}
 +	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
++}
++
++// managedChannelUsageFor aggregates the last seven days of consume logs by
++// channel. A missing or unreadable log database leaves usage explicitly
++// unavailable so the caller never turns unknown usage into zero.
++func managedChannelUsageFor(rows []managedChannelRow) (map[int]managedChannelUsage, error) {
++	usage := make(map[int]managedChannelUsage, len(rows))
++	if len(rows) == 0 {
++		return usage, nil
++	}
++	if model.LOG_DB == nil {
++		return nil, errors.New("log database unavailable")
++	}
++	channelIDs := make([]int, 0, len(rows))
++	for _, row := range rows {
++		channelIDs = append(channelIDs, row.ID)
++	}
++	var queried []struct {
++		ChannelID  int
++		Requests   int64
++		Quota      int64
++		Tokens     int64
++		LastUsedAt int64
++	}
++	since := time.Now().Unix() - managedUsageWindowSeconds
++	err := model.LOG_DB.Table("logs").
++		Select("channel_id, COUNT(*) AS requests, COALESCE(SUM(quota), 0) AS quota, COALESCE(SUM(prompt_tokens), 0) + COALESCE(SUM(completion_tokens), 0) AS tokens, COALESCE(MAX(created_at), 0) AS last_used_at").
++		Where("type = ? AND created_at >= ? AND channel_id IN ?", model.LogTypeConsume, since, channelIDs).
++		Group("channel_id").
++		Scan(&queried).Error
++	if err != nil {
++		return nil, err
++	}
++	for _, row := range queried {
++		usage[row.ChannelID] = managedChannelUsage{
++			Requests:   row.Requests,
++			Quota:      row.Quota,
++			Tokens:     row.Tokens,
++			LastUsedAt: row.LastUsedAt,
++		}
++	}
++	return usage, nil
 +}
 +
 +// ManagedChannelSetStatus flips one channel between enabled and manually
@@ -618,10 +680,10 @@ index 0000000..c1ba185
 +}
 diff --git a/controller/managed_channel_test.go b/controller/managed_channel_test.go
 new file mode 100644
-index 0000000..b2cb0d3
+index 0000000..004dd48
 --- /dev/null
 +++ b/controller/managed_channel_test.go
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,490 @@
 +package controller
 +
 +import (
@@ -1025,12 +1087,99 @@ index 0000000..b2cb0d3
 +func itoa(v int) string {
 +	return strconv.Itoa(v)
 +}
++
++func TestManagedChannelListReportsSevenDayUsageWithoutKeyMaterial(t *testing.T) {
++	managedSetupTestDB(t)
++	require.NoError(t, InitializeManagedSetup(SetupRequest{Username: "convia-root", Password: "StrongSecret123", ConfirmPassword: "StrongSecret123"}))
++	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
++
++	alpha := model.Channel{Name: "alpha", Key: "sk-secret-alpha", Status: common.ChannelStatusEnabled, Type: 1, Group: "default"}
++	beta := model.Channel{Name: "beta", Key: "sk-secret-beta", Status: common.ChannelStatusEnabled, Type: 1, Group: "default"}
++	gamma := model.Channel{Name: "gamma", Status: common.ChannelStatusEnabled, Type: 1, Group: "default"}
++	require.NoError(t, model.DB.Create(&alpha).Error)
++	require.NoError(t, model.DB.Create(&beta).Error)
++	require.NoError(t, model.DB.Create(&gamma).Error)
++
++	now := time.Now().Unix()
++	require.NoError(t, model.LOG_DB.Create(&model.Log{
++		UserId: 1, CreatedAt: now - 3600, Type: model.LogTypeConsume, ChannelId: alpha.Id,
++		Quota: 10, PromptTokens: 3, CompletionTokens: 7, RequestId: "trial-usage-alpha-1",
++	}).Error)
++	require.NoError(t, model.LOG_DB.Create(&model.Log{
++		UserId: 1, CreatedAt: now - 2*24*3600, Type: model.LogTypeConsume, ChannelId: alpha.Id,
++		Quota: 20, PromptTokens: 1, CompletionTokens: 4, RequestId: "trial-usage-alpha-2",
++	}).Error)
++	require.NoError(t, model.LOG_DB.Create(&model.Log{
++		UserId: 1, CreatedAt: now - 8*24*3600, Type: model.LogTypeConsume, ChannelId: alpha.Id,
++		Quota: 999, PromptTokens: 100, CompletionTokens: 100, RequestId: "trial-usage-alpha-old",
++	}).Error)
++	require.NoError(t, model.LOG_DB.Create(&model.Log{
++		UserId: 1, CreatedAt: now - 3600, Type: model.LogTypeManage, ChannelId: alpha.Id,
++		Quota: 500, RequestId: "trial-usage-alpha-manage",
++	}).Error)
++	require.NoError(t, model.LOG_DB.Create(&model.Log{
++		UserId: 1, CreatedAt: now - 3600, Type: model.LogTypeConsume, ChannelId: beta.Id,
++		Quota: 5, PromptTokens: 2, CompletionTokens: 3, RequestId: "trial-usage-beta-1",
++	}).Error)
++
++	router := managedChannelRouter()
++	creds := `"username":"convia-root","password":"StrongSecret123"`
++	recorder := postManagedChannel(t, router, "/api/convia/channels", `{`+creds+`}`)
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.NotContains(t, recorder.Body.String(), "sk-secret")
++
++	var envelope struct {
++		Success bool `json:"success"`
++		Data    []struct {
++			ID             int    `json:"id"`
++			Name           string `json:"name"`
++			UsageAvailable bool   `json:"usageAvailable"`
++			Usage          struct {
++				Requests   int64 `json:"requests"`
++				Quota      int64 `json:"quota"`
++				Tokens     int64 `json:"tokens"`
++				LastUsedAt int64 `json:"lastUsedAt"`
++			} `json:"usage"`
++		} `json:"data"`
++	}
++	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &envelope))
++	require.True(t, envelope.Success)
++	require.Len(t, envelope.Data, 3)
++
++	byName := make(map[string]int, len(envelope.Data))
++	for index, row := range envelope.Data {
++		byName[row.Name] = index
++		require.True(t, row.UsageAvailable, "usage must be available when the log database is readable")
++	}
++	alphaUsage := envelope.Data[byName["alpha"]].Usage
++	require.EqualValues(t, 2, alphaUsage.Requests, "only consume logs inside seven days count")
++	require.EqualValues(t, 30, alphaUsage.Quota)
++	require.EqualValues(t, 15, alphaUsage.Tokens)
++	require.Equal(t, now-3600, alphaUsage.LastUsedAt)
++	betaUsage := envelope.Data[byName["beta"]].Usage
++	require.EqualValues(t, 1, betaUsage.Requests)
++	require.EqualValues(t, 5, betaUsage.Quota)
++	require.EqualValues(t, 5, betaUsage.Tokens)
++	gammaUsage := envelope.Data[byName["gamma"]].Usage
++	require.Zero(t, gammaUsage.Requests, "a channel without usage still reports zero inside an available window")
++
++	previousLogDB := model.LOG_DB
++	model.LOG_DB = nil
++	recorder = postManagedChannel(t, router, "/api/convia/channels", `{`+creds+`}`)
++	model.LOG_DB = previousLogDB
++	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
++	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &envelope))
++	for _, row := range envelope.Data {
++		require.False(t, row.UsageAvailable, "a missing log database must not be reported as zero usage")
++		require.Zero(t, row.Usage.Requests)
++	}
++}
 diff --git a/controller/managed_setup_test.go b/controller/managed_setup_test.go
 new file mode 100644
-index 0000000..f2f652f
+index 0000000..a3e59c1
 --- /dev/null
 +++ b/controller/managed_setup_test.go
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,298 @@
 +package controller
 +
 +import (
@@ -1137,6 +1286,7 @@ index 0000000..f2f652f
 +func managedSetupTestDB(t *testing.T) {
 +	t.Helper()
 +	previousDB := model.DB
++	previousLogDB := model.LOG_DB
 +	previousSetup := constant.Setup
 +	previousMode := common.ManagedMode()
 +	previousOptions := common.OptionMap
@@ -1144,8 +1294,9 @@ index 0000000..f2f652f
 +	previousDemo := operation_setting.DemoSiteEnabled
 +	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 +	require.NoError(t, err)
-+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Option{}, &model.Setup{}, &model.UserSession{}))
++	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Option{}, &model.Setup{}, &model.UserSession{}, &model.Log{}))
 +	model.DB = db
++	model.LOG_DB = db
 +	common.SetManagedMode(true)
 +	constant.Setup = false
 +	common.OptionMap = make(map[string]string)
@@ -1153,6 +1304,7 @@ index 0000000..f2f652f
 +	operation_setting.DemoSiteEnabled = false
 +	t.Cleanup(func() {
 +		model.DB = previousDB
++		model.LOG_DB = previousLogDB
 +		constant.Setup = previousSetup
 +		common.OptionMap = previousOptions
 +		operation_setting.SelfUseModeEnabled = previousSelfUse

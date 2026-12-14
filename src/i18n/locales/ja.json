@@ -6010,6 +6010,8 @@
     "managedCredentialUnavailable": "資格情報保管庫を利用できません。",
     "managedChannelKeyConfigured": "API キー設定済み",
     "managedChannelKeyMissing": "API キー未設定",
+    "managedChannelUsage": "過去 7 日: {{requests}} 回 / クォータ {{quota}} / トークン {{tokens}}",
+    "managedChannelUsageUnknown": "過去 7 日: 不明",
     "managedBackendStart": "管理対象バックエンドを起動",
     "managedBackendStop": "管理対象バックエンドを停止",
     "managedBackendInstance": "インスタンス",

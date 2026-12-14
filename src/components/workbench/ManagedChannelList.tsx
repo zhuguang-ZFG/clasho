@@ -892,6 +892,15 @@ export function ManagedChannelList({ desktop }: { desktop: boolean }) {
                           : "workbench.managedChannelKeyMissing",
                       )}
                     </span>{" "}
+                    <span>
+                      {channel.usageAvailable
+                        ? t("workbench.managedChannelUsage", {
+                            requests: channel.usage.requests,
+                            quota: channel.usage.quota,
+                            tokens: channel.usage.tokens,
+                          })
+                        : t("workbench.managedChannelUsageUnknown")}
+                    </span>{" "}
                     {armedDeleteId === channel.id ? (
                       <>
                         <button

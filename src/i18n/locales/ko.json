@@ -6010,6 +6010,8 @@
     "managedCredentialUnavailable": "자격 증명 보관소를 사용할 수 없습니다.",
     "managedChannelKeyConfigured": "API 키 설정됨",
     "managedChannelKeyMissing": "API 키 없음",
+    "managedChannelUsage": "최근 7일: {{requests}}회 / 할당량 {{quota}} / 토큰 {{tokens}}",
+    "managedChannelUsageUnknown": "최근 7일: 알 수 없음",
     "managedBackendStart": "관리형 백엔드 시작",
     "managedBackendStop": "관리형 백엔드 중지",
     "managedBackendInstance": "인스턴스",

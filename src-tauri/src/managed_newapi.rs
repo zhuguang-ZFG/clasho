@@ -49,6 +49,17 @@ pub(crate) use supervisor::{ManagedBackend, ManagedChannel, ManagedChannelCreate
 #[cfg(not(windows))]
 pub(crate) use supervisor_stub::{ManagedBackend, ManagedChannel, ManagedChannelCreate, Snapshot};
 
+/// Seven-day consume-log aggregate reported with one managed channel. NewAPI
+/// remains the billing authority; the desktop only mirrors its numbers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManagedChannelUsage {
+    pub requests: i64,
+    pub quota: i64,
+    pub tokens: i64,
+    pub last_used_at: i64,
+}
+
 /// Private data root for the managed sidecar, shared across generations.
 pub(crate) fn data_root(config_root: &Path) -> PathBuf {
     config_root.join("managed").join("newapi")

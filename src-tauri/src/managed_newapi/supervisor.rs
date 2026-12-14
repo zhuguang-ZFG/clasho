@@ -89,6 +89,8 @@ pub(crate) struct ManagedChannel {
     pub models: String,
     pub base_url: String,
     pub key_configured: bool,
+    pub usage_available: bool,
+    pub usage: super::ManagedChannelUsage,
 }
 
 /// Fields for one managed channel creation. The key is used only to build
@@ -516,6 +518,21 @@ impl ManagedBackend {
             base_url: Option<String>,
             #[serde(default, rename = "keyConfigured")]
             key_configured: bool,
+            #[serde(default, rename = "usageAvailable")]
+            usage_available: bool,
+            #[serde(default)]
+            usage: RawUsage,
+        }
+        #[derive(Default, serde::Deserialize)]
+        struct RawUsage {
+            #[serde(default)]
+            requests: i64,
+            #[serde(default)]
+            quota: i64,
+            #[serde(default)]
+            tokens: i64,
+            #[serde(default, rename = "lastUsedAt")]
+            last_used_at: i64,
         }
         #[derive(serde::Deserialize)]
         struct Envelope {
@@ -539,6 +556,13 @@ impl ManagedBackend {
                 models: channel.models.unwrap_or_default(),
                 base_url: channel.base_url.unwrap_or_default(),
                 key_configured: channel.key_configured,
+                usage_available: channel.usage_available,
+                usage: super::ManagedChannelUsage {
+                    requests: channel.usage.requests,
+                    quota: channel.usage.quota,
+                    tokens: channel.usage.tokens,
+                    last_used_at: channel.usage.last_used_at,
+                },
             })
             .collect())
     }
@@ -640,6 +664,21 @@ impl ManagedBackend {
             base_url: Option<String>,
             #[serde(default, rename = "keyConfigured")]
             key_configured: bool,
+            #[serde(default, rename = "usageAvailable")]
+            usage_available: bool,
+            #[serde(default)]
+            usage: RawUsage,
+        }
+        #[derive(Default, serde::Deserialize)]
+        struct RawUsage {
+            #[serde(default)]
+            requests: i64,
+            #[serde(default)]
+            quota: i64,
+            #[serde(default)]
+            tokens: i64,
+            #[serde(default, rename = "lastUsedAt")]
+            last_used_at: i64,
         }
         #[derive(serde::Deserialize)]
         struct Envelope {
@@ -664,6 +703,13 @@ impl ManagedBackend {
             models: envelope.data.channel.models.unwrap_or_default(),
             base_url: envelope.data.channel.base_url.unwrap_or_default(),
             key_configured: envelope.data.channel.key_configured,
+            usage_available: envelope.data.channel.usage_available,
+            usage: super::ManagedChannelUsage {
+                requests: envelope.data.channel.usage.requests,
+                quota: envelope.data.channel.usage.quota,
+                tokens: envelope.data.channel.usage.tokens,
+                last_used_at: envelope.data.channel.usage.last_used_at,
+            },
         })
     }
 
@@ -719,6 +765,21 @@ impl ManagedBackend {
             base_url: Option<String>,
             #[serde(default, rename = "keyConfigured")]
             key_configured: bool,
+            #[serde(default, rename = "usageAvailable")]
+            usage_available: bool,
+            #[serde(default)]
+            usage: RawUsage,
+        }
+        #[derive(Default, serde::Deserialize)]
+        struct RawUsage {
+            #[serde(default)]
+            requests: i64,
+            #[serde(default)]
+            quota: i64,
+            #[serde(default)]
+            tokens: i64,
+            #[serde(default, rename = "lastUsedAt")]
+            last_used_at: i64,
         }
         #[derive(serde::Deserialize)]
         struct Envelope {
@@ -743,6 +804,13 @@ impl ManagedBackend {
             models: envelope.data.channel.models.unwrap_or_default(),
             base_url: envelope.data.channel.base_url.unwrap_or_default(),
             key_configured: envelope.data.channel.key_configured,
+            usage_available: envelope.data.channel.usage_available,
+            usage: super::ManagedChannelUsage {
+                requests: envelope.data.channel.usage.requests,
+                quota: envelope.data.channel.usage.quota,
+                tokens: envelope.data.channel.usage.tokens,
+                last_used_at: envelope.data.channel.usage.last_used_at,
+            },
         })
     }
 

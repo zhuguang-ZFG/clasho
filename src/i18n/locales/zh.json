@@ -6011,6 +6011,8 @@
     "managedCredentialUnavailable": "凭据库不可用。",
     "managedChannelKeyConfigured": "API 密钥已配置",
     "managedChannelKeyMissing": "未配置 API 密钥",
+    "managedChannelUsage": "近 7 天用量：{{requests}} 次 / 配额 {{quota}} / 令牌 {{tokens}}",
+    "managedChannelUsageUnknown": "近 7 天用量：未知",
     "managedBackendStart": "启动托管后端",
     "managedBackendStop": "停止托管后端",
     "managedBackendInstance": "实例",
