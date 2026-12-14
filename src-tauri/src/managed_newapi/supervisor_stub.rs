@@ -30,6 +30,8 @@ pub(crate) struct ManagedChannel {
     pub models: String,
     pub base_url: String,
     pub key_configured: bool,
+    pub usage_available: bool,
+    pub usage: super::ManagedChannelUsage,
 }
 
 pub(crate) struct ManagedChannelCreate {

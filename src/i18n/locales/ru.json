@@ -6008,6 +6008,8 @@
     "managedCredentialUnavailable": "Хранилище учётных данных недоступно.",
     "managedChannelKeyConfigured": "API-ключ настроен",
     "managedChannelKeyMissing": "API-ключ отсутствует",
+    "managedChannelUsage": "Последние 7 дней: запросов {{requests}} / квота {{quota}} / токены {{tokens}}",
+    "managedChannelUsageUnknown": "Последние 7 дней: неизвестно",
     "managedBackendStart": "Запустить управляемый бэкенд",
     "managedBackendStop": "Остановить управляемый бэкенд",
     "managedBackendInstance": "Экземпляр",

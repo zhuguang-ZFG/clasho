@@ -33,6 +33,8 @@ pub(crate) struct ManagedChannelView {
     pub models: String,
     pub base_url: String,
     pub key_configured: bool,
+    pub usage_available: bool,
+    pub usage: crate::managed_newapi::ManagedChannelUsage,
 }
 
 /// Creation fields bound into the operation digest. The channel key is
@@ -75,6 +77,8 @@ impl From<ManagedChannel> for ManagedChannelView {
             models: channel.models,
             base_url: channel.base_url,
             key_configured: channel.key_configured,
+            usage_available: channel.usage_available,
+            usage: channel.usage,
         }
     }
 }
@@ -1154,6 +1158,8 @@ mod tests {
                 models: "gpt-4".to_string(),
                 base_url: "https://upstream.test".to_string(),
                 key_configured: true,
+                usage_available: true,
+                usage: Default::default(),
             }
         }
         fn created_channel() -> ManagedChannel {
@@ -1166,6 +1172,8 @@ mod tests {
                 models: "gpt-4".to_string(),
                 base_url: "https://upstream.test".to_string(),
                 key_configured: true,
+                usage_available: true,
+                usage: Default::default(),
             }
         }
         fn create_fields() -> ManagedChannelCreateFields {
@@ -1188,6 +1196,8 @@ mod tests {
                 models: "gpt-4,gpt-4o".to_string(),
                 base_url: "https://new.test".to_string(),
                 key_configured: true,
+                usage_available: true,
+                usage: Default::default(),
             }
         }
         fn update_fields() -> ManagedChannelUpdateFields {

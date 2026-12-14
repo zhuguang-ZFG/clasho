@@ -6010,6 +6010,8 @@
     "managedCredentialUnavailable": "憑證庫無法使用。",
     "managedChannelKeyConfigured": "API 金鑰已設定",
     "managedChannelKeyMissing": "未設定 API 金鑰",
+    "managedChannelUsage": "近 7 天用量：{{requests}} 次 / 配額 {{quota}} / Token {{tokens}}",
+    "managedChannelUsageUnknown": "近 7 天用量：未知",
     "managedBackendStart": "啟動代管後端",
     "managedBackendStop": "停止代管後端",
     "managedBackendInstance": "執行個體",

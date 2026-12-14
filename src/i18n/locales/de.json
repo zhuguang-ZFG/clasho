@@ -6010,6 +6010,8 @@
     "managedCredentialUnavailable": "Der Anmeldedatenspeicher ist nicht verfügbar.",
     "managedChannelKeyConfigured": "API-Schlüssel konfiguriert",
     "managedChannelKeyMissing": "API-Schlüssel fehlt",
+    "managedChannelUsage": "Letzte 7 Tage: {{requests}} Anfragen / Kontingent {{quota}} / Tokens {{tokens}}",
+    "managedChannelUsageUnknown": "Letzte 7 Tage: unbekannt",
     "managedBackendStart": "Verwaltetes Backend starten",
     "managedBackendStop": "Verwaltetes Backend stoppen",
     "managedBackendInstance": "Instanz",

@@ -6011,6 +6011,8 @@
     "managedCredentialUnavailable": "The credential store is unavailable.",
     "managedChannelKeyConfigured": "API key configured",
     "managedChannelKeyMissing": "API key missing",
+    "managedChannelUsage": "Last 7 days: {{requests}} requests / quota {{quota}} / tokens {{tokens}}",
+    "managedChannelUsageUnknown": "Last 7 days: unknown",
     "managedBackendStart": "Start managed backend",
     "managedBackendStop": "Stop managed backend",
     "managedBackendInstance": "Instance",

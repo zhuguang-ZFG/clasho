@@ -50,6 +50,8 @@ const channelsFixture: ManagedChannel[] = [
     models: "gpt-4",
     baseUrl: "",
     keyConfigured: true,
+    usageAvailable: true,
+    usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
   },
   {
     id: 8,
@@ -60,6 +62,8 @@ const channelsFixture: ManagedChannel[] = [
     models: "gpt-4",
     baseUrl: "",
     keyConfigured: false,
+    usageAvailable: true,
+    usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
   },
 ];
 
@@ -121,6 +125,28 @@ describe("managed channel list", () => {
     expect(
       screen.getByRole("button", { name: "workbench.managedChannelEnable" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getAllByText("workbench.managedChannelUsage").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("keeps unavailable channel usage explicit instead of reporting zero", async () => {
+    recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () =>
+        channelsFixture.map((channel) => ({
+          ...channel,
+          usageAvailable: false,
+        })),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    expect(
+      screen.getAllByText("workbench.managedChannelUsageUnknown").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByText("workbench.managedChannelUsage"),
+    ).not.toBeInTheDocument();
   });
 
   it("registers one intent and applies the returned operation", async () => {
@@ -327,6 +353,8 @@ describe("managed channel list", () => {
         models: "gpt-4,gpt-4o",
         baseUrl: "https://new.test",
         keyConfigured: true,
+        usageAvailable: true,
+        usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -439,6 +467,8 @@ describe("managed channel list", () => {
         models: "gpt-4",
         baseUrl: "https://new.test",
         keyConfigured: true,
+        usageAvailable: true,
+        usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -487,6 +517,8 @@ describe("managed channel list", () => {
           models: "gpt-4",
           baseUrl: "",
           keyConfigured: true,
+          usageAvailable: true,
+          usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
         };
       },
     });
@@ -716,6 +748,8 @@ describe("managed channel list", () => {
         models: "gpt-4",
         baseUrl: "",
         keyConfigured: true,
+        usageAvailable: true,
+        usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
       }),
     });
     render(<ManagedChannelList desktop />);
@@ -810,6 +844,8 @@ describe("managed channel list", () => {
           models: "gpt-4",
           baseUrl: "",
           keyConfigured: true,
+          usageAvailable: true,
+          usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
         };
       },
     });
@@ -852,6 +888,8 @@ describe("managed channel list", () => {
           models: "gpt-4",
           baseUrl: "",
           keyConfigured: true,
+          usageAvailable: true,
+          usage: { requests: 0, quota: 0, tokens: 0, lastUsedAt: 0 },
         };
       },
     });

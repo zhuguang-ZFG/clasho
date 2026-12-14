@@ -3,6 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 export const CHANNEL_STATUS_ENABLED = 1;
 export const CHANNEL_STATUS_MANUALLY_DISABLED = 2;
 
+export interface ManagedChannelUsage {
+  requests: number;
+  quota: number;
+  tokens: number;
+  lastUsedAt: number;
+}
+
 export interface ManagedChannel {
   id: number;
   name: string;
@@ -12,6 +19,8 @@ export interface ManagedChannel {
   models: string;
   baseUrl: string;
   keyConfigured: boolean;
+  usageAvailable: boolean;
+  usage: ManagedChannelUsage;
 }
 
 export interface ManagedChannelIntent {
@@ -105,6 +114,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isManagedChannelUsage(value: unknown): value is ManagedChannelUsage {
+  return (
+    isRecord(value) &&
+    typeof value.requests === "number" &&
+    Number.isInteger(value.requests) &&
+    value.requests >= 0 &&
+    typeof value.quota === "number" &&
+    Number.isInteger(value.quota) &&
+    value.quota >= 0 &&
+    typeof value.tokens === "number" &&
+    Number.isInteger(value.tokens) &&
+    value.tokens >= 0 &&
+    typeof value.lastUsedAt === "number" &&
+    Number.isInteger(value.lastUsedAt) &&
+    value.lastUsedAt >= 0
+  );
+}
+
 function isManagedChannel(value: unknown): value is ManagedChannel {
   return (
     isRecord(value) &&
@@ -116,7 +143,9 @@ function isManagedChannel(value: unknown): value is ManagedChannel {
     typeof value.type === "number" &&
     Number.isInteger(value.type) &&
     typeof value.group === "string" &&
-    typeof value.keyConfigured === "boolean"
+    typeof value.keyConfigured === "boolean" &&
+    typeof value.usageAvailable === "boolean" &&
+    isManagedChannelUsage(value.usage)
   );
 }
 
