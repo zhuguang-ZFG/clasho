@@ -15,6 +15,8 @@ use std::{
 };
 use uuid::Uuid;
 
+#[allow(dead_code)] // channel trial custody; consumed once the trial send gate opens
+pub(crate) mod channel_credential;
 #[allow(dead_code)] // consumed by the supervisor launcher
 mod generation;
 #[cfg(windows)]
