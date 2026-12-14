@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-14T00:59:10.138Z",
+  "generatedAt": "2026-12-14T04:54:45.041Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -18136,7 +18136,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 68473,
+      "bytes": 68596,
       "lines": 700,
       "statements": [
         {
@@ -18594,7 +18594,7 @@
           "index": 51,
           "firstLine": 76,
           "lastLine": 76,
-          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）与密钥配置状态（已配置/未配置，不含密钥内容）已在后续切片实现，试请求不计入该基线。令牌引用的展示与重绑遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)，契约已定义但实现与实测证据尚未出现，当前不展示令牌引用，也不提供重绑入口；各项运行能力仍须按固定候选和实测证据验收。",
+          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）与密钥配置状态（已配置/未配置，不含密钥内容）已在后续切片实现，试请求不计入该基线。令牌引用的展示与重绑遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)；绑定与平台保管模块已在 Windows 实测（macOS Keychain 仅编译检查，Linux 未实现并 fail closed），但试请求发送、命令与界面尚未接通，因此当前不展示令牌引用，也不提供重绑入口；各项运行能力仍须按固定候选和实测证据验收。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
