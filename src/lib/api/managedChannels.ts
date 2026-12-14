@@ -287,6 +287,70 @@ export async function readManagedChannelCredential(
   return result;
 }
 
+// NewAPI call tokens are printable ASCII; rejecting anything else here keeps
+// whitespace and control bytes out of the request the backend builds.
+function isCallToken(token: string): boolean {
+  return (
+    token.length > 0 && token.length <= 512 && /^[\x21-\x7e]+$/.test(token)
+  );
+}
+
+async function mutateManagedChannelCredential(
+  command: string,
+  channelId: number,
+  args: Record<string, unknown>,
+): Promise<ManagedChannelCredential> {
+  if (!Number.isInteger(channelId) || channelId <= 0) {
+    throw new Error("managed_credential_invalid_channel");
+  }
+  const result = await invoke<unknown>(command, { channelId, ...args });
+  if (!isChannelCredential(result)) {
+    throw new Error("managed_channel_credential_invalid");
+  }
+  return result;
+}
+
+/** Verify and store a first token; the token is never returned. */
+export function registerManagedChannelCredential(
+  channelId: number,
+  token: string,
+): Promise<ManagedChannelCredential> {
+  if (!isCallToken(token)) {
+    return Promise.reject(new Error("managed_credential_invalid_token"));
+  }
+  return mutateManagedChannelCredential(
+    "managed_newapi_register_credential",
+    channelId,
+    { token },
+  );
+}
+
+/** Verify a replacement token and atomically replace the reference. */
+export function rebindManagedChannelCredential(
+  channelId: number,
+  token: string,
+): Promise<ManagedChannelCredential> {
+  if (!isCallToken(token)) {
+    return Promise.reject(new Error("managed_credential_invalid_token"));
+  }
+  return mutateManagedChannelCredential(
+    "managed_newapi_rebind_credential",
+    channelId,
+    { token },
+  );
+}
+
+/** Remove the binding and then the vault entry. */
+export function revokeManagedChannelCredential(
+  channelId: number,
+): Promise<ManagedChannelCredential> {
+  return mutateManagedChannelCredential(
+    "managed_newapi_revoke_credential",
+    channelId,
+    {},
+  );
+}
+
 export async function registerManagedChannelIntent(
   channelId: number,
   targetStatus: number,

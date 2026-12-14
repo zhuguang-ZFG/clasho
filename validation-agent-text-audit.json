@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-14T04:54:45.041Z",
+  "generatedAt": "2026-12-14T06:37:22.238Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -13156,7 +13156,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-design.md",
-      "bytes": 82544,
+      "bytes": 82589,
       "lines": 476,
       "statements": [
         {
@@ -13362,7 +13362,7 @@
           "index": 23,
           "firstLine": 42,
           "lastLine": 42,
-          "text": "| 渠道 | 列表展示模型、健康、出站策略、用量与密钥配置状态（已配置/未配置，不含密钥内容）。详情编辑映射、分组、名称、类型和端点；令牌引用的展示与重绑遵循[凭据引用与保管契约](#凭据引用与保管契约)，在实现与实测证据出现前不展示令牌引用，也不提供重绑入口。提供「试请求」；停用渠道或吊销令牌前列出已知受影响的 Agent 和角色。渠道健康探测、手动试请求和真实 Agent 请求是三类记录，不互相替代。 |",
+          "text": "| 渠道 | 列表展示模型、健康、出站策略、用量与密钥配置状态（已配置/未配置，不含密钥内容）。详情编辑映射、分组、名称、类型和端点；令牌引用的展示、登记、重绑与撤销遵循[凭据引用与保管契约](#凭据引用与保管契约)，登记与重绑先在原生侧验证令牌、验证依赖运行中的托管后端，未通过验证不落库。提供「试请求」；停用渠道或吊销令牌前列出已知受影响的 Agent 和角色。渠道健康探测、手动试请求和真实 Agent 请求是三类记录，不互相替代。 |",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -18136,7 +18136,7 @@
     },
     {
       "file": "docs/superpowers/specs/2026-12-06-clasho-workbench.md",
-      "bytes": 68596,
+      "bytes": 68671,
       "lines": 700,
       "statements": [
         {
@@ -18594,7 +18594,7 @@
           "index": 51,
           "firstLine": 76,
           "lastLine": 76,
-          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）与密钥配置状态（已配置/未配置，不含密钥内容）已在后续切片实现，试请求不计入该基线。令牌引用的展示与重绑遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)；绑定与平台保管模块已在 Windows 实测（macOS Keychain 仅编译检查，Linux 未实现并 fail closed），但试请求发送、命令与界面尚未接通，因此当前不展示令牌引用，也不提供重绑入口；各项运行能力仍须按固定候选和实测证据验收。",
+          "text": "> 截至 `a107cd0` 的主分支源码基线包含外部实例的只读渠道、模型与近 7 天用量，以及托管渠道的列表、启用、停用和删除操作。新增、普通字段编辑（名称、类型、分组、模型映射、Base URL）与密钥配置状态（已配置/未配置，不含密钥内容）已在后续切片实现，试请求不计入该基线。令牌引用的展示与重绑遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)；绑定与平台保管模块已在 Windows 实测（macOS Keychain 仅编译检查，Linux 未实现并 fail closed），展示、登记、重绑与撤销已接入渠道编辑面板，但令牌验证需要运行中的托管后端、真实试请求发送尚未接通；各项运行能力仍须按固定候选和实测证据验收。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -18612,7 +18612,7 @@
           "index": 53,
           "firstLine": 78,
           "lastLine": 78,
-          "text": "- 详情编辑模型映射、分组、名称、类型和 Base URL。列表中的密钥配置状态由 NewAPI 按密钥是否为空计算，界面只显示已配置/未配置，不读取、不保存也不回显 NewAPI 中已存储的密钥内容；新增渠道时用户输入的密钥仅随创建请求提交给 NewAPI，创建成功后清空输入框，不保留也不回显密钥。令牌引用的展示与重绑遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)，在实现与实测证据出现前不展示令牌引用，也不提供重绑写入口。打开「试请求」不发送请求；打开、切换模型或取消预览都保持零上游请求。",
+          "text": "- 详情编辑模型映射、分组、名称、类型和 Base URL。列表中的密钥配置状态由 NewAPI 按密钥是否为空计算，界面只显示已配置/未配置，不读取、不保存也不回显 NewAPI 中已存储的密钥内容；新增渠道时用户输入的密钥仅随创建请求提交给 NewAPI，创建成功后清空输入框，不保留也不回显密钥。令牌引用的展示、登记、重绑与撤销遵循[凭据引用与保管契约](./2026-12-06-clasho-design.md#凭据引用与保管契约)；登记与重绑先在原生侧验证令牌，验证依赖运行中的托管后端，未通过验证不落库。打开「试请求」不发送请求；打开、切换模型或取消预览都保持零上游请求。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },

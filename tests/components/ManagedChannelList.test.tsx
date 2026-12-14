@@ -937,6 +937,142 @@ describe("managed channel list", () => {
     ).toBeNull();
   });
 
+  it("registers a token and shows the returned binding", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_newapi_channel_credential: () => ({
+        binding: null,
+        pendingCleanup: false,
+      }),
+      managed_newapi_register_credential: (args) => ({
+        binding: {
+          credentialRef: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          backendInstanceId: "11111111-1111-4111-8111-111111111111",
+          channelId: args.channelId,
+          purpose: "channel_trial",
+          state: "verified",
+          createdAt: "2026-12-14T00:00:00Z",
+          lastVerifiedAt: "2026-12-14T00:10:00Z",
+        },
+        pendingCleanup: false,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+    await screen.findByText("workbench.managedCredentialUnbound");
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedCredentialTokenLabel"),
+      { target: { value: "sk-synthetic" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedCredentialRegister",
+      }),
+    );
+    await screen.findByText("workbench.managedCredentialBound");
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_newapi_register_credential",
+      )?.args,
+    ).toEqual({ channelId: 7, token: "sk-synthetic" });
+    expect(
+      screen.getByLabelText("workbench.managedCredentialTokenLabel"),
+    ).toHaveValue("");
+  });
+
+  it("shows the rejected reason when verification fails", async () => {
+    recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_newapi_channel_credential: () => ({
+        binding: null,
+        pendingCleanup: false,
+      }),
+      managed_newapi_register_credential: () => {
+        throw new Error("managed_credential_rejected");
+      },
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+    await screen.findByText("workbench.managedCredentialUnbound");
+    fireEvent.change(
+      screen.getByLabelText("workbench.managedCredentialTokenLabel"),
+      { target: { value: "sk-synthetic" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedCredentialRegister",
+      }),
+    );
+    await screen.findByText("workbench.managedCredentialRejected");
+    expect(
+      screen.getByLabelText("workbench.managedCredentialTokenLabel"),
+    ).toHaveValue("sk-synthetic");
+  });
+
+  it("requires confirmation before revoking a reference", async () => {
+    const calls = recordInvocations({
+      managed_newapi_status: () => readyStatus(),
+      managed_channel_list: () => channelsFixture,
+      managed_newapi_channel_credential: () => ({
+        binding: {
+          credentialRef: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          backendInstanceId: "11111111-1111-4111-8111-111111111111",
+          channelId: 7,
+          purpose: "channel_trial",
+          state: "verified",
+          createdAt: "2026-12-14T00:00:00Z",
+          lastVerifiedAt: "2026-12-14T00:10:00Z",
+        },
+        pendingCleanup: false,
+      }),
+      managed_newapi_revoke_credential: () => ({
+        binding: null,
+        pendingCleanup: false,
+      }),
+    });
+    render(<ManagedChannelList desktop />);
+    await screen.findByText("alpha");
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "workbench.managedChannelEdit",
+      })[0],
+    );
+    await screen.findByText("workbench.managedCredentialBound");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedCredentialRevoke",
+      }),
+    );
+    expect(
+      calls.some(
+        ({ command }) => command === "managed_newapi_revoke_credential",
+      ),
+    ).toBe(false);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "workbench.managedCredentialRevokeConfirm",
+      }),
+    );
+    await screen.findByText("workbench.managedCredentialUnbound");
+    expect(
+      calls.find(
+        ({ command }) => command === "managed_newapi_revoke_credential",
+      )?.args,
+    ).toEqual({ channelId: 7 });
+  });
+
   it("shows pending cleanup and read failures without blocking the edit form", async () => {
     const calls = recordInvocations({
       managed_newapi_status: () => readyStatus(),

@@ -48,6 +48,13 @@ pub(crate) struct ManagedBackend {
 }
 
 impl ManagedBackend {
+    pub(crate) fn verify_call_token(
+        &self,
+        _token: &super::channel_credential::SecretBytes,
+    ) -> Result<(), super::channel_credential::VerifyError> {
+        Err(super::channel_credential::VerifyError::BackendUnavailable)
+    }
+
     pub(crate) fn snapshot(&self, resource_dir: &Path, config_dir: &Path) -> Snapshot {
         let facts = super::resolve_bundle(resource_dir, config_dir)
             .ok()
