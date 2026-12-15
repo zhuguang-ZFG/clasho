@@ -918,6 +918,36 @@ mod tests {
     }
 
     #[test]
+    fn an_isolated_pi_start_keeps_the_caller_key_out_of_argv() {
+        // The credential is minted after validation and injected only as an
+        // environment override; no start argument can carry it.
+        const SECRET: &str = "synthetic-caller-key-7f3a";
+        let env = pi_environment(
+            Some(std::path::Path::new("C:\\managed\\launch")),
+            Some(SECRET),
+        );
+        assert!(
+            env.set
+                .iter()
+                .any(|(key, value)| key == &OsString::from("CLASHO_CALLER_KEY")
+                    && value == &OsString::from(SECRET)),
+            "the key is delivered through the environment override"
+        );
+        // Arguments that could redirect the model or agent directory are the
+        // only argv-based route to a credential, and both are rejected outright.
+        for redirected in [
+            vec!["--model".to_owned(), SECRET.to_owned()],
+            vec![format!("--model={SECRET}")],
+            vec!["--agent-dir".to_owned(), SECRET.to_owned()],
+        ] {
+            assert!(
+                pi_override_error(&redirected).is_some(),
+                "a redirected start must be rejected: {redirected:?}"
+            );
+        }
+    }
+
+    #[test]
     fn non_isolated_start_does_not_touch_the_environment() {
         let env = pi_environment(None, Some("unused"));
         assert!(env.set.is_empty());
