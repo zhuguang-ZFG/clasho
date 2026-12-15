@@ -329,6 +329,15 @@ impl Files {
             .ok_or(FileError::SessionClosed)
     }
 
+    /// Synchronous single-session release for cleanup paths that cannot await,
+    /// such as unwinding test failures. Never revokes the whole generation.
+    pub(super) fn release(&self, id: Uuid) {
+        let session = self.entries.lock_recover().sessions.get(&id).cloned();
+        if let Some(session) = session {
+            session.revoke();
+        }
+    }
+
     pub(super) async fn close(&self, id: Uuid) -> Result<Closed, FileError> {
         let mut released = {
             let entries = self.entries.lock_recover();

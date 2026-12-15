@@ -336,11 +336,42 @@ async fn an_accepted_selection_opens_one_session_without_reading() {
         Ok(None) => panic!("acceptance must yield one grant"),
         Err(failure) => panic!("a local document must be accepted: {:?}", failure.code),
     };
+    // Release the slot even if an assertion below unwinds, so a failure cannot
+    // starve the shared twelve-session pool for later serial tests.
+    let id = Uuid::parse_str(granted["sessionId"].as_str().unwrap()).unwrap();
+    let guard = AutoClose {
+        files: Arc::clone(&files),
+        id: Some(id),
+    };
     assert_eq!(granted["byteLength"].as_u64(), Some(document.len() as u64));
     assert_eq!(
         files::READ_CALLS.load(std::sync::atomic::Ordering::SeqCst),
         before
     );
-    let id = Uuid::parse_str(granted["sessionId"].as_str().unwrap()).unwrap();
-    files.close(id).await.unwrap();
+    guard.close().await;
+}
+
+/// Closes its session on drop unless `close` already ran, so an early panic
+/// cannot leave a slot reserved in the shared session pool.
+struct AutoClose {
+    files: Arc<Files>,
+    id: Option<Uuid>,
+}
+
+impl AutoClose {
+    async fn close(mut self) {
+        if let Some(id) = self.id.take() {
+            self.files.close(id).await.unwrap();
+        }
+    }
+}
+
+impl Drop for AutoClose {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            // The runtime may be unavailable during unwind; `revoke` is
+            // synchronous and always returns the slot.
+            self.files.release(id);
+        }
+    }
 }
