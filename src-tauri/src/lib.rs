@@ -1,3 +1,4 @@
+pub mod agent_cli;
 mod agy_config;
 #[cfg(all(test, unix))]
 mod agy_smoke_tests;

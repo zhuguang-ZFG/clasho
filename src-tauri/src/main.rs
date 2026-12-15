@@ -18,5 +18,15 @@ fn main() {
         }
     }
 
+    // AI-agent headless CLI: `clasho agent <cmd>` (alias `--agent-cli`)
+    // runs without a window.
+    let args: Vec<String> = std::env::args().collect();
+    if matches!(
+        args.get(1).map(String::as_str),
+        Some("agent" | "--agent-cli")
+    ) {
+        std::process::exit(cc_switch_lib::agent_cli::run(&args[2..]));
+    }
+
     cc_switch_lib::run();
 }
