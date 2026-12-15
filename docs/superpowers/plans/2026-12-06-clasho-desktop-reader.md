@@ -118,7 +118,7 @@
 
 ## 任务 3：接入现有阅读交互
 
-- [ ] 按[工作台跨 WebView 焦点契约](../specs/2026-12-06-clasho-workbench.md#81-跨-webview-键盘焦点)接入原生 F6/Shift+F6 交接；不扩大阅读器命令权限。用键盘从搜索框、工具栏、空页返回主导航再进入，确认会话保留；切到其他页才销毁，模态关闭和旧代际回调不抢焦点。**2026-12-16 部分证据**：仅 CDP 合成 F6 后的 DOM `activeElement` 观察（reader 为 BODY、主页面为 BUTTON，但两页 `hasFocus` 均为 true），原生焦点交接未确证；完整往返（搜索框/工具栏/空页返回、OS 焦点 HWND 对照）未跑，本条保持未勾选。
+- [ ] 按[工作台跨 WebView 焦点契约](../specs/2026-12-06-clasho-workbench.md#81-跨-webview-键盘焦点)接入原生 F6/Shift+F6 交接；不扩大阅读器命令权限。用键盘从搜索框、工具栏、空页返回主导航再进入，确认会话保留；切到其他页才销毁，模态关闭和旧代际回调不抢焦点。**2026-12-16 部分证据**：CDP 合成 F6 后 DOM `activeElement` 为 reader=BODY（观察级）；OS 级 `SendInput` F6 前后 `GetGUIThreadInfo` 前台线程 `hwndFocus` 未变化（同为顶层窗口），原生焦点交接未确证；完整往返（搜索框/工具栏/空页返回）未跑，本条保持未勾选。
 - [ ] 保留 `file-source.js` 的浏览器／桌面输入边界，在 `app.js`、`pdf-session.js` 与阅读样式接入经 Z0 核验的 Zotero Reader 适配；不再限制为仅改旧工具栏。统一文件标签、目录、缩略图、搜索与密码交互，Markdown 仍走自身渲染器。桌面以原生选择／拖放回执创建标签，密码只留会话；浏览器演示不获得桌面持久化权限，也不被记为 R 门槛通过。
 - [ ] `ReaderPane.tsx` 在「文档」激活时按内容区和 DPI 布局挂载阅读器，正常离页先完成精读保存握手，再销毁并撤销文件会话；再进入可管理已保存笔记，原文件须重新选择后恢复位置，不自动重新取得授权。窗口内多个文件仍用同一阅读器的标签。保持光标焦点、窄窗导航及目录抽屉，关闭后迟到的渲染、缩略图或身份结果不得复活标签。渲染器只在打开文档后加载；桌面读取失败的报告不得掩盖其他已打开文件的状态。
 - [ ] 运行 `npm --prefix modules/document-reader run build` 和底座 `pnpm typecheck`（**2026-12-15 复跑通过**：build 输出「Verified 217 packaged reader assets and 7 dependency licenses」，模块测试 9/9，`pnpm typecheck` exit 0），再以实际页面分别验证浏览器预览及 Windows 阅读页。检查冷打开、第二个标签、中文搜索、目录与缩略图跳页、缩放、锁定 PDF 错密/正确/取消、扫描件、损坏文件、拖放和清空历史。同版恢复，换内容不复用；关闭长文档时从另一标签正常继续。单独记录浏览器与 Windows 结果。
