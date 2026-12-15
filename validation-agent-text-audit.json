@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T05:04:00.805Z",
+  "generatedAt": "2026-12-15T05:04:46.504Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 33907,
+      "bytes": 33997,
       "lines": 191,
       "statements": [
         {
@@ -8948,7 +8948,7 @@
           "index": 75,
           "firstLine": 116,
           "lastLine": 116,
-          "text": "- [x] 验证取消与释放（撤销机制部分，不含销毁钩子本身）：撤销标记先于清理，不再接受后续请求；在途读完成后不向已关闭会话交付结果。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib document_reader::tests`；预期全部指定用例通过，且打开只读原文件、关闭后能独立重新打开或替换。**2026-12-15 实测**：该命令 14/14 通过（`document_reader` 全模块 30/30）。逐条对应：撤销标志与逐会话撤销同在 `entries` 锁内完成，期间无法插入新的 `open_as`/`session`，故「不再接受后续请求」是原子保证；`tests::revoking_the_generation_releases_every_open_session_without_a_close` 在三个会话全开、一次 `close` 都不调的前提下 `revoke()`，断言 `drained()` 为真、三个会话均 `SessionClosed`、且新选择被拒——反向验证只撤销一个会话时该用例失败（「every slot returns on revoke alone」）。在途结果不交付由 `response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 与 `queued_read_deadline_does_not_release_an_in_flight_response` 覆盖。关闭后可独立重开或替换由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖。",
+          "text": "- [x] 验证取消与释放（撤销机制部分，不含销毁钩子本身）：撤销标记先于清理，不再接受后续请求；在途读完成后不向已关闭会话交付结果。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib document_reader::tests`；预期全部指定用例通过，且打开只读原文件、关闭后能独立重新打开或替换。**2026-12-15 实测**：该命令 14/14 通过（`document_reader` 全模块 30/30）。逐条对应：撤销标志与逐会话撤销同在 `entries` 锁内完成，期间无法插入新的 `open_as`/`session`，故「不再接受后续请求」是原子保证；`tests::revoking_the_generation_releases_every_open_session_without_a_close` 在三个会话全开、一次 `close` 都不调的前提下 `revoke()`，断言 `drained()` 为真、三个会话均 `SessionClosed`、且新选择被拒——反向验证只撤销一个会话时该用例失败（「every slot returns on revoke alone」）。在途结果不交付由 `response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 与 `queued_read_deadline_does_not_release_an_in_flight_response` 覆盖。关闭后可独立重开或替换由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖（打开期间重命名报 Win32 32，关闭后重命名成功、重开得到新会话）。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
