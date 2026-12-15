@@ -80,6 +80,16 @@
 - **访问跟踪**：短根后 FileTracker 记录 31 个 `.tlog`（54,188 字节），无 FTK2009；仅 app/WebView（无 node/Pi tlog）；真实 `.pi`、`.omp`、`ccswitch` 前缀 0 次，`user_zhugu` 48 次为 PATH/工具发现目录。Pi 子进程实际文件访问仍未验证。
 - **未验证**：托盘、150%（当前 125%）、活动请求取消（本跑次尝试未成功）、Pi 子进程文件访问跟踪。
 
+## 2026-12-15 run6 桌面补测（Escape 活动取消）
+
+复用 `D:\r5` 短隔离根与已生效接管状态，在 UI 启动新 Pi 会话（`D:\r5\project`，状态行 `(clasho) clasho-chat`）。fixture 为 slow 模式（首块后 8s），通过 CDP 键盘事件输入 `Escape cancel test.` 并 Enter，1s 后按 Escape：
+
+- 终端显示 `Operation aborted`，会话保持运行。
+- 网关 evidence 请求 `d979ba9f-ea93-4f34-bfe0-3e71885c6249` 在 intent/forwarded 后记录 `outcome=client_cancelled`、`attemptCount=1`、`delivery=cancelled`。
+- fixture 在 8s 后记录 `closed: ConnectionAbortedError`。
+- 对照：UI「中断（Ctrl+C）」按钮与键盘 Ctrl+C 均未取消（run5：8s 后 `completed`、无 `client_cancelled`）。Pi 自带的提示为 `escape interrupt`；桌面活动取消需按 Escape，按钮标签/行为不一致。
+- run6 的 fixture 没有 500 模式，键盘错误恢复未重跑；错误恢复仍以 run4 的 IPC 注入 500 → 502 → 恢复为准。
+
 ## 复验
 
 在桌面工作树运行。先将 `CLASHO_PI_CLI` 指向已核对的本机 Pi 启动器。最终同一测试程序串行执行两组筛选，第一组 92 项通过，另 8 项在第二组显式启用并全部通过。组件 27 项通过，类型检查、渲染构建、Rust 格式和 Windows 调试构建通过。Vite 提示部分分块较大、浏览器数据过期。`task_verify` 无可执行入口或可识别基线，未运行。
