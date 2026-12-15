@@ -532,4 +532,66 @@ mod tests {
         assert!(environment_entry(OsStr::new(""), OsStr::new("value")).is_err());
         assert!(environment_entry(OsStr::new("GOOD"), OsStr::new("bad\0value")).is_err());
     }
+
+    /// The product `pi_environment` overrides actually reach a real child
+    /// process started under ConPTY. The command is inert and only prints two
+    /// environment values; it does not launch Pi or any agent tool.
+    #[test]
+    fn a_real_child_prints_the_managed_pi_environment() {
+        use std::{
+            sync::{Arc, Mutex},
+            time::{Duration, Instant},
+        };
+
+        let sink = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let collected = Arc::clone(&sink);
+        let managed = super::super::pi_environment(
+            Some(Path::new(r"C:\managed\launch")),
+            Some("synthetic-caller-key-7f3a"),
+        );
+        let args = [
+            OsString::from("-NoProfile"),
+            OsString::from("-NonInteractive"),
+            OsString::from("-Command"),
+            OsString::from(
+                r#"Write-Output "PI_CODING_AGENT_DIR=$env:PI_CODING_AGENT_DIR"; Write-Output "CLASHO_CALLER_KEY=$env:CLASHO_CALLER_KEY""#,
+            ),
+        ];
+        let pty = Pty::start(
+            Path::new(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+            &args,
+            Path::new(r"C:\Windows\System32"),
+            OsStr::new(r"C:\Windows\System32;C:\Windows"),
+            &managed,
+            80,
+            24,
+            move |bytes| collected.lock().unwrap().extend_from_slice(bytes),
+        )
+        .expect("start inert PowerShell under ConPTY");
+
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut exit = None;
+        while Instant::now() < deadline {
+            exit = pty.try_exit().expect("query child exit");
+            if exit.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        drop(pty);
+        let output = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+        assert_eq!(
+            exit,
+            Some(0),
+            "the env-printing PowerShell command must exit cleanly; output: {output:?}"
+        );
+        assert!(
+            output.contains(r"PI_CODING_AGENT_DIR=C:\managed\launch"),
+            "child did not receive the managed agent dir: {output}"
+        );
+        assert!(
+            output.contains("CLASHO_CALLER_KEY=synthetic-caller-key-7f3a"),
+            "child did not receive the caller key through its environment: {output}"
+        );
+    }
 }

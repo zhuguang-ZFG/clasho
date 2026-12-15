@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T06:44:56.233Z",
+  "generatedAt": "2026-12-15T07:08:38.005Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -10320,7 +10320,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
-      "bytes": 9108,
+      "bytes": 9738,
       "lines": 50,
       "statements": [
         {
@@ -10481,7 +10481,7 @@
           "index": 18,
           "firstLine": 28,
           "lastLine": 28,
-          "text": "- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。接管探针未指定模型，旧进程存活且新会话配置不含 key 值。工作台显式启动及实际子进程环境仍待桌面验收。",
+          "text": "- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。接管探针未指定模型，旧进程存活且新会话配置不含 key 值。工作台显式启动及实际子进程环境仍待桌面验收。**2026-12-15 部分证据**：`agent_workbench::pty::tests::a_real_child_prints_the_managed_pi_environment` 用产品 `pi_environment` 覆盖在 ConPTY 下启动惰性 PowerShell，仅打印两项环境变量，断言子进程实际收到 `PI_CODING_AGENT_DIR` 与 `CLASHO_CALLER_KEY`（反向验证改掉注入值后用例失败并已还原）；`agent_workbench::tests::an_isolated_pi_start_keeps_the_caller_key_out_of_argv` 断言 key 不在 argv 且 `--model`／`--agent-dir` 重定向被拒。**仍缺**：工作台 UI 显式启动路径与实际子进程 argv/env 的桌面观测及旧进程存活，本条保持未勾选。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
