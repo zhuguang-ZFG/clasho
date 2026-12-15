@@ -23,7 +23,7 @@
 ### 2.1 Pi 桌面预览（已勾选项的实现侧证据）
 
 - 模型映射 fail-closed、网关自动重试关闭、构建快照网关状态改为 `unknown/not_observed`、活动指针替换失败保留原代际；请求与证据行见 `evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md`。
-- 命令 `cargo test --offline --lib agent_gateway` → 42 通过、0 失败；`pi_takeover` → 38/38；`workbench` → 12/12；`agent_workbench` → 9/9。
+- 命令 `cargo test --offline --lib agent_gateway` → 42 通过、0 失败；`pi_takeover` → 38/38；`workbench` → 12/12；`agent_workbench` → 11/11。
 - 前端 `tests/components/PiTakeoverCard.test.tsx` 与 `Workbench.settings.test.tsx` 共 36 项通过；`pnpm typecheck`、`pnpm build:renderer` 通过。
 
 ### 2.2 阅读器边界用例（`desktop-reader` 计划第 112 条及其拆分项）
@@ -39,7 +39,24 @@
 | 取消选择 | 已验证（隔离分支） | `tests::a_cancelled_picker_yields_no_grant_and_leaves_every_slot_free` |
 | 内容被外部替换（非属性变化） | **`unverified`** | `FILE_SHARE_READ` 使正常路径无法构造，未取得测试缝 |
 
-命令 `cargo test --offline --lib document_reader` → 25 通过、0 失败；`cargo fmt --check` 通过。
+命令 `cargo test --locked --manifest-path Cargo.toml --lib document_reader` → 38 通过、0 失败；`cargo test --locked ... --lib document_reader::tests` → 16 通过；`cargo fmt --check` 通过。
+
+### 2.3 阅读器纯谓词与协议边界的补充用例
+
+以下用例都在无窗口环境下可复跑，只证明所列函数本身的判定，不证明 WebView 或 IPC 派发：
+
+| 覆盖对象 | 用例 | 证据形式 |
+|---|---|---|
+| 固定源与入口、Origin 头表、原生 IPC 标记头 | `only_the_published_reader_origin_and_entry_are_trusted`、`native_marker_headers_*` | 断言 + 变异（去掉判定后用例失败，已还原） |
+| 协议资源允许清单 | `asset_responses_refuse_everything_outside_the_allowlist` | 403/405（`Allow: GET, HEAD`）/404 与安全头、CSP；变异验证 |
+| 打包资产正对照 | 同用例 `--features bundled-reader` | `assert!(!ASSETS.is_empty())` 后 GET 精确字节、HEAD 空 body |
+| 对外错误形态 | `failures_expose_only_the_documented_error_code` | 12 个变体只序列化 `{code}`，不含路径样 token |
+| 位置历史 HMAC 派生契约 | `history::tests::*` | 固定向量、稳定、无填充 base64url、卷/文件身份/内容摘要/密钥分离 |
+| `close` 的在途未排空 | `close_reports_unreleased_while_a_lease_is_held_then_releases_on_retry` | `{revoked:true,released:false}` → 释放后 `released:true` 且重命名成功；变异验证 |
+| 窗口销毁/卸载处理器本体 | `window_destroyed_revokes_every_open_session_and_clears_the_binding`、`unmount_marks_destroying_and_revokes_every_open_session` | 会话全部撤销、绑定清空、epoch+1；变异验证 |
+| 身份漂移校验 | `verify` 相关用例 | 合成 `Opened` 快照的 file_id/大小漂移被判 `FileUnreadable` |
+
+Pi 侧新增的 PTY 级证据：`agent_workbench::pty::tests::a_real_child_prints_the_managed_pi_environment` 用产品函数 `pi_environment` 在 ConPTY 下启动惰性 PowerShell，断言真实子进程收到 `PI_CODING_AGENT_DIR` 与 `CLASHO_CALLER_KEY`；变异验证（改注入值后失败）。它只证明 PTY 传递环境，不证明工作台启动路径。
 
 反向验证记录（证明断言承重，而不是恒真）：
 - 把 `file_ipc::accept_selection` 的取消分支改为返回某个路径后，取消用例失败（`SourceNotLocal`）。
@@ -49,8 +66,8 @@
 
 | 计划 | 未完成项 | 归类 | 缺失前提 |
 |---|---|---|---|
-| Pi 预览 第 15 条 | 隔离 Pi 配置 + 不读写用户既有 Pi/OMP/CC Switch 数据 | 外部依赖 | 需要独立文件访问跟踪（如 ProcMon）与隔离配置文件；本机无 Pi 可执行文件，且**不得**以读取真实 `~/.pi`、`~/.omp` 内容代替访问跟踪——该做法本身就在读用户数据，已否决 |
-| Pi 预览 第 28 条 | 仅显式操作启动、不覆盖 `--model`、caller key 只进子进程环境 | 混合 | 代码护栏已验证（`pi_start_still_rejects_model_overrides`、`isolated_pi_environment_*`，9/9 通过）；**工作台实际启动的子进程 argv/env 观测仍未做** |
+| Pi 预览 第 15 条 | 隔离 Pi 配置 + 不读写用户既有 Pi/OMP/CC Switch 数据 | 外部依赖 | 需要独立文件访问跟踪（如 ProcMon）；仓库内已有的 Pi 1.10.0（`~/.pi/agent/bin/pi.cmd` 经 `install/current-version` 解析，哈希与既有证据一致）可用于隔离目录内的冒烟，但**不得**以读取真实 `~/.pi`、`~/.omp` 内容代替访问跟踪——该做法本身就在读用户数据，已否决 |
+| Pi 预览 第 28 条 | 仅显式操作启动、不覆盖 `--model`、caller key 只进子进程环境 | 混合 | 代码护栏已验证（`pi_start_still_rejects_model_overrides`、`isolated_pi_environment_*`）；另有 PTY 级真实子进程环境证据（见 §2.3）。**工作台实际启动的子进程 argv/env 观测仍未做** |
 | Pi 预览 第 43 条 | 真实桌面操作 Agent 详情、接管、取消、错误恢复、托盘、键盘、125%/150% 缩放 | 外部依赖 | 需要可交互的桌面会话；CLI 或单元测试不能替代 |
 | 阶段 0 P0-4 三项 | 仅系统代理接管、非 AI 客户端命中代理、经代理回环连通 | 外部依赖 | 计划要求在同机独立临时 Windows 用户配置或获批隔离 VM 运行；当前执行身份是日常登录用户。离线 `self-test` 10/10、`loopback-test` 1/1 命中已复跑，但 `system_proxy_verified=false` |
 | 阶段 0 许可证 | NewAPI/Mihomo/Wintun 分发与可复现构建审查 | 外部依赖 | NewAPI 已移出产品范围；其余需发行前法务与构建审查 |
@@ -70,8 +87,12 @@ cargo test --offline --lib agent_gateway
 cargo test --offline --lib pi_takeover
 cargo test --offline --lib workbench
 cargo test --offline --lib agent_workbench
-cargo test --offline --lib document_reader
+cargo test --locked --manifest-path Cargo.toml --lib document_reader
+cargo test --locked --manifest-path Cargo.toml --features bundled-reader --lib asset_responses
 cargo fmt --check
+
+# 真实 Pi 1.10.0 集成矩阵（ignored 用例；failure 用例固定 127.0.0.1:43921，需逐条 --exact）
+CLASHO_PI_CLI="$HOME/.pi/agent/bin/pi.cmd" cargo test --offline --lib installed_pi_cli_110_
 
 # 前端
 pnpm typecheck
@@ -86,4 +107,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File validation/phase0/local_prox
 
 ## 6. 结论
 
-当前范围内可执行且可证据化的项已完成：Pi 网关/接管实现侧、阅读器边界用例、审计清单。**整体「所有 spec 计划」并未全部通过**，剩余项全部依赖隔离环境、真实桌面会话或第三方授权；另有已暂停与已终止计划的项按原状态保留，不回填、不改写。
+当前范围内可执行且可证据化的项已完成：Pi 网关/接管实现侧、阅读器边界用例、审计清单。**整体「所有 spec 计划」并未全部通过**：仍有 47 个未勾选条目（`desktop-reader` 39、`pi-preview` 3、`phase0` 3、`welfare` 2），全部依赖隔离环境、真实桌面会话或第三方授权；另有已暂停与已终止计划的项按原状态保留，不回填、不改写。
+
+本版据此更新了 §2.1/§2.2 的实测计数、新增 §2.3 的纯谓词用例清单，并更正 Pi 第 15 条的缺失前提表述（本机确实存在 Pi 1.10.0，缺的是独立访问跟踪）。
