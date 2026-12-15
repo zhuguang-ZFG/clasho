@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T03:20:03.601Z",
+  "generatedAt": "2026-12-15T03:36:37.988Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 31285,
+      "bytes": 31445,
       "lines": 190,
       "statements": [
         {
@@ -8993,7 +8993,7 @@
           "index": 80,
           "firstLine": 123,
           "lastLine": 123,
-          "text": "- [ ] 运行 `npm --prefix modules/document-reader run build` 和底座 `pnpm typecheck`，再以实际页面分别验证浏览器预览及 Windows 阅读页。检查冷打开、第二个标签、中文搜索、目录与缩略图跳页、缩放、锁定 PDF 错密/正确/取消、扫描件、损坏文件、拖放和清空历史。同版恢复，换内容不复用；关闭长文档时从另一标签正常继续。单独记录浏览器与 Windows 结果。",
+          "text": "- [ ] 运行 `npm --prefix modules/document-reader run build` 和底座 `pnpm typecheck`（**2026-12-15 复跑通过**：build 输出「Verified 217 packaged reader assets and 7 dependency licenses」，模块测试 9/9，`pnpm typecheck` exit 0），再以实际页面分别验证浏览器预览及 Windows 阅读页。检查冷打开、第二个标签、中文搜索、目录与缩略图跳页、缩放、锁定 PDF 错密/正确/取消、扫描件、损坏文件、拖放和清空历史。同版恢复，换内容不复用；关闭长文档时从另一标签正常继续。单独记录浏览器与 Windows 结果。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
