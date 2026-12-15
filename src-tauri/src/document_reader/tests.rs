@@ -2,7 +2,8 @@
 
 use std::{fs, path::Path, task::Poll, time::Duration};
 
-use tauri::PhysicalSize;
+use tauri::http::{Request, Uri};
+use tauri::{PhysicalSize, Url};
 use uuid::Uuid;
 use windows::Win32::Foundation::{STG_E_REVERTED, S_OK};
 
@@ -11,8 +12,8 @@ use std::sync::Arc;
 use super::{
     file_ipc::accept_selection,
     files::{self, FileError, Files, PickKind},
-    handle_window_destroyed, revoke_binding, stream, Binding, MountReceipt, Phase, ReaderArea,
-    Reason, Store,
+    handle_window_destroyed, page_url, revoke_binding, stream, trusted_origin, Binding,
+    MountReceipt, Phase, ReaderArea, Reason, Store, ENTRY, ORIGIN,
 };
 use crate::sync_utils::MutexExt;
 
@@ -503,4 +504,71 @@ async fn unmount_marks_destroying_and_revokes_every_open_session() {
     }
     // Nothing to revoke when no binding exists.
     assert!(revoke_binding(&Store::default()).is_none());
+}
+
+/// Spec §2.2/§2.4: only the published reader origin and entry page are trusted;
+/// forged sources, extra ports, queries and userinfo are refused.
+#[test]
+fn only_the_published_reader_origin_and_entry_are_trusted() {
+    assert!(page_url(&Url::parse(ENTRY).unwrap()));
+    for rejected in [
+        "http://clasho-reader.localhost/index.html",
+        "https://clasho-reader.localhost:444/index.html",
+        "https://clasho-reader.localhost/index.html?x=1",
+        "https://clasho-reader.localhost/other.html",
+        "https://user@clasho-reader.localhost/index.html",
+        "https://clasho-reader.localhost.evil.test/index.html",
+        "https://clasho.localhost/index.html",
+        "https://127.0.0.1/index.html",
+    ] {
+        assert!(!page_url(&Url::parse(rejected).unwrap()), "{rejected}");
+    }
+
+    let with_origin = |origin: Option<&str>| {
+        let mut builder = Request::builder().uri(ENTRY);
+        if let Some(origin) = origin {
+            builder = builder.header("origin", origin);
+        }
+        builder.body(Vec::new()).unwrap()
+    };
+    assert!(trusted_origin(&with_origin(Some(ORIGIN))).is_some());
+    assert!(trusted_origin(&with_origin(Some("https://clasho-reader.localhost:443"))).is_some());
+    assert!(trusted_origin(&with_origin(None)).is_none());
+    for forged in [
+        "http://clasho-reader.localhost",
+        "https://clasho-reader.localhost:444",
+        "https://evil.test",
+        "null",
+    ] {
+        assert!(
+            trusted_origin(&with_origin(Some(forged))).is_none(),
+            "{forged}"
+        );
+    }
+    let duplicate = Request::builder()
+        .uri(ENTRY)
+        .header("origin", ORIGIN)
+        .header("origin", ORIGIN)
+        .body(Vec::new())
+        .unwrap();
+    assert!(trusted_origin(&duplicate).is_none());
+
+    for accepted in [
+        "https://clasho-reader.localhost/index.html",
+        "https://clasho-reader.localhost:443/index.html",
+    ] {
+        let uri: Uri = accepted.parse().unwrap();
+        assert!(super::transport::reader_uri(&uri), "{accepted}");
+    }
+    for rejected in [
+        "http://clasho-reader.localhost/index.html",
+        "https://clasho-reader.localhost:444/index.html",
+        "https://clasho-reader.localhost.evil.test/index.html",
+        "https://clasho.localhost/index.html",
+        "https://user@clasho-reader.localhost/index.html",
+        "https://127.0.0.1/index.html",
+    ] {
+        let uri: Uri = rejected.parse().unwrap();
+        assert!(!super::transport::reader_uri(&uri), "{rejected}");
+    }
 }

@@ -32,7 +32,13 @@ static NATIVE_VALUE: LazyLock<HeaderValue> = LazyLock::new(|| {
 });
 
 fn require_native(request: &InvokeHeaders<'_>) -> Result<(), FileError> {
-    if request.headers().get(NATIVE_MARKER) == Some(&*NATIVE_VALUE) {
+    require_native_headers(request.headers())
+}
+
+/// Only the native responder stamps this marker; anything else is refused
+/// before a session can be allocated or a byte read.
+fn require_native_headers(headers: &HeaderMap) -> Result<(), FileError> {
+    if headers.get(NATIVE_MARKER) == Some(&*NATIVE_VALUE) {
         Ok(())
     } else {
         Err(FileError::AccessDenied)
@@ -318,4 +324,36 @@ pub(super) fn report_drop(view: Webview, paths: Vec<PathBuf>, overflow: usize) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_native_marker_header_is_admitted() {
+        let mut admitted = HeaderMap::new();
+        admitted.insert(NATIVE_MARKER, NATIVE_VALUE.clone());
+        assert_eq!(require_native_headers(&admitted), Ok(()));
+
+        assert_eq!(
+            require_native_headers(&HeaderMap::new()).err(),
+            Some(FileError::AccessDenied)
+        );
+
+        let mut forged = HeaderMap::new();
+        forged.insert(NATIVE_MARKER, HeaderValue::from_static("forged-marker"));
+        assert_eq!(
+            require_native_headers(&forged).err(),
+            Some(FileError::AccessDenied)
+        );
+
+        // A different header carrying a valid-looking value is not the marker.
+        let mut misplaced = HeaderMap::new();
+        misplaced.insert("x-other", NATIVE_VALUE.clone());
+        assert_eq!(
+            require_native_headers(&misplaced).err(),
+            Some(FileError::AccessDenied)
+        );
+    }
 }
