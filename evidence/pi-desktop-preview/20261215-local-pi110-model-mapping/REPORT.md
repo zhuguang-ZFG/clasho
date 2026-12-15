@@ -69,6 +69,17 @@
 - **文件访问跟踪**：FileTracker 仅记录到 app/WebView（54 个 `.tlog`，90,580 字节）；真实 `C:\Users\zhugu\.pi`、`D:\zhugu-home\home\.pi`、`C:\Users\zhugu\.omp`、`com.ccswitch.desktop` 前缀均 0 次；宽泛 `C:\Users\zhugu` 79 次为 PATH/工具发现目录（如 `C:\USERS\ZHUGU\`、TENCENT WETYPE 目录）。**缺口**：Pi 子进程未被 Tracker 记录，终端出现 `FTK2009 路径太长: \\?\...\home`；因此不能把「Pi 子进程零访问」写成已跟踪。Pi 子进程的隔离 env 配置已观测（`PI_CODING_AGENT_DIR` 指向隔离 launch），但其实际文件访问未验证。
 - **未验证**：键盘输入链（UI→终端→Pi）、活动请求取消（in-flight）、Pi 子进程实际文件访问跟踪、托盘图标/面板（UIA 只见到任务栏按钮，未找到托盘项）与 150% 缩放；当前桌面仍为 125%（AppliedDPI=120）。真实 `.pi/agent/auth.json` mtime 仍为 2026-11-09；但真实 CC Switch 实例同时运行，不能据此断言其全部数据未变。
 
+## 2026-12-15 当前用户隔离桌面跑次补充（run5：旧进程、键盘输入、活动取消尝试）
+
+同一候选（HEAD `6caa487`，exe `cb330f65…`，Vite 7.3.0），改用短隔离根 `D:\r5`（`h`/`source`/`project`/`rt`/`trace`），FileTracker 不再出现 FTK2009。
+
+- **旧进程存活（Pi 28）**：先在隔离 source 启动旧 Pi RPC（`node D:\r5\rt\bin\pi-launcher.js --mode rpc --no-session`，PID 10848/21788，`PI_CODING_AGENT_DIR=D:\r5\source`，环境无 `CLASHO_CALLER_KEY`）。UI 预览/应用接管（路由版本 `6bdd76bb…`）后，UI 选择项目 `D:\r5\project`、工具 Pi、共用目录并点「启动会话」；新 Pi（PID 40024/45984）运行，旧 Pi 10848/21788 在应用后、启动后及清理前均存活。
+- **新会话子进程**：新 Pi argv 无 `--model`/`--agent-dir`；实际 env `PI_CODING_AGENT_DIR=D:\r5\h\.clasho\pi-profiles\default\launches\a8d4a6f9-...`、`HOME`/`USERPROFILE`/`CC_SWITCH_TEST_HOME=D:\r5\h`，`CLASHO_CALLER_KEY` 存在（len 33，未打印）；旧 Pi env 为 source 且无 key。对 launch 目录（4 个文件）与 source（4 个文件）按 key 值搜索命中 0；argv 无 key。
+- **键盘输入链**：聚焦 xterm 后通过 CDP `Input.dispatchKeyEvent` 逐键输入 `Keyboard desktop probe.` 并 Enter；终端显示 `DESKTOP_FIXTURE_OK`，fixture 收到 `fixture/chat-v2` 请求。这是 UI→终端→Pi 的键盘输入链（CDP 输入事件，不是直接 IPC）。
+- **活动请求取消尝试**：fixture 切 `slow`（首块后 sleep 8s）；在流中对 UI「中断（Ctrl+C）」点击，网关 evidence 显示该请求 8s 后 `completed`（无 `client_cancelled`）；再次用键盘 Ctrl+C，另一请求同样 8s 后 `completed`。因此活动请求取消在桌面未通过；idle「结束会话」仍不是活动取消。
+- **访问跟踪**：短根后 FileTracker 记录 31 个 `.tlog`（54,188 字节），无 FTK2009；仅 app/WebView（无 node/Pi tlog）；真实 `.pi`、`.omp`、`ccswitch` 前缀 0 次，`user_zhugu` 48 次为 PATH/工具发现目录。Pi 子进程实际文件访问仍未验证。
+- **未验证**：托盘、150%（当前 125%）、活动请求取消（本跑次尝试未成功）、Pi 子进程文件访问跟踪。
+
 ## 复验
 
 在桌面工作树运行。先将 `CLASHO_PI_CLI` 指向已核对的本机 Pi 启动器。最终同一测试程序串行执行两组筛选，第一组 92 项通过，另 8 项在第二组显式启用并全部通过。组件 27 项通过，类型检查、渲染构建、Rust 格式和 Windows 调试构建通过。Vite 提示部分分块较大、浏览器数据过期。`task_verify` 无可执行入口或可识别基线，未运行。
