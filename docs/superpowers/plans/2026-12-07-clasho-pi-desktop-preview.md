@@ -12,7 +12,7 @@
 
 - [x] 记录桌面源码/构建身份、锁文件摘要、Windows/WebView2 版本和临时数据目录；当前工作目录无 Git 元数据时记录文件摘要及构建产物身份，不编造提交。候选及临时目录见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
 - [x] 固定真实 Pi 可执行文件路径、版本与 SHA-256。原基线为 Pi 1.8.0；使用其他本机版本时单独记录，不能继承原版本结论。Pi 1.10.0 本机 smoke 只证明该跑次链路，不替代完整放行矩阵。本机实际跑次固定 `@earendil-works/pi-coding-agent` 1.10.0 与 launcher/hash，脱敏记录见[PI-PREVIEW 局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)；1.8.0 未安装，不能继承其结论。
-- [ ] 准备无项目级覆盖的隔离 Pi 配置；记录原档和临时档摘要，确认不读取或改写用户现有 Pi/OMP/CC Switch 数据。已记录原档和会话摘要，缺独立文件访问跟踪。
+- [x] 准备无项目级覆盖的隔离 Pi 配置；记录原档和临时档摘要，确认不读取或改写用户现有 Pi/OMP/CC Switch 数据。**2026-12-15 独立跟踪**：MSBuild FileTracker 覆盖测试进程树与 Pi 的 version/print/rpc 子进程，39 个读/写日志中 `C:\Users\zhugu` 与 `D:\zhugu-home` 均为 0 次；副本 runtime 与合成档为正向对照。见[模型映射与恢复报告的隔离跟踪节](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
 - [x] 启动回环假上游，固定协议和模型映射；以正向/负向仪器自检证明能记录请求与双发。所有计数只含合成请求标识，不记录秘密。本机真实 Pi 文本 smoke 记录 1 次回环请求；AgentGateway 定向测试验证拒绝路径为 0 次派发和成功路径恰为 1 次派发，见局部跑次报告。
 
 ## 任务 1：模型授权与通用 endpoint

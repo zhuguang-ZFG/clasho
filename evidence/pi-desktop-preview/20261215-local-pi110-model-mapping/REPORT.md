@@ -44,6 +44,20 @@
 | live_session | 切换期间旧进程持续存活 | 同一真实 Pi RPC 进程在接管前、接管后、恢复后三次响应 get_state，始终返回 original 和 original-chat。测试结束后关闭标准输入，进程自行退出 | pass | check_original_session、restore |
 | desktop | 实机操作、键盘、托盘、125% 和 150% 缩放 | Windows 调试入口启动时注册系统深链，当前没有可用于该系统写入的获批隔离账户或 VM。仅构建桌面程序、测试组件和 CLI | unverified | [启动路径](../../../src-tauri/src/lib.rs) register_all |
 
+## 隔离跟踪（2026-12-15 补测）
+
+`isolation` 用例用 MSBuild FileTracker（`Tracker.exe` 4.0.30319，参数 `/e /m /k`，`FileTracker64.dll` SHA-256 `745845ddf45a2393976a23eecaeedc18415cc0efc52fd2abe30ed7dafb74be84`）在测试进程树外记录文件读写。被跟踪命令为：
+
+    cc_switch_lib-2261782bfb6ae15e.exe agent_gateway::tests::installed_pi_cli_110_uses_managed_takeover_and_restores_source_route --ignored --exact --nocapture
+
+`CLASHO_PI_CLI` 指向 Pi 1.10.0 的可执行副本（`pi.cmd`/`pi-launcher.js` 与真实安装逐字节一致），`TEMP=D:\temp\User`，测试结果 `1 passed; 0 failed; finished in 3.00s`。
+
+- 39 个读/写 `.tlog`（135270 字节）覆盖测试进程、`node --version`、`--print` 探针和 `--mode rpc --no-session` 会话。
+- 正向对照：副本 runtime 路径出现 225 次；隔离 `synthetic-source-pi` 的 `models.json`/`settings.json` 与 `synthetic-app-root` 的 launch 文件出现在读日志。
+- 负向：全部日志中 `C:\Users\zhugu` 与 `D:\zhugu-home` 均出现 0 次；真实 `.pi`、`.omp` 与 `com.ccswitch.desktop` 数据未被读取或写入。
+- 测试程序 SHA-256 `805caec69ea42bed7ea8226ccc3c5de73db6acfa39352cfd27fbc09aaa29c8a9`；副本 `pi.cmd` `c56ef3cdd441b3c00d49e6e36d4a163bbcc715bf32e4de3473ece96efd232c4b`，`pi-launcher.js` `249be6707a99f8783dc686eaa4bdca2c59ed51760cd50b99ed576f851109376e`。
+- 边界：FileTracker 覆盖被跟踪进程树；副本运行避免读取真实安装的程序文件，不证明从真实安装路径启动时的访问集合；只覆盖该测试的一次运行。原始 tlog 留在本机 `.tmp-pi-track/trace-iso`，未入库。原表保留当时结论。
+
 ## 复验
 
 在桌面工作树运行。先将 `CLASHO_PI_CLI` 指向已核对的本机 Pi 启动器。最终同一测试程序串行执行两组筛选，第一组 92 项通过，另 8 项在第二组显式启用并全部通过。组件 27 项通过，类型检查、渲染构建、Rust 格式和 Windows 调试构建通过。Vite 提示部分分块较大、浏览器数据过期。`task_verify` 无可执行入口或可识别基线，未运行。
