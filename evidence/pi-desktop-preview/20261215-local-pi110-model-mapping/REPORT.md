@@ -60,14 +60,14 @@
 
 ## 2026-12-15 当前用户隔离桌面跑次（Pi 28/43 部分）
 
-按用户指示改用当前用户 + 隔离目录，不再创建一次性账户。候选：HEAD `6caa487`，debug `clasho.exe` SHA-256 `cb330f65930d39168b9782cdc24f1cc5e6e856342172241fdd2b99d40a1c2180`，Vite 7.3.0 在 `localhost:3000` 提供当前 checkout 的 renderer；同一 checkout 的 `dist` 为 index `812172f5…`、App `833f3ed5…`。环境：`HOME`/`USERPROFILE`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`CC_SWITCH_TEST_HOME`/`WEBVIEW2_USER_DATA_FOLDER` 均指向 `D:\Users\clasho\.tmp-pi-track\run4-1797332553`，`PI_CODING_AGENT_DIR` 初始为 `...\source`；应用由 MSBuild FileTracker 包裹。
+按用户指示改用当前用户 + 隔离目录，不再创建一次性账户。候选：HEAD `6caa487`，debug `clasho.exe` SHA-256 `cb330f65930d39168b9782cdc24f1cc5e6e856342172241fdd2b99d40a1c2180`，Vite 7.3.0 在 `localhost:3000` 提供当前 checkout 的 renderer；同一 checkout 的 `dist` 为 index `812172f5…`、App `833f3ed5…`。环境：`HOME`/`USERPROFILE`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`CC_SWITCH_TEST_HOME`/`WEBVIEW2_USER_DATA_FOLDER` 均指向 `D:\Users\clasho\.tmp-pi-track\run4-1797332553`，`PI_CODING_AGENT_DIR` 初始为 `...\source`；应用由 MSBuild FileTracker 包裹。Vite 是独立于 Tracker 的进程，其读取工作树源码不计入 app/WebView 的隔离证据；本跑次是 dev-server 跑次，不等同于嵌入 `dist` 的独立候选。
 
 - **接管**：卡内模型 ID 填 `clasho-chat` 后预览成功：「预览：original / original-chat → clasho / clasho-chat」；应用后 状态=已生效、已保存=是、验证=此切片中未验证、路由版本=`3c442f873a3f930e637ae987a5d3e187b9b94063934808e66d5a9314a1c1c170`、配置来源=隔离 source、来源摘要=`e920e4895133`。恢复后 状态=未应用、默认值回到 original/original-chat，并提示「已恢复，待重载」。
 - **显式启动与实际子进程**：UI 选择项目 `...\project`、工具 `Pi`、共用目录，点「启动会话」；会话运行，Pi v1.10.0，状态行 `(clasho) clasho-chat`。子进程 argv：PID 50752 `node ...\runtime\bin\pi-launcher.js`、PID 34904 `node ...\pi-coding-agent\...\cli.js`，无 `--model`、`--agent-dir` 或其它参数。读取两进程实际环境：`PI_CODING_AGENT_DIR=...\home\.clasho\pi-profiles\default\launches\<session>`、`HOME`/`USERPROFILE`/`CC_SWITCH_TEST_HOME=...\home`、`PI_MANAGED_INSTALL_ROOT=...\runtime\install`；`CLASHO_CALLER_KEY` 存在（len 43，未打印值），argv 中不存在。
-- **真实请求**：通过 `agent_workbench_input` IPC 向会话注入 `Reply exactly DESKTOP_FIXTURE_OK.`（不是终端键盘桌面输入）；fixture 收到 1 次 `fixture/chat-v2`，终端显示 `DESKTOP_FIXTURE_OK`。网关监听 43921，应用为 Pi 子进程的父进程。
+- **真实请求**：通过 `agent_workbench_input` IPC 向会话注入 `Reply exactly DESKTOP_FIXTURE_OK.`；fixture 收到 1 次 `fixture/chat-v2`，终端显示 `DESKTOP_FIXTURE_OK`。这是 backend→PTY→Pi 集成观测，不是 UI 键盘输入链。网关监听 43921，应用为 Pi 子进程的父进程。
 - **错误恢复与结束**：三次 prompt 均通过 `agent_workbench_input` IPC 注入。fixture 切 500 后注入，终端显示 `Error: 502 ... upstream_rejected ...`，会话仍运行；切回 ok 后注入 `Recover now.` 得到 `DESKTOP_FIXTURE_OK`。点「结束会话」弹确认，确认后会话 `已退出 · 1`，Pi 进程退出。这是 idle 会话停止，不是活动请求取消。
 - **文件访问跟踪**：FileTracker 仅记录到 app/WebView（54 个 `.tlog`，90,580 字节）；真实 `C:\Users\zhugu\.pi`、`D:\zhugu-home\home\.pi`、`C:\Users\zhugu\.omp`、`com.ccswitch.desktop` 前缀均 0 次；宽泛 `C:\Users\zhugu` 79 次为 PATH/工具发现目录（如 `C:\USERS\ZHUGU\`、TENCENT WETYPE 目录）。**缺口**：Pi 子进程未被 Tracker 记录，终端出现 `FTK2009 路径太长: \\?\...\home`；因此不能把「Pi 子进程零访问」写成已跟踪。Pi 子进程的隔离 env 配置已观测（`PI_CODING_AGENT_DIR` 指向隔离 launch），但其实际文件访问未验证。
-- **未验证**：活动请求取消（in-flight）、Pi 子进程实际文件访问跟踪、托盘图标/面板（UIA 只见到任务栏按钮，未找到托盘项）与 150% 缩放；当前桌面仍为 125%（AppliedDPI=120）。真实 `.pi/agent/auth.json` mtime 仍为 2026-11-09；但真实 CC Switch 实例同时运行，不能据此断言其全部数据未变。
+- **未验证**：键盘输入链（UI→终端→Pi）、活动请求取消（in-flight）、Pi 子进程实际文件访问跟踪、托盘图标/面板（UIA 只见到任务栏按钮，未找到托盘项）与 150% 缩放；当前桌面仍为 125%（AppliedDPI=120）。真实 `.pi/agent/auth.json` mtime 仍为 2026-11-09；但真实 CC Switch 实例同时运行，不能据此断言其全部数据未变。
 
 ## 复验
 
