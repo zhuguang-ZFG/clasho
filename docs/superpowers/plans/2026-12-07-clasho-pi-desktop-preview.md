@@ -25,7 +25,7 @@
 
 - [x] 对隔离 Pi 档预览 → 暂存新代际 → 校验 → 单写者锁下发布自有活动指针；仅改自有 `providers.clasho` 和默认 provider/model，不写 `auth.json`。
 - [x] 预览后改档、同名非自有 provider、发布中断或不能取得稳定输入时拒写，原档和用户进程保持完整，无半截活动指针。Windows 拒绝替换活动指针时保留原代际，解锁后发布成功。旧 Pi 会话三次 RPC 读回保持原路由。见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
-- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。接管探针未指定模型，旧进程存活且新会话配置不含 key 值。工作台显式启动及实际子进程环境仍待桌面验收。**2026-12-15 部分证据**：`agent_workbench::pty::tests::a_real_child_prints_the_managed_pi_environment` 用产品 `pi_environment` 覆盖在 ConPTY 下启动惰性 PowerShell，仅打印两项环境变量，断言子进程实际收到 `PI_CODING_AGENT_DIR` 与 `CLASHO_CALLER_KEY`（反向验证改掉注入值后用例失败并已还原）；`agent_workbench::tests::an_isolated_pi_start_keeps_the_caller_key_out_of_argv` 断言 key 不在 argv 且 `--model`／`--agent-dir` 重定向被拒。**仍缺**：工作台 UI 显式启动路径与实际子进程 argv/env 的桌面观测及旧进程存活，本条保持未勾选。
+- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。接管探针未指定模型，旧进程存活且新会话配置不含 key 值。工作台显式启动及实际子进程环境仍待桌面验收。**2026-12-15 部分证据**：`agent_workbench::pty::tests::a_real_child_prints_the_managed_pi_environment` 用产品 `pi_environment` 覆盖在 ConPTY 下启动惰性 PowerShell，仅打印两项环境变量，断言子进程实际收到 `PI_CODING_AGENT_DIR` 与 `CLASHO_CALLER_KEY`（反向验证改掉注入值后用例失败并已还原）；`agent_workbench::tests::an_isolated_pi_start_keeps_the_caller_key_out_of_argv` 断言 key 不在 argv 且 `--model`／`--agent-dir` 重定向被拒。**仍缺**：工作台 UI 显式启动路径与实际子进程 argv/env 的桌面观测及旧进程存活，本条保持未勾选。**2026-12-15 桌面部分证据**：以一次性本地用户（进程属主核实为 `朱光\clashoui312508`，我的真实应用数据目录 mtime 未变）在真实桌面启动调试版；「新建会话」流程为显式两段式：文案「选择项目目录和本机工具，点击「启动会话」后才会运行」，需先选项目目录、命令行工具或可执行文件，再点「启动会话」；「名称与启动参数」默认折叠、展开后是空的可选参数框（每行一个），UI 没有模型选择项，也没有注入 `--model` 或 `--agent-dir`。**仍缺**：实际启动后的子进程 argv/env 观测与旧进程存活，需该一次性用户内安装 Pi 才能进行。
 - [x] 恢复后读回原默认 provider/model，并以原路由探针证明恢复；如设计需要用户重载，准确显示“已恢复，待重载”，不能宣称已验证。原路由前后共收到两次请求，受管上游仅一次。卡片组件验证匹配、不同及读取失败三种结果。见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
 - [x] Pi 1.10.0 本机 backend/session 子项：使用产品 `preview → apply → prepare_launch` 和绑定 generation 的 caller grant，托管路由恰收 1 次请求；恢复后原路由累计 2 次、托管上游仍为 1 次，`models.json` 与 `settings.json` 字节还原且 takeover state 为 `None`。这不覆盖桌面 UI 操作。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
 
@@ -40,7 +40,7 @@
 
 ## 任务 4：本机桌面与证据
 
-- [ ] 在真实桌面操作 Agent 详情、接管、取消、错误恢复与托盘；检查键盘及 125%/150% 缩放。HTML 原型或仅 CLI 结果不能替代桌面验收。
+- [ ] 在真实桌面操作 Agent 详情、接管、取消、错误恢复与托盘；检查键盘及 125%/150% 缩放。HTML 原型或仅 CLI 结果不能替代桌面验收。**2026-12-15 桌面部分证据**：同一一次性用户下实测：Agent 页渲染「本机会话 0 个运行中 · 共 0 / 16 个会话」、Agent 网关「未确认」、Pi 配置接管卡显示 状态=未应用、已保存=否、基础 URL=`http://127.0.0.1:43921/v1`、模型/默认供应商/路由验证=未确认，并有 预览/应用/恢复 三个按钮；键盘 Ctrl+1/2/3 在 Agent、文档、设置之间切换成功；关闭主窗口后进程仍存活（托盘驻留）。**仍缺**：接管/取消/错误恢复的真实操作（需一次性用户内已安装 Pi）、托盘面板交互、125%/150% 缩放；文档区显示「此版本不包含隔离的原生阅读器」，故调试构建不能用于阅读器桌面验收。
 - [x] 修改完成后执行仓库实际可用且与变更相关的测试/类型检查/构建；记录命令、结果与缺口。不存在可识别 `task_verify` 基线时明确该项未运行，仍完成其余可执行检查。结果见局部跑次的仓库回归记录。
 - [x] 将 `gateId=PI-PREVIEW` 的脱敏局部跑次保存到 `evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/`，包含候选身份、各已运行用例的 expected/observed/result、请求计数与证据引用。尚未运行的完整矩阵仍逐项保留为 `unverified`。
 
