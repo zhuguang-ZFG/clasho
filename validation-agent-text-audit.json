@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T08:04:05.358Z",
+  "generatedAt": "2026-12-15T08:21:03.560Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -9442,7 +9442,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
-      "bytes": 21443,
+      "bytes": 22274,
       "lines": 125,
       "statements": [
         {
@@ -10008,7 +10008,7 @@
           "index": 63,
           "firstLine": 96,
           "lastLine": 96,
-          "text": "- [ ] P0-4 三项计划级子项仍分别 `unverified`：仅系统代理接管、非 AI 客户端实际命中代理、经代理回环连通。旧 runner 同时配置代理/DNS/路由，只有 `direct_tcp`、`route_removed`、`dns_resolution`，不能证明这些代理子项。使用 `local_proxy_only_probe.ps1` 在同一台电脑的独立临时 Windows 用户配置中逐项实测；若没有可用临时配置，则在获批隔离 VM 实测。每项均须有代理值读回、命中计数和 nonce 响应，并完成原值恢复及读回。风险接受不替代实测，接受后状态仍为 `unverified`。",
+          "text": "- [ ] P0-4 三项计划级子项仍分别 `unverified`：仅系统代理接管、非 AI 客户端实际命中代理、经代理回环连通。旧 runner 同时配置代理/DNS/路由，只有 `direct_tcp`、`route_removed`、`dns_resolution`，不能证明这些代理子项。使用 `local_proxy_only_probe.ps1` 在同一台电脑的独立临时 Windows 用户配置中逐项实测；若没有可用临时配置，则在获批隔离 VM 实测。每项均须有代理值读回、命中计数和 nonce 响应，并完成原值恢复及读回。风险接受不替代实测，接受后状态仍为 `unverified`。**2026-12-15 隔离环境可用性实测**：探针 live 模式只写 `HKCU\\...\\Internet Settings` 并调 `wininet.dll!InternetSetOption`，本身不需要管理员；单机可行，缺的是「一次性用户配置」。本机 `Get-WindowsOptionalFeature -Online` 返回 `COMException: 请求的操作需要提升`，故 Windows Sandbox 功能状态无法在标准令牌下判定；`C:\\Windows\\System32\\WindowsSandbox.exe` 不存在；`HvHost` 运行、`vmcompute` 停止、`vmms` 未安装；`D:\\`、`D:\\Users\\clasho` 与探针脚本对 `BUILTIN\\Users` 均为 `RX`，临时普通用户可读取执行。当前令牌的 `BUILTIN\\Administrators` 为「只用于拒绝」，因此创建临时本地用户必须由所有者提升授权；`CodexSandboxOffline` 等既有沙箱账户无凭据且 profile ACL 拒绝访问，不借用。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
