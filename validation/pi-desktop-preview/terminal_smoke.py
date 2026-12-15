@@ -294,7 +294,7 @@ def exercise(page, app, project, upstream):
     focused()
     prompt("Please wait.")
     shown("FIRST_PART")
-    click("取消请求")
+    click("取消请求（Esc）")
     shown("Operation aborted")
     wait_for(lambda: upstream.closed, "stream disconnect", 5)
     prompt("Fail now.")
