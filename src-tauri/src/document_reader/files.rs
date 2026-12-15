@@ -331,6 +331,7 @@ impl Files {
 
     /// Synchronous single-session release for cleanup paths that cannot await,
     /// such as unwinding test failures. Never revokes the whole generation.
+    #[cfg(test)]
     pub(super) fn release(&self, id: Uuid) {
         let session = self.entries.lock_recover().sessions.get(&id).cloned();
         if let Some(session) = session {
