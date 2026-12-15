@@ -44,7 +44,6 @@ function Get-RegistrySnapshot([string] $Name) {
 }
 function Set-RegistrySnapshot([string] $Name, $Snapshot) {
     if (-not $Snapshot.exists) { Remove-ItemProperty -LiteralPath $script:SettingsPath -Name $Name -ErrorAction SilentlyContinue; return }
-    $key = Get-Item -LiteralPath $script:SettingsPath
     $kind = [Microsoft.Win32.RegistryValueKind][Enum]::Parse([Microsoft.Win32.RegistryValueKind], [string]$Snapshot.kind)
     $value = $Snapshot.value
     if ($kind -eq [Microsoft.Win32.RegistryValueKind]::DWord) { $value = [int]$value }
@@ -52,7 +51,12 @@ function Set-RegistrySnapshot([string] $Name, $Snapshot) {
     elseif ($kind -in @([Microsoft.Win32.RegistryValueKind]::String, [Microsoft.Win32.RegistryValueKind]::ExpandString)) { $value = [string]$value }
     elseif ($kind -eq [Microsoft.Win32.RegistryValueKind]::MultiString) { $value = [string[]]$value }
     elseif ($kind -eq [Microsoft.Win32.RegistryValueKind]::Binary) { $value = [byte[]]$value }
-    $key.SetValue($Name, $value, $kind)
+    # Get-Item returns a read-only provider key in Windows PowerShell 5.1, so `.SetValue` on it throws
+    # "cannot write to the registry key". Open the subkey explicitly with write access instead.
+    $subKey = $script:SettingsPath -replace '^HKCU:\\', ''
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($subKey, $true)
+    if ($null -eq $key) { throw "Cannot open HKCU:\\$subKey for writing." }
+    try { $key.SetValue($Name, $value, $kind) } finally { $key.Dispose() }
 }
 function Notify-WinInet {
     [void][WinInetNotify]::InternetSetOption([IntPtr]::Zero, 39, [IntPtr]::Zero, 0)
@@ -121,6 +125,7 @@ function Assert-WatchdogState($State) {
 function Restore-State($State) {
     Assert-WatchdogState $State
     $conflicts = [Collections.Generic.List[string]]::new()
+    $restored = 0
     foreach ($name in $script:Names) {
         $current = Get-RegistrySnapshot $name
         $saved = Get-StateValue $State.original $name
@@ -131,10 +136,30 @@ function Restore-State($State) {
         try {
             Set-RegistrySnapshot $name $saved
             if (-not (Test-SameValue (Get-RegistrySnapshot $name) $saved)) { throw 'Restore readback failed.' }
+            $restored++
         }
         catch { $conflicts.Add($name) }
     }
-    Notify-WinInet
+    # Only refresh WinINet when something was actually restored. The watchdog runs this function a
+    # second time after the run process exits; notifying again would make WinINet write its cached
+    # target values back over the already-restored ones.
+    if ($restored -gt 0) {
+        Notify-WinInet
+        # Refreshing WinINet makes it write its cached configuration back into HKCU, which can undo
+        # part of the restore (observed: ProxyEnable/ProxyServer reappear right after the refresh).
+        # Re-verify after the refresh and re-apply anything that came back; this pass is not followed
+        # by another refresh, so the restored values stay in place.
+        foreach ($name in $script:Names) {
+            if ($conflicts -contains $name) { continue }
+            $saved = Get-StateValue $State.original $name
+            if (Test-SameValue (Get-RegistrySnapshot $name) $saved) { continue }
+            try {
+                Set-RegistrySnapshot $name $saved
+                if (-not (Test-SameValue (Get-RegistrySnapshot $name) $saved)) { $conflicts.Add($name) }
+            }
+            catch { $conflicts.Add($name) }
+        }
+    }
     if ($conflicts.Count -gt 0) { throw ('Restore conflict or failure for values: ' + ($conflicts -join ', ') + '; external values were preserved where detected.') }
 }
 function Test-ProcessAlive([int] $Id) {
