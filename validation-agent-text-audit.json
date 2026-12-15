@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T22:24:44.505Z",
+  "generatedAt": "2026-12-15T22:33:16.549Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 39793,
+      "bytes": 39872,
       "lines": 191,
       "statements": [
         {
@@ -8984,7 +8984,7 @@
           "index": 79,
           "firstLine": 121,
           "lastLine": 121,
-          "text": "- [ ] 按[工作台跨 WebView 焦点契约](../specs/2026-12-06-clasho-workbench.md#81-跨-webview-键盘焦点)接入原生 F6/Shift+F6 交接；不扩大阅读器命令权限。用键盘从搜索框、工具栏、空页返回主导航再进入，确认会话保留；切到其他页才销毁，模态关闭和旧代际回调不抢焦点。**2026-12-16 部分证据**：CDP 合成 F6 后 DOM `activeElement` 为 reader=BODY（观察级）；OS 级 `SendInput` F6 前后 `GetGUIThreadInfo` 前台线程 `hwndFocus` 未变化（同为顶层窗口），原生焦点交接未确证；完整往返（搜索框/工具栏/空页返回）未跑，本条保持未勾选。",
+          "text": "- [ ] 按[工作台跨 WebView 焦点契约](../specs/2026-12-06-clasho-workbench.md#81-跨-webview-键盘焦点)接入原生 F6/Shift+F6 交接；不扩大阅读器命令权限。用键盘从搜索框、工具栏、空页返回主导航再进入，确认会话保留；切到其他页才销毁，模态关闭和旧代际回调不抢焦点。**2026-12-16 部分证据**：CDP 合成 F6 后 DOM `activeElement` 为 reader=BODY（观察级）；OS 级 `SendInput` F6 前后 `GetGUIThreadInfo` 前台线程 `hwndFocus` 未变化（同为顶层窗口），原生焦点交接未确证；完整往返（搜索框/工具栏/空页返回）未跑；第二轮 `Shift+F6` 后 DOM 仍不能证明返回（reader 保留 BUTTON），本条保持未勾选。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
