@@ -44,13 +44,12 @@ impl Key {
         if cached.is_none() {
             *cached = Some(self.load_or_create()?);
         }
-        let mut state =
-            hmac::Context::with_key(cached.as_ref().expect("reader history key loaded"));
-        state.update(b"reader-history/v1\0");
-        state.update(&volume.to_le_bytes());
-        state.update(file_id);
-        state.update(digest);
-        Ok(URL_SAFE_NO_PAD.encode(state.sign().as_ref()))
+        Ok(index_with_key(
+            cached.as_ref().expect("reader history key loaded"),
+            volume,
+            file_id,
+            digest,
+        ))
     }
 
     fn load_or_create(&self) -> Result<hmac::Key, FileError> {
@@ -99,5 +98,55 @@ impl Key {
             return Err(FileError::IdentityFailed);
         }
         Ok(hmac::Key::new(hmac::HMAC_SHA256, &bytes))
+    }
+}
+
+/// Spec §4.3: HMAC-SHA-256 over the `reader-history/v1` domain, the volume,
+/// the file identity and the content digest, encoded as opaque base64url.
+fn index_with_key(key: &hmac::Key, volume: u64, file_id: &[u8; 16], digest: &[u8]) -> String {
+    let mut state = hmac::Context::with_key(key);
+    state.update(b"reader-history/v1\0");
+    state.update(&volume.to_le_bytes());
+    state.update(file_id);
+    state.update(digest);
+    URL_SAFE_NO_PAD.encode(state.sign().as_ref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_index_is_stable_opaque_and_domain_separated() {
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &[7u8; 32]);
+        let file_id = [3u8; 16];
+        let digest = [9u8; 32];
+
+        let first = index_with_key(&key, 1, &file_id, &digest);
+        assert_eq!(
+            first,
+            index_with_key(&key, 1, &file_id, &digest),
+            "the same inputs must give the same index"
+        );
+        // Pinned vector computed independently (Node crypto): domain + LE volume
+        // + file id + digest under the in-memory key.
+        assert_eq!(first, "o5SMOygfwh3BxT78CssAtpOwvQx7XkK8m7_3HrubNN4");
+
+        // Opaque base64url: no padding or URL-unsafe characters, and never the
+        // raw digest or identity.
+        assert!(!first.contains('/') && !first.contains('+') && !first.contains('='));
+        assert_ne!(first, URL_SAFE_NO_PAD.encode(digest));
+        assert_ne!(first, URL_SAFE_NO_PAD.encode(file_id));
+
+        // Volume, file identity, content digest and key each change the index.
+        assert_ne!(first, index_with_key(&key, 2, &file_id, &digest));
+        let mut other_file = file_id;
+        other_file[0] ^= 0xff;
+        assert_ne!(first, index_with_key(&key, 1, &other_file, &digest));
+        let mut other_digest = digest;
+        other_digest[0] ^= 0xff;
+        assert_ne!(first, index_with_key(&key, 1, &file_id, &other_digest));
+        let other_key = hmac::Key::new(hmac::HMAC_SHA256, &[8u8; 32]);
+        assert_ne!(first, index_with_key(&other_key, 1, &file_id, &digest));
     }
 }

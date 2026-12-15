@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T07:13:50.881Z",
+  "generatedAt": "2026-12-15T07:20:47.659Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 37804,
+      "bytes": 38177,
       "lines": 192,
       "statements": [
         {
@@ -8903,7 +8903,7 @@
           "index": 70,
           "firstLine": 111,
           "lastLine": 111,
-          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 37/37 通过，夹具均为独立临时目录。",
+          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 38/38 通过，夹具均为独立临时目录。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -8939,7 +8939,7 @@
           "index": 74,
           "firstLine": 115,
           "lastLine": 115,
-          "text": "- [ ] 通过原生选择回执，或当前阅读器的本机文件拖放事件接收文件；在读内容前验证本机普通文件及路径和句柄身份。只有选中的文件获授权；使用只读句柄并阻止常规并发写入或替换，不通过字符串前缀判断信任。无法证明是本机文件（含网络、重解析、离线占位、设备或非普通文件）时拒绝。按文件长度、会话代际与所属 WebView 查找，按位置读原句柄；单次读取上限在后端独立校验。用有界后台读取，摘要按同一句柄计算；不得因为摘要把整份文档堆到前端内存。**2026-12-15 部分证据**：本机普通文件/路径/句柄校验与拒绝（网络、重解析、离线占位、设备、非普通文件、不支持类型、超限、0 长度）由 `sources::rejected_sources_never_read_bytes_or_leak_session_slots` 覆盖；只读句柄拒绝写入者由 `sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 覆盖；按位置读原句柄、异代会话与关闭后重开由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖；单次读取上限与越界/溢出零定位读由 `limits::invalid_ranges_never_reach_positioned_io_even_when_capacity_is_full` 覆盖；摘要/身份并发预算由 `files::schedule::tests` 覆盖。**仍缺**：原生选择回执与 WebView 拖放事件的实际投递、`active()` 对所属 WebView 标签/页面 URL 的运行时绑定，以及真实桌面上的拖放开标签；本条保持未勾选。",
+          "text": "- [ ] 通过原生选择回执，或当前阅读器的本机文件拖放事件接收文件；在读内容前验证本机普通文件及路径和句柄身份。只有选中的文件获授权；使用只读句柄并阻止常规并发写入或替换，不通过字符串前缀判断信任。无法证明是本机文件（含网络、重解析、离线占位、设备或非普通文件）时拒绝。按文件长度、会话代际与所属 WebView 查找，按位置读原句柄；单次读取上限在后端独立校验。用有界后台读取，摘要按同一句柄计算；不得因为摘要把整份文档堆到前端内存。**2026-12-15 部分证据**：本机普通文件/路径/句柄校验与拒绝（网络、重解析、离线占位、设备、非普通文件、不支持类型、超限、0 长度）由 `sources::rejected_sources_never_read_bytes_or_leak_session_slots` 覆盖；只读句柄拒绝写入者由 `sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 覆盖；按位置读原句柄、异代会话与关闭后重开由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖；单次读取上限与越界/溢出零定位读由 `limits::invalid_ranges_never_reach_positioned_io_even_when_capacity_is_full` 覆盖；摘要/身份并发预算由 `files::schedule::tests` 覆盖；§4.3 的 HMAC 索引导出（`reader-history/v1` 域、卷 + 文件身份 + 内容摘要、无填充 base64url）由 `files::history::tests::history_index_is_stable_opaque_and_domain_separated` 覆盖，含与独立实现一致的固定向量及四类输入分离；`Key::load_or_create` 经 Windows 凭据管理器取随机密钥仍未单测（无隔离凭据环境）。**仍缺**：原生选择回执与 WebView 拖放事件的实际投递、`active()` 对所属 WebView 标签/页面 URL 的运行时绑定，以及真实桌面上的拖放开标签；本条保持未勾选。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -8948,7 +8948,7 @@
           "index": 75,
           "firstLine": 116,
           "lastLine": 116,
-          "text": "- [x] 验证取消与释放（撤销机制部分，不含销毁钩子本身）：撤销标记先于清理，不再接受后续请求；在途读完成后不向已关闭会话交付结果。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib document_reader::tests`；预期全部指定用例通过，且打开只读原文件、关闭后能独立重新打开或替换。**2026-12-15 实测**：该命令 16/16 通过（`document_reader` 全模块 37/37）。逐条对应：撤销标志与逐会话撤销同在 `entries` 锁内完成，期间无法插入新的 `open_as`/`session`，故「不再接受后续请求」是原子保证；`tests::revoking_the_generation_releases_every_open_session_without_a_close` 在三个会话全开、一次 `close` 都不调的前提下 `revoke()`，断言 `drained()` 为真、三个会话均 `SessionClosed`、且新选择被拒——反向验证只撤销一个会话时该用例失败（「every slot returns on revoke alone」）。在途结果不交付由 `response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 与 `queued_read_deadline_does_not_release_an_in_flight_response` 覆盖。关闭后可独立重开或替换由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖（打开期间重命名报 Win32 32，关闭后重命名成功、重开得到新会话）。",
+          "text": "- [x] 验证取消与释放（撤销机制部分，不含销毁钩子本身）：撤销标记先于清理，不再接受后续请求；在途读完成后不向已关闭会话交付结果。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib document_reader::tests`；预期全部指定用例通过，且打开只读原文件、关闭后能独立重新打开或替换。**2026-12-15 实测**：该命令 16/16 通过（`document_reader` 全模块 38/38）。逐条对应：撤销标志与逐会话撤销同在 `entries` 锁内完成，期间无法插入新的 `open_as`/`session`，故「不再接受后续请求」是原子保证；`tests::revoking_the_generation_releases_every_open_session_without_a_close` 在三个会话全开、一次 `close` 都不调的前提下 `revoke()`，断言 `drained()` 为真、三个会话均 `SessionClosed`、且新选择被拒——反向验证只撤销一个会话时该用例失败（「every slot returns on revoke alone」）。在途结果不交付由 `response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 与 `queued_read_deadline_does_not_release_an_in_flight_response` 覆盖。关闭后可独立重开或替换由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖（打开期间重命名报 Win32 32，关闭后重命名成功、重开得到新会话）。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
