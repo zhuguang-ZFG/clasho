@@ -665,3 +665,36 @@ fn asset_responses_refuse_everything_outside_the_allowlist() {
         assert!(head.body().is_empty());
     }
 }
+
+/// Spec §6: failures expose only the documented snake_case code; no path,
+/// document body, password or internal handle may appear on the wire.
+#[test]
+fn failures_expose_only_the_documented_error_code() {
+    for (error, code) in [
+        (FileError::AccessDenied, "access_denied"),
+        (FileError::SourceNotLocal, "source_not_local"),
+        (FileError::NotRegularFile, "not_regular_file"),
+        (FileError::ReparseRejected, "reparse_rejected"),
+        (FileError::PlaceholderRejected, "placeholder_rejected"),
+        (FileError::FileUnreadable, "file_unreadable"),
+        (FileError::RangeInvalid, "range_invalid"),
+        (FileError::SessionClosed, "session_closed"),
+        (FileError::LimitExceeded, "limit_exceeded"),
+        (FileError::IdentityFailed, "identity_failed"),
+        (FileError::Busy, "busy"),
+        (FileError::UnsupportedType, "unsupported_type"),
+    ] {
+        let value = serde_json::to_value(super::file_ipc::Failure::from(error)).unwrap();
+        let object = value.as_object().expect("failure is a JSON object");
+        assert_eq!(object.len(), 1, "{code} must expose exactly one field");
+        assert_eq!(
+            object.get("code").and_then(|code| code.as_str()),
+            Some(code)
+        );
+        let wire = value.to_string();
+        assert!(
+            !wire.contains('/') && !wire.contains('\\'),
+            "{code} leaked a path-like token: {wire}"
+        );
+    }
+}
