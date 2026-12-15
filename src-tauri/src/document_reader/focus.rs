@@ -78,12 +78,16 @@ pub(super) fn install(
                 modifiers.2,
                 modifiers.3,
             );
-            log::info!(
-                "[reader-focus] source={source_label} kind={kind:?} vk={key} accepted={accepted} focused={} picker_open={} fg_is_parent={} mods={modifiers:?}",
-                focused.load(Relaxed),
-                file_ipc::picker_is_open(),
-                GetForegroundWindow() == HWND(parent as *mut _)
-            );
+            // Log only accepted F6 presses: every keystroke hits this
+            // callback, and routine keyboard activity must not be recorded.
+            if accepted {
+                log::info!(
+                    "[reader-focus] source={source_label} focused={} picker_open={} fg_is_parent={}",
+                    focused.load(Relaxed),
+                    file_ipc::picker_is_open(),
+                    GetForegroundWindow() == HWND(parent as *mut _)
+                );
+            }
             if !accepted || !has_focus(&focused, parent)
             {
                 return Ok(());
