@@ -300,7 +300,7 @@
 
 .wb-terminal-screen {
   min-width: 0;
-  height: clamp(190px, 43vh, 460px);
+  height: clamp(190px, calc(100vh - 300px), 900px);
   padding: 7px 8px 5px;
   overflow: hidden;
   background: var(--wb-term-bg);
