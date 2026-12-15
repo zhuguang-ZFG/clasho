@@ -1,0 +1,24 @@
+# Bundled 阅读器调试候选桌面验证（部分）
+
+> 2026-12-16 单机验证。候选为非 dev Tauri 构建（嵌入 frontendDist 与
+> bundled-reader 资产），非安装包；P6 与签名/安装门槛不在本跑次范围。
+
+候选身份：sourceCommit `6327230`，平台 Windows x64 / WebView2 158.0.4370.61，
+构建 `tauri build --debug --no-bundle --features bundled-reader`，
+产物 SHA-256 `d640ce7b4b2d84c106a52ff4cc74144b6757e099abf46b1c65298a0096d8d7fd`。
+主窗口 URL 为 `http://tauri.localhost/`（嵌入前端，非 devUrl）。
+
+| gateId | caseId | expected | observed | result |
+|---|---|---|---|---|
+| READER-CANDIDATE | P1-MOUNT | 文档页挂载独立子 WebView，固定源 | 子目标 `https://clasho-reader.localhost/index.html`，UI 显示文档/仅本地·不上传 | pass（子集） |
+| READER-CANDIDATE | P2-PICKER-RENDER | 原生选择器打开合成 PDF 并渲染文本 | 选择文件→原生打开对话框→正文含约定文本 `ReaderSmoke` 与页码控件 | pass（子集） |
+| READER-CANDIDATE | P2-PIN | 打开期间外部重命名被拒 | 重命名 errno 13（拒绝） | pass |
+| READER-CANDIDATE | P4-UNMOUNT-RELEASE | 切回 Agent 卸载后句柄释放 | 重命名成功；reader 目标关闭（TargetClosedError） | pass（子集） |
+| READER-CANDIDATE | F6-HANDOFF | F6 焦点进入阅读器 | reader `activeElement=BODY`（主页面为 BUTTON） | pass（子集） |
+| READER-CANDIDATE | P3-ACL | 阅读器调用主命令被拒、主调用仍成功 | 主页面 `get_workbench_snapshot` 返回 OK；阅读器页 invoke 时 CDP 连接中断（`Connection closed`），未取得干净拒绝回执 | unverified |
+| READER-CANDIDATE | P1-DUALGEN | 双代际挂载/销毁循环 | 未跑 | unverified |
+| READER-CANDIDATE | P5-OFFLINE | 断网真实文档 | 未跑 | unverified |
+| READER-CANDIDATE | P6-PACKAGE | Windows 候选包重复 P1–P5 | 未跑（需签名/安装门槛） | unverified |
+
+失效范围：候选或前端/资产变更后本报告不继承。脚本与原始日志留存于
+本机临时目录，不入库原文；上表仅含脱敏计数与可见文本结论。
