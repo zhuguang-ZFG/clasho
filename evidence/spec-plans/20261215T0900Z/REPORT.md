@@ -1,0 +1,89 @@
+# 规格计划状态汇总（2026-12-15）
+
+本文把 `docs/superpowers/plans/` 的七份计划逐项归类，说明每一项当前处于哪一种状态，以及支撑该判断的证据位置。**本报告不把「未做」写成「已通过」**，也不把已暂停或已终止的计划重新拉回待办。
+
+判定口径：`已验证` 表示有当前代码树上的可复跑测试或本次实测输出；`外部依赖` 表示缺少隔离环境、真实桌面会话或第三方授权，本机无法完成；`过程缺口` 表示历史红阶段（先写失败测试再实现）无法在当前已实现代码树上重放。
+
+## 1. 七份计划的分类
+
+| 计划 | 状态 | 依据 |
+|---|---|---|
+| `2026-12-06-clasho-phase0.md` | 历史基线，剩余项全部 `外部依赖` | `specs/2026-12-06-clasho-design.md` 说明阶段 0 网络实验已退出 Pi 前置条件；P0-4 仍缺隔离环境 |
+| `2026-12-06-clasho-desktop-reader.md` | Zotero 精读路线**已终止**，其余为历史门槛 | 计划首行「2026-12-10 终止」；`specs/2026-12-06-clasho-native-reader.md` 记载精读挂起 |
+| `2026-12-08-clasho-welfare-checkin.md` | **已暂停**，实施代码已删除 | `specs/2026-12-08-clasho-welfare-checkin.md` 首条「2026-12-10 暂停…实施代码已删除」 |
+| `2026-12-09-zotero-reader-admission.md` | 决策存档，无待办 | 仅记录 BLOCKED 结论，不含勾选项 |
+| `2026-12-07-clasho-markdown-reader.md` | 以执行步骤叙述，无勾选框 | 三步均已在 `modules/document-reader/src/markdown-*.js` 落地，但该计划本身不提供勾选状态 |
+| `2026-12-06-clasho-chipdeck-config-client.md` | 全部勾选完成 | 无未勾选项 |
+| `2026-12-07-clasho-pi-desktop-preview.md` | **当前唯一的活跃计划** | `specs/2026-12-06-clasho-delivery.md` 将 Pi 本机网关列为当前范围 |
+
+## 2. 本轮完成的已验证项
+
+均为当前工作树上可复跑的测试，命令与计数见下。
+
+### 2.1 Pi 桌面预览（已勾选项的实现侧证据）
+
+- 模型映射 fail-closed、网关自动重试关闭、构建快照网关状态改为 `unknown/not_observed`、活动指针替换失败保留原代际；请求与证据行见 `evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md`。
+- 命令 `cargo test --offline --lib agent_gateway` → 42 通过、0 失败；`pi_takeover` → 38/38；`workbench` → 12/12；`agent_workbench` → 9/9。
+- 前端 `tests/components/PiTakeoverCard.test.tsx` 与 `Workbench.settings.test.tsx` 共 36 项通过；`pnpm typecheck`、`pnpm build:renderer` 通过。
+
+### 2.2 阅读器边界用例（`desktop-reader` 计划第 112 条及其拆分项）
+
+原条目同时要求多项行为，本轮按实际覆盖拆分，避免把未测分支算作已通过。
+
+| 子项 | 状态 | 证据 |
+|---|---|---|
+| 精确字节、异代会话、零长度、超 1 MiB、整数溢出、越界零额外读 | 已验证 | `document_reader::tests` 既有用例 |
+| 同名替换、关闭后读、第 13 个会话拒绝 | 已验证 | `positioned_reads_stay_on_the_selected_object_and_generation`、`file_count_is_shared_by_reader_generations` |
+| 选中后并发写入者被拒 | 已验证 | `sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes`（`FILE_SHARE_READ` → Win32 错误 32） |
+| 占位符形态的「文件已不可读」 | 已验证（最终行为） | `sources::a_document_that_turns_into_a_placeholder_revokes_without_positioned_reads` |
+| 取消选择 | 已验证（隔离分支） | `tests::a_cancelled_picker_yields_no_grant_and_leaves_every_slot_free` |
+| 内容被外部替换（非属性变化） | **`unverified`** | `FILE_SHARE_READ` 使正常路径无法构造，未取得测试缝 |
+
+命令 `cargo test --offline --lib document_reader` → 25 通过、0 失败；`cargo fmt --check` 通过。
+
+反向验证记录（证明断言承重，而不是恒真）：
+- 把 `file_ipc::accept_selection` 的取消分支改为返回某个路径后，取消用例失败（`SourceNotLocal`）。
+- 关掉 `attributes()` 的离线/占位分支后，占位符用例**仍通过**，说明 `FileUnreadable` 来自 `file_id`/`state` 比对等其他校验。因此该条目只声明「不可读 → 撤权」的最终行为，不声明具体是哪一处校验触发。
+
+## 3. 仍未完成项：全部为外部依赖或过程缺口
+
+| 计划 | 未完成项 | 归类 | 缺失前提 |
+|---|---|---|---|
+| Pi 预览 第 15 条 | 隔离 Pi 配置 + 不读写用户既有 Pi/OMP/CC Switch 数据 | 外部依赖 | 需要独立文件访问跟踪（如 ProcMon）与隔离配置文件；本机无 Pi 可执行文件，且**不得**以读取真实 `~/.pi`、`~/.omp` 内容代替访问跟踪——该做法本身就在读用户数据，已否决 |
+| Pi 预览 第 28 条 | 仅显式操作启动、不覆盖 `--model`、caller key 只进子进程环境 | 混合 | 代码护栏已验证（`pi_start_still_rejects_model_overrides`、`isolated_pi_environment_*`，9/9 通过）；**工作台实际启动的子进程 argv/env 观测仍未做** |
+| Pi 预览 第 43 条 | 真实桌面操作 Agent 详情、接管、取消、错误恢复、托盘、键盘、125%/150% 缩放 | 外部依赖 | 需要可交互的桌面会话；CLI 或单元测试不能替代 |
+| 阶段 0 P0-4 三项 | 仅系统代理接管、非 AI 客户端命中代理、经代理回环连通 | 外部依赖 | 计划要求在同机独立临时 Windows 用户配置或获批隔离 VM 运行；当前执行身份是日常登录用户。离线 `self-test` 10/10、`loopback-test` 1/1 命中已复跑，但 `system_proxy_verified=false` |
+| 阶段 0 许可证 | NewAPI/Mihomo/Wintun 分发与可复现构建审查 | 外部依赖 | NewAPI 已移出产品范围；其余需发行前法务与构建审查 |
+| 公益签到 2 条 | 解析器与组件的历史红阶段 | 过程缺口 | 代码已删除，无法在当前树上重放先失败后实现的顺序 |
+
+## 4. 范围外的遗留分支
+
+- PR #54 `feat/channel-trial-send`（`c803791`）实现的是「受管 NewAPI 渠道试请求」。`specs/2026-12-06-clasho-design.md` 明确 2026-12-14 起把 NewAPI 托管/外部集成、渠道管理、用量、令牌引用、试请求移出当前范围；`main` 上 `38f38ab` 已整体删除该模块，当前不存在任何 `managed_channel` 命令。
+- rebase 到 `main` 时 18 个冲突文件全部指向已删除的 NewAPI 基础。因此**不合入、不改写**，分支保留为历史记录。
+- 关闭该 PR 需要仓库写权限：当前 GitHub token 对评论与状态修改均返回 `403`，未做任何绕过，也未假定其已关闭。
+
+## 5. 可复跑命令
+
+```bash
+# Rust（使用本机 rustup 工具链，需把 rustc 放进 PATH）
+cargo test --offline --lib agent_gateway
+cargo test --offline --lib pi_takeover
+cargo test --offline --lib workbench
+cargo test --offline --lib agent_workbench
+cargo test --offline --lib document_reader
+cargo fmt --check
+
+# 前端
+pnpm typecheck
+pnpm vitest run tests/components/PiTakeoverCard.test.tsx tests/components/Workbench.settings.test.tsx
+pnpm build:renderer
+node --test scripts/audit-agent-text.test.mjs   # 7/7
+
+# 阶段 0 探针（离线，不写注册表、不联网）
+powershell -NoProfile -ExecutionPolicy Bypass -File validation/phase0/local_proxy_only_probe.ps1 -Action self-test
+powershell -NoProfile -ExecutionPolicy Bypass -File validation/phase0/local_proxy_only_probe.ps1 -Action loopback-test
+```
+
+## 6. 结论
+
+当前范围内可执行且可证据化的项已完成：Pi 网关/接管实现侧、阅读器边界用例、审计清单。**整体「所有 spec 计划」并未全部通过**，剩余项全部依赖隔离环境、真实桌面会话或第三方授权；另有已暂停与已终止计划的项按原状态保留，不回填、不改写。
