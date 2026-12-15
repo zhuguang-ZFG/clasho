@@ -158,3 +158,46 @@ async fn rejected_sources_never_read_bytes_or_leak_session_slots() {
         files.close(id).await.unwrap();
     }
 }
+
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn an_open_document_denies_writers_and_reads_exact_pinned_bytes() {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+
+    let scratch = local_scratch();
+    let files = Files::default();
+    let before = files::READ_CALLS.load(Ordering::SeqCst);
+    let path = scratch.path().join("pinned.pdf");
+    let original = pdf("pinned source");
+    fs::write(&path, &original).unwrap();
+    let id = open(&files, &path);
+    let session = files.session(id).unwrap();
+
+    // The grant is open with FILE_SHARE_READ, so no writer can truncate or
+    // replace the bytes the pinned offsets already address.
+    let denied = OpenOptions::new().write(true).open(&path).unwrap_err();
+    assert_eq!(denied.raw_os_error(), Some(ERROR_SHARING_VIOLATION));
+    assert_eq!(fs::read(&path).unwrap(), original);
+
+    // Reads still return exactly the selected bytes across both halves.
+    let size = original.len() as u64;
+    let (head, tail) = tokio::join!(
+        files::read(session.clone(), 0, 27),
+        files::read(session.clone(), 27, size - 27),
+    );
+    head.unwrap()
+        .while_open(|bytes| assert_eq!(bytes, &original[..27]))
+        .unwrap();
+    tail.unwrap()
+        .while_open(|bytes| assert_eq!(bytes, &original[27..]))
+        .unwrap();
+    assert_eq!(files::READ_CALLS.load(Ordering::SeqCst), before + 2);
+
+    // Revocation stops further reads without issuing positioned I/O.
+    files.close(id).await.unwrap();
+    assert_eq!(
+        files::read(session, 0, 1).await.err(),
+        Some(FileError::SessionClosed)
+    );
+    assert_eq!(files::READ_CALLS.load(Ordering::SeqCst), before + 2);
+}
