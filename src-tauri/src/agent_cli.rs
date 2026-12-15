@@ -46,6 +46,9 @@ pub enum Command {
         preview_id: String,
         intent_key: String,
     },
+    TakeoverApply {
+        operation_id: String,
+    },
     TakeoverRestore {
         profile_id: String,
     },
@@ -310,6 +313,32 @@ pub fn run(args: &[String]) -> i32 {
                 Err(e) => fail(&e),
             }
         }
+        Command::TakeoverRegisterIntent {
+            profile_id,
+            preview_id,
+            intent_key,
+        } => {
+            // Mirror operation_identity::validate_intent_key bounds so agents
+            // get an actionable message instead of a bare error code.
+            let key_ok = (16..=128).contains(&intent_key.len())
+                && intent_key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+            if !key_ok {
+                return fail("intent-key must be 16-128 chars of [A-Za-z0-9_-]");
+            }
+            match crate::pi_takeover::pi_takeover_register_intent(
+                profile_id, preview_id, intent_key,
+            ) {
+                Ok(intent) => {
+                    let mut value = serde_json::to_value(intent).unwrap_or(serde_json::Value::Null);
+                    redact(&mut value);
+                    print_json(&value);
+                    0
+                }
+                Err(e) => fail(&e),
+            }
+        }
         Command::TakeoverApply { operation_id } => {
             match crate::pi_takeover::pi_takeover_apply_operation(operation_id) {
                 Ok(status) => {
@@ -428,6 +457,11 @@ mod tests {
             !text.contains("Bearer abc"),
             "auth header must not leak: {text}"
         );
+        assert!(
+            !text.contains("cs-fake-456"),
+            "client secret must not leak: {text}"
+        );
+        assert_eq!(value["providerBefore"]["client_secret"], "[REDACTED]");
         assert!(!text.contains("r1"), "refresh token must not leak: {text}");
         assert_eq!(value["providerBefore"]["apiKey"], "[REDACTED]");
         assert_eq!(value["providerBefore"]["name"], "keep-me");
@@ -441,6 +475,43 @@ mod tests {
         assert!(parse(&args(&["takeover-status", "--profile", "--bogus"])).is_err());
         assert!(parse(&args(&["takeover-status", "--profile="])).is_err());
         assert!(parse(&args(&["takeover-apply", "--operation", "--x"])).is_err());
+    }
+
+    #[test]
+    fn register_intent_requires_all_flags() {
+        assert!(parse(&args(&["takeover-register-intent", "--profile", "default"])).is_err());
+        assert_eq!(
+            parse(&args(&[
+                "takeover-register-intent",
+                "--profile",
+                "default",
+                "--preview",
+                "p1",
+                "--intent-key",
+                "k1",
+            ])),
+            Ok(Command::TakeoverRegisterIntent {
+                profile_id: "default".to_string(),
+                preview_id: "p1".to_string(),
+                intent_key: "k1".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn short_intent_key_fails_closed() {
+        assert_eq!(
+            run(&args(&[
+                "takeover-register-intent",
+                "--profile",
+                "default",
+                "--preview",
+                "p1",
+                "--intent-key",
+                "short",
+            ])),
+            1
+        );
     }
 
     #[test]
