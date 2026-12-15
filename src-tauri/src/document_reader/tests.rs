@@ -173,6 +173,48 @@ async fn positioned_reads_stay_on_the_selected_object_and_generation() {
     );
 }
 
+/// Tearing down the reader page revokes every session it owns. Nothing may
+/// depend on the frontend having called `close` first.
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn revoking_the_generation_releases_every_open_session_without_a_close() {
+    let scratch = local_scratch();
+    let docs: Vec<_> = (0..3)
+        .map(|index| {
+            let path = scratch.path().join(format!("doc-{index}.pdf"));
+            fs::write(&path, pdf(&format!("doc {index}"))).unwrap();
+            path
+        })
+        .collect();
+    let files = Files::default();
+    let ids: Vec<_> = docs.iter().map(|path| open(&files, path)).collect();
+    let sessions: Vec<_> = ids.iter().map(|id| files.session(*id).unwrap()).collect();
+    // All three are live and readable before the teardown.
+    for session in &sessions {
+        assert!(session.is_open());
+        files::read(session.clone(), 0, 1)
+            .await
+            .unwrap()
+            .while_open(|bytes| assert_eq!(bytes, b"%"))
+            .unwrap();
+    }
+    // No `close` call anywhere: the page was destroyed.
+    files.revoke();
+    assert!(files.drained(), "every slot returns on revoke alone");
+    for id in &ids {
+        assert_eq!(files.session(*id).err(), Some(FileError::SessionClosed));
+    }
+    for session in &sessions {
+        assert!(!session.is_open());
+        assert_eq!(
+            files::read(session.clone(), 0, 1).await.err(),
+            Some(FileError::SessionClosed)
+        );
+    }
+    // A revoked generation refuses new selections and cannot be reused.
+    assert_eq!(files.open(&docs[0]).err(), Some(FileError::SessionClosed));
+}
+
 #[tokio::test]
 #[serial_test::serial(reader_sessions)]
 async fn file_count_is_shared_by_reader_generations() {
