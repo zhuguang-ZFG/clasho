@@ -14,7 +14,7 @@
 | READER-CANDIDATE | P2-PICKER-RENDER | 原生选择器打开合成 PDF 并渲染文本 | 选择文件→原生打开对话框→正文含约定文本 `ReaderSmoke` 与页码控件 | pass（子集） |
 | READER-CANDIDATE | P2-PIN | 打开期间外部重命名被拒 | 重命名 errno 13（拒绝） | pass |
 | READER-CANDIDATE | P4-UNMOUNT-RELEASE | 切回 Agent 卸载后句柄释放 | 重命名成功；reader 目标关闭（TargetClosedError） | pass（子集） |
-| READER-CANDIDATE | F6-HANDOFF | F6 焦点进入阅读器 | reader `activeElement=BODY`（主页面为 BUTTON） | pass（子集） |
+| READER-CANDIDATE | F6-HANDOFF | F6 焦点进入阅读器 | CDP 合成 F6 后 reader `activeElement=BODY`、主页面 BUTTON，但两页 `hasFocus` 均为 true，无按键前基线与 OS 焦点 HWND 变化 | unverified（DOM observation only） |
 | READER-CANDIDATE | P3-ACL | 阅读器调用主命令被拒、主调用仍成功 | 主页面 `get_workbench_snapshot` 返回 OK；阅读器页 invoke 时 CDP 连接中断（`Connection closed`），未取得干净拒绝回执 | unverified |
 | READER-CANDIDATE | P1-DUALGEN | 双代际挂载/销毁循环 | 未跑 | unverified |
 | READER-CANDIDATE | P5-OFFLINE | 断网真实文档 | 未跑 | unverified |
