@@ -222,6 +222,7 @@ fn validate_grant(grant: &CallerGrant) -> Result<(), GatewayError> {
 #[derive(Clone)]
 pub(crate) struct GatewayConfig {
     upstream_base_url: Option<Url>,
+    model_mappings: Vec<ModelMapping>,
     evidence_root: Option<PathBuf>,
     /// Private so only in-module tests can shorten the deadlines.
     first_event_timeout: Duration,
@@ -239,12 +240,30 @@ impl GatewayConfig {
         }
         Ok(Self {
             upstream_base_url,
+            model_mappings: Vec::new(),
             evidence_root,
             first_event_timeout: FIRST_EVENT_TIMEOUT,
             stream_idle_timeout: STREAM_IDLE_TIMEOUT,
             total_timeout: TOTAL_TIMEOUT,
         })
     }
+
+    fn resolve(&self, profile: &str, alias: &str) -> Option<(&Url, &str)> {
+        let base = self.upstream_base_url.as_ref()?;
+        let mapping = self
+            .model_mappings
+            .iter()
+            .find(|m| m.profile_id == profile && m.alias == alias)?;
+        Some((base, &mapping.model))
+    }
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ModelMapping {
+    profile_id: String,
+    alias: String,
+    model: String,
 }
 
 #[derive(Deserialize)]
@@ -252,6 +271,8 @@ impl GatewayConfig {
 struct GatewayConfigFile {
     schema_version: u32,
     upstream_base_url: String,
+    #[serde(default)]
+    model_mappings: Vec<ModelMapping>,
 }
 
 /// Load the optional managed-upstream configuration and locate the evidence
@@ -278,7 +299,26 @@ pub(crate) fn load_config(config_root: &Path) -> Result<GatewayConfig, GatewayEr
     } else {
         Some(Url::parse(file.upstream_base_url.trim()).map_err(|_| GatewayError::InvalidConfig)?)
     };
-    GatewayConfig::new(upstream, evidence_root)
+    let mut config = GatewayConfig::new(upstream, evidence_root)?;
+    // A legacy endpoint alone grants no implicit pass-through, even when
+    // the local alias happens to match a provider's model identifier.
+    let mut seen = std::collections::HashSet::new();
+    for entry in &file.model_mappings {
+        if config.upstream_base_url.is_none()
+            || !seen.insert((&entry.profile_id, &entry.alias))
+            || [&entry.profile_id, &entry.alias, &entry.model]
+                .iter()
+                .any(|s| {
+                    s.is_empty()
+                        || s.len() > 128
+                        || s.chars().any(|c| c.is_control() || c.is_whitespace())
+                })
+        {
+            return Err(GatewayError::InvalidConfig);
+        }
+    }
+    config.model_mappings = file.model_mappings;
+    Ok(config)
 }
 
 fn validate_upstream_url(url: &Url) -> Result<(), GatewayError> {
@@ -330,7 +370,7 @@ struct AttemptEvidence<'a> {
     timeout_phase: Option<&'a str>,
     stream: Option<bool>,
     channel: Option<String>,
-    /// Trusted backend request identifier from `X-Oneapi-Request-Id`.
+    /// Reserved for independently linked evidence, never a response self-report.
     backend_request_id: Option<String>,
     /// Downstream reference only when its provenance is independently known.
     upstream_request_id: Option<String>,
@@ -447,6 +487,7 @@ impl AgentGateway {
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
             .connect_timeout(Duration::from_secs(10))
             .build()
             .map_err(|_| GatewayError::InvalidConfig)?;
@@ -611,7 +652,7 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
         }
     };
 
-    let payload: Value = match serde_json::from_slice(&body) {
+    let mut payload: Value = match serde_json::from_slice(&body) {
         Ok(payload) => payload,
         Err(_) => {
             let mut evidence = AttemptEvidence::result(
@@ -632,7 +673,7 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
             );
         }
     };
-    let Some(model) = payload.get("model").and_then(Value::as_str) else {
+    let Some(alias) = payload.get("model").and_then(Value::as_str) else {
         let mut evidence = AttemptEvidence::result(
             &request_id,
             "rejected_model",
@@ -650,7 +691,12 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
             &request_id,
         );
     };
-    if !grant.models.iter().any(|granted| granted == model) {
+    let Some(model) = grant
+        .models
+        .iter()
+        .find(|granted| *granted == alias)
+        .map(String::as_str)
+    else {
         let mut evidence = AttemptEvidence::result(
             &request_id,
             "rejected_model",
@@ -660,7 +706,7 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
         evidence.profile_id = Some(&grant.profile_id);
         evidence.caller_key_id = Some(key_id.to_string());
         evidence.grant_revision = Some(&grant.route_revision);
-        evidence.requested_model = Some(model);
+        evidence.requested_model = Some(alias);
         state.evidence.record(&evidence);
         return error_response(
             StatusCode::FORBIDDEN,
@@ -668,10 +714,10 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
             "The caller key is not granted this model.",
             &request_id,
         );
-    }
+    };
 
     let stream = payload.get("stream").and_then(Value::as_bool);
-    let Some(base) = state.config.upstream_base_url.as_ref() else {
+    let Some((base, upstream_model)) = state.config.resolve(&grant.profile_id, model) else {
         let mut evidence = AttemptEvidence::result(
             &request_id,
             "upstream_unavailable",
@@ -689,7 +735,7 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
             StatusCode::SERVICE_UNAVAILABLE,
             "api_error",
             "backend_unavailable",
-            "No managed upstream is configured.",
+            "No upstream is configured for this profile and model.",
             &request_id,
         );
     };
@@ -706,6 +752,9 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
         }
     };
 
+    // Serialize the same parsed object we authorized, with only the model
+    // replaced. Diagnostics retain the alias, never a guessed actual model.
+    payload["model"] = Value::String(upstream_model.to_owned());
     if !state.keys.is_dispatchable(key_id, &grant.route_revision) {
         let mut evidence = AttemptEvidence::result(
             &request_id,
@@ -743,7 +792,7 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
         .post(endpoint)
         .header(header::CONTENT_TYPE, "application/json")
         .header(REQUEST_ID_HEADER, &request_id)
-        .body(body);
+        .json(&payload);
     if let Some(accept) = headers.get(header::ACCEPT) {
         request = request.header(header::ACCEPT, accept);
     }
@@ -804,7 +853,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
                     key_id,
                     model,
                     stream,
-                    backend_request_id: None,
                     timeout_phase: deadline_phase(first_event_deadline, deadline),
                 },
             )
@@ -812,11 +860,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
     };
 
     let status = response.status();
-    let backend_request_id = response
-        .headers()
-        .get("x-oneapi-request-id")
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
     let content_type = response.headers().get(header::CONTENT_TYPE).cloned();
     let cache_control = response.headers().get(header::CACHE_CONTROL).cloned();
 
@@ -829,7 +872,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
         evidence.requested_model = Some(model);
         evidence.delivery = Some("started");
         evidence.stream = stream;
-        evidence.backend_request_id = backend_request_id;
         state.evidence.record(&evidence);
 
         let retry_after = if status == StatusCode::TOO_MANY_REQUESTS {
@@ -888,7 +930,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
                         key_id,
                         model,
                         stream,
-                        backend_request_id,
                         timeout_phase: deadline_phase(first_event_deadline, deadline),
                     },
                 )
@@ -907,7 +948,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
                 evidence.requested_model = Some(model);
                 evidence.delivery = Some("possibly_sent");
                 evidence.stream = stream;
-                evidence.backend_request_id = backend_request_id;
                 state.evidence.record(&evidence);
                 return error_response_with_type(
                     StatusCode::BAD_GATEWAY,
@@ -930,7 +970,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
                 evidence.requested_model = Some(model);
                 evidence.delivery = Some("possibly_sent");
                 evidence.stream = stream;
-                evidence.backend_request_id = backend_request_id;
                 state.evidence.record(&evidence);
                 return error_response_with_type(
                     StatusCode::BAD_GATEWAY,
@@ -949,7 +988,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
     evidence.requested_model = Some(model);
     evidence.delivery = Some("started");
     evidence.stream = stream;
-    evidence.backend_request_id = backend_request_id.clone();
     state.evidence.record(&evidence);
     let initial_terminal = stream == Some(true) && sse_body_has_terminal(&first_event);
 
@@ -968,7 +1006,6 @@ async fn chat_completions(State(state): State<GatewayState>, request: Request) -
                     grant_revision: grant.route_revision.clone(),
                     requested_model: model.to_string(),
                     stream,
-                    backend_request_id: backend_request_id.clone(),
                 },
                 status.as_u16(),
             ))
@@ -1127,7 +1164,6 @@ struct RelayEvidence {
     grant_revision: String,
     requested_model: String,
     stream: Option<bool>,
-    backend_request_id: Option<String>,
 }
 
 impl RelayEvidence {
@@ -1140,7 +1176,6 @@ impl RelayEvidence {
         evidence.delivery = Some(delivery);
         evidence.timeout_phase = timeout_phase;
         evidence.stream = self.stream;
-        evidence.backend_request_id = self.backend_request_id.clone();
         // Terminal rows carry state only: never upstream body, error text, or URL.
         self.writer.record(&evidence);
     }
@@ -1470,7 +1505,6 @@ struct TimedOutRequest<'a> {
     key_id: Uuid,
     model: &'a str,
     stream: Option<bool>,
-    backend_request_id: Option<String>,
     timeout_phase: &'a str,
 }
 
@@ -1481,7 +1515,6 @@ fn first_event_timeout_response(state: &GatewayState, timed_out: TimedOutRequest
         key_id,
         model,
         stream,
-        backend_request_id,
         timeout_phase,
     } = timed_out;
     log::warn!("[AgentGateway] upstream response deadline exceeded");
@@ -1498,7 +1531,6 @@ fn first_event_timeout_response(state: &GatewayState, timed_out: TimedOutRequest
     evidence.delivery = Some("possibly_sent");
     evidence.timeout_phase = Some(timeout_phase);
     evidence.stream = stream;
-    evidence.backend_request_id = backend_request_id;
     state.evidence.record(&evidence);
     error_response_with_type(
         StatusCode::GATEWAY_TIMEOUT,
@@ -1560,6 +1592,7 @@ async fn models(State(state): State<GatewayState>, headers: HeaderMap) -> Respon
     let data: Vec<Value> = grant
         .models
         .iter()
+        .filter(|model| state.config.resolve(&grant.profile_id, model).is_some())
         .map(|model| json!({"id": model, "object": "model", "owned_by": "clasho"}))
         .collect();
     let mut response = axum::Json(json!({"object": "list", "data": data})).into_response();
@@ -2179,11 +2212,25 @@ mod tests {
     }
 
     fn config(upstream: SocketAddr, evidence: &Path) -> GatewayConfig {
-        GatewayConfig::new(
+        fixture_config(upstream, evidence, "default")
+    }
+
+    pub(super) fn fixture_config(
+        upstream: SocketAddr,
+        evidence: &Path,
+        profile: &str,
+    ) -> GatewayConfig {
+        let mut config = GatewayConfig::new(
             Some(Url::parse(&format!("http://{upstream}/v1")).unwrap()),
             Some(evidence.to_path_buf()),
         )
-        .unwrap()
+        .unwrap();
+        config.model_mappings.push(ModelMapping {
+            profile_id: profile.into(),
+            alias: "clasho-chat".into(),
+            model: "clasho-chat".into(),
+        });
+        config
     }
 
     fn config_with_first_event_timeout(
@@ -2535,7 +2582,7 @@ mod tests {
         assert_eq!(last["httpStatus"], 504);
         assert_eq!(last["timeoutPhase"], "first_event");
         assert_eq!(last["delivery"], "possibly_sent");
-        assert_eq!(last["backendRequestId"], "backend-chunked");
+        assert!(last["backendRequestId"].is_null());
         assert_eq!(last["attemptCount"], 1);
     }
 
@@ -2595,12 +2642,12 @@ mod tests {
         assert_eq!(last["outcome"], "unknown");
         assert_eq!(last["httpStatus"], 502);
         assert_eq!(last["delivery"], "possibly_sent");
-        assert_eq!(last["backendRequestId"], "backend-chunked");
+        assert!(last["backendRequestId"].is_null());
         assert_eq!(last["attemptCount"], 1);
     }
 
     #[tokio::test]
-    async fn models_lists_only_the_grant() {
+    async fn models_omits_granted_aliases_without_an_upstream() {
         let temp = tempdir().unwrap();
         let config = GatewayConfig::new(None, Some(temp.path().to_path_buf())).unwrap();
         let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
@@ -2613,8 +2660,100 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body: Value = response.json().await.unwrap();
-        assert_eq!(body["data"].as_array().unwrap().len(), 1);
-        assert_eq!(body["data"][0]["id"], "clasho-chat");
+        assert_eq!(body["data"], json!([]));
+    }
+
+    fn write_provider(root: &Path, addr: SocketAddr, mappings: Option<Value>) {
+        let dir = root.join(CONFIG_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let mut config = json!({"schemaVersion": 1,"upstreamBaseUrl": format!("http://{addr}/v1")});
+        if let Some(mappings) = mappings {
+            config["modelMappings"] = mappings;
+        }
+        fs::write(dir.join(CONFIG_FILE), config.to_string()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn configured_alias_requires_both_profile_mapping_and_grant() {
+        let upstream = spawn_upstream(200).await;
+        let temp = tempdir().unwrap();
+        write_provider(
+            temp.path(),
+            upstream.addr,
+            Some(json!([
+                {"profileId":"default","alias":"clasho-chat","model":"fixture/chat-v2"},
+                {"profileId":"default","alias":"other","model":"fixture/other"}
+            ])),
+        );
+        let gateway = AgentGateway::start(load_config(temp.path()).unwrap(), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let other = gateway
+            .issue(CallerGrant {
+                profile_id: "second".into(),
+                ..grant()
+            })
+            .unwrap();
+        let client = client();
+        let list = client
+            .get(format!("{}/v1/models", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap();
+        assert_eq!(
+            list["data"],
+            json!([{"id":"clasho-chat","object":"model","owned_by":"clasho"}])
+        );
+        let send = |secret: &str, model: &str| {
+            client
+                .post(format!("{}/v1/chat/completions", gateway.base_url()))
+                .bearer_auth(secret)
+                .json(&json!({"model":model,"messages":[],"stream":false}))
+                .send()
+        };
+        assert_eq!(
+            send(key.secret(), "clasho-chat").await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            upstream.last_body.lock().unwrap().as_ref().unwrap(),
+            &json!({"model":"fixture/chat-v2","messages":[],"stream":false})
+        );
+        assert_eq!(
+            send(other.secret(), "clasho-chat").await.unwrap().status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            send(key.secret(), "other").await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn legacy_endpoint_without_model_mapping_never_dispatches() {
+        let upstream = spawn_upstream(200).await;
+        let temp = tempdir().unwrap();
+        write_provider(temp.path(), upstream.addr, None);
+        let gateway = AgentGateway::start(load_config(temp.path()).unwrap(), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let key = gateway.issue(grant()).unwrap();
+        let response = client()
+            .post(format!("{}/v1/chat/completions", gateway.base_url()))
+            .bearer_auth(key.secret())
+            .json(&json!({"model":"clasho-chat","messages":[]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
@@ -2828,7 +2967,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn backend_request_id_is_not_recorded_as_upstream_request_id() {
+    async fn unlinked_response_header_cannot_establish_request_identity() {
         let upstream = spawn_upstream_with_backend_request_id(200, Some("backend-request-1")).await;
         let temp = tempdir().unwrap();
         let evidence_root = temp.path().join("evidence");
@@ -2848,9 +2987,99 @@ mod tests {
         let text = fs::read_to_string(path).unwrap();
         let last: Value = serde_json::from_str(text.trim().lines().last().unwrap()).unwrap();
         assert_eq!(last["requestedModel"], "clasho-chat");
-        assert_eq!(last["backendRequestId"], "backend-request-1");
+        assert!(last["backendRequestId"].is_null());
         assert!(last["upstreamModelId"].is_null());
         assert!(last["upstreamRequestId"].is_null());
+    }
+
+    #[test]
+    fn ambiguous_and_invalid_model_mappings_fail_closed() {
+        let temp = tempdir().unwrap();
+        let valid = json!({"profileId":"default","alias":"clasho-chat","model":"fixture/chat"});
+        for entries in [
+            json!([valid, valid]),
+            json!([{"profileId":"default","alias":"clasho-chat","model":" "}]),
+            json!([{"alias":"clasho-chat","model":"fixture/chat"}]),
+        ] {
+            write_provider(
+                temp.path(),
+                "127.0.0.1:1234".parse().unwrap(),
+                Some(entries),
+            );
+            assert_eq!(
+                load_config(temp.path()).err(),
+                Some(GatewayError::InvalidConfig)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn reused_ids_do_not_join_profiles_or_invent_upstream_attribution() {
+        let upstream = spawn_upstream_with_backend_request_id(200, Some("reused")).await;
+        let temp = tempdir().unwrap();
+        write_provider(
+            temp.path(),
+            upstream.addr,
+            Some(json!([
+                {"profileId":"default","alias":"clasho-chat","model":"fixture/one"},
+                {"profileId":"second","alias":"clasho-chat","model":"fixture/two"}
+            ])),
+        );
+        let gateway = AgentGateway::start(load_config(temp.path()).unwrap(), "127.0.0.1:0")
+            .await
+            .unwrap();
+        let mut inbound = "reused".to_owned();
+        for (profile, target) in [("default", "fixture/one"), ("second", "fixture/two")] {
+            let key = gateway
+                .issue(CallerGrant {
+                    profile_id: profile.into(),
+                    ..grant()
+                })
+                .unwrap();
+            let response = client()
+                .post(format!("{}/v1/chat/completions", gateway.base_url()))
+                .bearer_auth(key.secret())
+                .header(REQUEST_ID_HEADER, &inbound)
+                .json(&json!({"model":"clasho-chat","messages":[]}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                upstream.last_body.lock().unwrap().as_ref().unwrap()["model"],
+                target
+            );
+            let issued = response.headers()[REQUEST_ID_HEADER].to_str().unwrap();
+            assert_ne!(issued, inbound);
+            let evidence = temp
+                .path()
+                .join(CONFIG_DIR)
+                .join("evidence")
+                .join(format!("{}.jsonl", Utc::now().format("%Y-%m-%d")));
+            let rows: Vec<Value> = fs::read_to_string(evidence)
+                .unwrap()
+                .lines()
+                .map(|s| serde_json::from_str::<Value>(s).unwrap())
+                .filter(|row| row["requestId"] == issued)
+                .collect();
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0]["phase"], "intent");
+            assert_eq!(rows[1]["outcome"], "forwarded");
+            for row in rows {
+                assert_eq!(row["profileId"], profile);
+                assert_eq!(row["callerKeyId"], key.key_id().to_string());
+                for field in [
+                    "channel",
+                    "upstreamModelId",
+                    "backendRequestId",
+                    "upstreamRequestId",
+                ] {
+                    assert_eq!(row.get(field), Some(&Value::Null));
+                }
+            }
+            inbound = issued.to_owned();
+        }
+        assert_eq!(upstream.count.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
@@ -3475,6 +3704,41 @@ mod tests {
         assert_eq!(restored.state, crate::pi_takeover::PiTakeoverState::None);
     }
 
+    async fn check_original_session(
+        child: &mut tokio::process::Child,
+        lines: &mut tokio::io::Lines<tokio::io::BufReader<tokio::process::ChildStdout>>,
+        id: &str,
+    ) {
+        use tokio::io::AsyncWriteExt;
+        let request = json!({"type":"get_state","id":id});
+        tokio::time::timeout(Duration::from_secs(20), async {
+            child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(format!("{request}\n").as_bytes())
+                .await
+                .unwrap();
+            loop {
+                let line = lines
+                    .next_line()
+                    .await
+                    .unwrap()
+                    .expect("original Pi session exited");
+                let event: Value = serde_json::from_str(&line).unwrap();
+                if event["id"] == id {
+                    assert_eq!(event["success"], true);
+                    assert_eq!(event["data"]["model"]["provider"], "original");
+                    assert_eq!(event["data"]["model"]["id"], "original-chat");
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("original Pi session did not respond");
+        assert!(child.try_wait().unwrap().is_none());
+    }
+
     /// Product-path smoke for preview/apply, an isolated managed Pi launch,
     /// and restore. Both pre- and post-restore probes use the source profile
     /// with no CLI model override.
@@ -3497,7 +3761,7 @@ mod tests {
         let profile_dir = temp.path().join("isolated-profile");
         let source_dir = temp.path().join("synthetic-source-pi");
         let app_root = temp.path().join("synthetic-app-root");
-        let managed_evidence = temp.path().join("managed-evidence");
+        let managed_evidence = app_root.join(CONFIG_DIR).join("evidence");
         std::fs::create_dir_all(&profile_dir).unwrap();
         std::fs::create_dir_all(&source_dir).unwrap();
 
@@ -3590,13 +3854,30 @@ mod tests {
             .expect("original upstream captured the pre-takeover request");
         assert_eq!(before_body["model"], "original-chat");
 
+        use std::process::Stdio;
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let mut original = pi_command(&cli_path, &["--mode", "rpc", "--no-session"]);
+        isolate_pi_process(&mut original, &source_dir, &profile_dir, key_for_probe);
+        let mut old_session = original
+            .env_remove("CLASHO_CALLER_KEY")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(old_session.stdout.take().unwrap()).lines();
+        check_original_session(&mut old_session, &mut lines, "before").await;
+
         let managed_upstream = spawn_pi_smoke_upstream().await;
-        let gateway = AgentGateway::start(
-            config(managed_upstream.addr, &managed_evidence),
-            "127.0.0.1:43921",
-        )
-        .await
-        .expect("bind the product's managed gateway endpoint");
+        write_provider(
+            &app_root,
+            managed_upstream.addr,
+            Some(json!([
+                {"profileId":PROFILE_ID,"alias":"clasho-chat","model":"fixture/chat-v2"}
+            ])),
+        );
+        let gateway = AgentGateway::start_default(&app_root)
+            .await
+            .expect("bind the product's managed gateway endpoint");
         let takeover_preview = crate::pi_takeover::preview_at_for_test(
             &app_root,
             crate::pi_takeover::PiTakeoverPreviewRequest {
@@ -3616,6 +3897,7 @@ mod tests {
         .expect("apply managed generation");
         assert!(applied.saved);
         assert!(!applied.verified);
+        check_original_session(&mut old_session, &mut lines, "managed").await;
 
         let managed_launch =
             crate::pi_takeover::prepare_launch(&app_root, PROFILE_ID, "real-pi-local-smoke")
@@ -3672,7 +3954,7 @@ mod tests {
             .unwrap()
             .clone()
             .expect("managed upstream captured the request");
-        assert_eq!(managed_body["model"], "clasho-chat");
+        assert_eq!(managed_body["model"], "fixture/chat-v2");
         assert!(managed_body.to_string().contains(PROMPT));
         let managed_request_id = managed_upstream
             .request_id
@@ -3690,6 +3972,22 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(rows.iter().any(|row| row["phase"] == "intent"));
         assert!(rows.iter().any(|row| row["outcome"] == "forwarded"));
+        assert!(rows.iter().all(|row| row["requestedModel"] == "clasho-chat"
+            && row["grantRevision"] == route.generation
+            && row["upstreamModelId"].is_null()));
+        for (name, original) in [
+            ("models.json", &original_models_bytes),
+            ("settings.json", &original_settings_bytes),
+        ] {
+            let runtime = fs::read(managed_launch.dir.join(name)).unwrap();
+            assert!(!String::from_utf8_lossy(&runtime).contains(&caller_key));
+            println!(
+                "{name} source={:x} session={:x}",
+                Sha256::digest(original),
+                Sha256::digest(runtime)
+            );
+        }
+        println!("generation={}", route.generation);
 
         let restored = crate::pi_takeover::restore_at_for_test(&app_root, PROFILE_ID)
             .expect("restore managed Pi profile");
@@ -3729,6 +4027,12 @@ mod tests {
             .clone()
             .expect("original upstream captured the post-restore request");
         assert_eq!(after_body["model"], "original-chat");
+        check_original_session(&mut old_session, &mut lines, "restored").await;
+        drop(old_session.stdin.take());
+        tokio::time::timeout(Duration::from_secs(15), old_session.wait())
+            .await
+            .expect("original Pi shutdown timed out")
+            .unwrap();
     }
 }
 

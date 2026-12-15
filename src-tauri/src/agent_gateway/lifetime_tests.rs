@@ -101,11 +101,7 @@ async fn upstream_error_body_is_not_forwarded_to_the_agent() {
     const PRIVATE_BODY: &str = "synthetic-upstream-detail";
     let (addr, count, upstream) = error_upstream(500, PRIVATE_BODY, None).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     let response = send(&gateway, key.secret()).await;
@@ -128,11 +124,7 @@ async fn rate_limit_keeps_only_a_valid_retry_after_header() {
     const PRIVATE_BODY: &str = "synthetic-rate-limit-detail";
     let (addr, count, upstream) = error_upstream(429, PRIVATE_BODY, Some("30")).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     let response = send(&gateway, key.secret()).await;
@@ -161,11 +153,7 @@ async fn rate_limit_drops_unparseable_retry_after() {
     let (addr, _count, upstream) =
         error_upstream(429, "private-limit-body", Some("tomorrow")).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     let response = send(&gateway, key.secret()).await;
@@ -182,11 +170,7 @@ async fn rate_limit_drops_duplicate_retry_after_values() {
     let (addr, count, upstream) =
         error_upstream_with(429, "private-limit-body", vec!["30", "60"]).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     let response = send(&gateway, key.secret()).await;
@@ -205,11 +189,7 @@ async fn upstream_auth_failures_map_to_a_safe_bad_gateway() {
         const PRIVATE_BODY: &str = "synthetic-upstream-auth-detail";
         let (addr, count, upstream) = error_upstream(status, PRIVATE_BODY, None).await;
         let temp = tempdir().unwrap();
-        let config = GatewayConfig::new(
-            Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-            Some(temp.path().to_owned()),
-        )
-        .unwrap();
+        let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
         let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
         let key = gateway.issue(request_grant()).unwrap();
         let response = send(&gateway, key.secret()).await;
@@ -234,11 +214,7 @@ async fn rate_limit_preserves_a_valid_http_date_retry_after() {
     let (addr, count, upstream) =
         error_upstream(429, "synthetic-rate-limit-detail", Some(RETRY_AFTER)).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     let response = send(&gateway, key.secret()).await;
@@ -316,11 +292,7 @@ fn last_evidence(root: &Path) -> Value {
 async fn eof_after_content_is_a_transport_failure_not_success() {
     let (addr, count, upstream) = upstream(vec![TEXT], false).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     let response = send(&gateway, key.secret()).await;
@@ -339,11 +311,7 @@ async fn eof_after_content_is_a_transport_failure_not_success() {
 async fn terminal_in_first_chunk_is_preserved() {
     let (addr, count, upstream) = upstream(vec![TEXT_DONE], false).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     assert_eq!(
@@ -358,11 +326,7 @@ async fn terminal_in_first_chunk_is_preserved() {
 async fn heartbeat_does_not_reset_stream_idle_deadline() {
     let (addr, count, upstream) = upstream(vec![TEXT], true).await;
     let temp = tempdir().unwrap();
-    let mut config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let mut config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     config.stream_idle_timeout = Duration::from_millis(120);
     config.total_timeout = Duration::from_secs(2);
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
@@ -386,11 +350,7 @@ async fn heartbeat_does_not_reset_stream_idle_deadline() {
 async fn total_deadline_wins_over_a_longer_idle_deadline() {
     let (addr, count, upstream) = upstream(vec![TEXT], true).await;
     let temp = tempdir().unwrap();
-    let mut config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let mut config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     config.stream_idle_timeout = Duration::from_secs(2);
     config.total_timeout = Duration::from_millis(120);
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
@@ -414,11 +374,7 @@ async fn total_deadline_wins_over_a_longer_idle_deadline() {
 async fn dropping_the_client_records_cancellation_and_releases_the_stream() {
     let (addr, count, upstream) = upstream(vec![TEXT], true).await;
     let temp = tempdir().unwrap();
-    let config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();
     let response = send(&gateway, key.secret()).await;
@@ -445,11 +401,7 @@ async fn dropping_the_client_records_cancellation_and_releases_the_stream() {
 async fn request_body_read_is_bounded_by_total_deadline_before_forwarding() {
     let (addr, count, upstream) = upstream(vec![TEXT], false).await;
     let temp = tempdir().unwrap();
-    let mut config = GatewayConfig::new(
-        Some(Url::parse(&format!("http://{addr}/v1")).unwrap()),
-        Some(temp.path().to_owned()),
-    )
-    .unwrap();
+    let mut config = tests::fixture_config(addr, temp.path(), "lifetime-test");
     config.total_timeout = Duration::from_millis(120);
     let gateway = AgentGateway::start(config, "127.0.0.1:0").await.unwrap();
     let key = gateway.issue(request_grant()).unwrap();

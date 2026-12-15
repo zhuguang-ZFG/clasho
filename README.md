@@ -8,7 +8,7 @@ Windows desktop workbench for AI gateways and local document reading, with netwo
 
 - **Verified:** an independent Windows x64 debug base starts, shows its tray entry, and installs/uninstalls under a temporary account; the document-reader browser module runs on standalone probes.
 - **Phase 0:** all four verifier gates passed on 2026-12-09 against one input lock. The plan-level proxy-only takeover and proxy-hit check in P0-4 remains unverified.
-- **Pi preview:** no real Pi traffic run is recorded; `PI-PREVIEW` remains unverified.
+- **Pi preview** has [local Pi 1.10.0 test results](evidence/pi-desktop-preview/README.md) for text, tools, cancellation and route restoration. Desktop interaction checks remain open, so `PI-PREVIEW` is still unverified.
 - **Not delivered:** a Windows candidate package, the single-window reader, and any audited welfare check-in connector.
 - **Suspended (2026-12-10):** network proxying and welfare check-in are out of the current scope; their navigation, status and settings entries were removed.
 - Prototypes, screenshots and probe runs are demonstrations, never product acceptance. A missing gate report means `unverified`.

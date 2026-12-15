@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Route } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { piApi } from "@/lib/api/pi";
 import {
   PI_GATEWAY_BASE_URL,
   PI_TAKEOVER_PROFILE_ID,
@@ -25,7 +26,7 @@ type ActionError =
   | "applyError"
   | "applyUnknown"
   | "restoreError";
-type Notice = "previewReady" | "applied" | "restored";
+type Notice = "previewReady" | "applied" | "restored" | "restoreUnconfirmed";
 type PendingIntent = {
   previewId: string;
   intentKey: string;
@@ -263,8 +264,35 @@ export function PiTakeoverCard({
     setError(null);
     try {
       const nextStatus = await restorePiTakeover(profileId);
+      if (
+        nextStatus.profileId !== profileId ||
+        nextStatus.state !== "none" ||
+        nextStatus.activeGeneration !== null
+      ) {
+        throw new Error("restore_incomplete");
+      }
       statusRequest.current += 1;
-      setStatus(nextStatus);
+      const original = status?.defaultsBefore;
+      // getCurrentState reads the native default profile only. Never credit
+      // that read to another profile or turn a readback into verification.
+      const current =
+        profileId === PI_TAKEOVER_PROFILE_ID
+          ? await piApi.getCurrentState("pi").catch(() => null)
+          : null;
+      const defaults = current
+        ? { provider: current.defaultProviderId, model: current.defaultModelId }
+        : null;
+      const matches =
+        defaults?.provider?.trim() &&
+        defaults.model?.trim() &&
+        defaults.provider === original?.provider &&
+        defaults.model === original.model;
+      setStatus({
+        ...nextStatus,
+        defaultsBefore: original ?? null,
+        defaultsAfter: defaults,
+        verified: false,
+      });
       setStatusFailed(false);
       setStatusLoading(false);
       clearPiTakeoverPendingIntent();
@@ -272,7 +300,7 @@ export function PiTakeoverCard({
       setApplyLocked(false);
       setPreview(null);
       setStale(false);
-      setNotice("restored");
+      setNotice(matches ? "restored" : "restoreUnconfirmed");
     } catch {
       setError("restoreError");
       setNotice(null);
@@ -369,10 +397,16 @@ export function PiTakeoverCard({
         <div>
           <dt>{t("workbench.piTakeover.defaultsAfter")}</dt>
           <dd>
-            {formatDefaults(
-              status?.defaultsAfter,
-              t("workbench.piTakeover.unset"),
-            )}
+            {notice === "restoreUnconfirmed" && !status?.defaultsAfter
+              ? t("workbench.unknown")
+              : formatDefaults(
+                  status?.defaultsAfter,
+                  t(
+                    notice === "restoreUnconfirmed"
+                      ? "workbench.unknown"
+                      : "workbench.piTakeover.unset",
+                  ),
+                )}
           </dd>
         </div>
         <div>

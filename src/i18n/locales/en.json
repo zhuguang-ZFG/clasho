@@ -6000,7 +6000,8 @@
       "previewSummary": "Preview: {{before}} → {{after}}",
       "warningExistingProviderDiffers": "An existing providers.clasho entry differs. Apply will reject this preview until that entry is removed.",
       "applied": "Profile saved. No real Pi request has been made.",
-      "restored": "Managed profile deactivated. The original Pi files were not changed.",
+      "restored": "Original provider and model restored. Restart the original Pi session to reload them.",
+      "restoreUnconfirmed": "Managed profile deactivated. The original provider and model could not be confirmed. Check Pi settings.",
       "previewBusy": "Reading the preview…",
       "applyBusy": "Applying the managed profile…",
       "restoreBusy": "Restoring the previous profile…",
@@ -6012,6 +6013,7 @@
       "restoreError": "Could not restore the previous profile.",
       "warnings": "Warnings"
     },
+    "gatewayUnobserved": "The workbench has not checked the session gateway status.",
     "gatewayReason": "The managed Agent gateway has not been enabled in this build.",
     "documentsReason": "The isolated native reader is not included in this build. The workbench does not open local files here.",
     "readerFailed": "Could not open or close the document reader.",

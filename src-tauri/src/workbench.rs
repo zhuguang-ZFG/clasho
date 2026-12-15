@@ -18,18 +18,20 @@ enum Availability {
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum ServiceState {
+    #[cfg(target_os = "windows")]
+    Unknown,
     Unavailable,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Unavailable {
+struct StatusDetail {
     state: ServiceState,
     reason: &'static str,
     explanation: &'static str,
 }
 
-impl Unavailable {
+impl StatusDetail {
     const fn not_in_build(explanation: &'static str) -> Self {
         Self {
             state: ServiceState::Unavailable,
@@ -46,13 +48,13 @@ enum CommandAvailability {
     Available {
         state: Availability,
     },
-    Unavailable(Unavailable),
+    Unavailable(StatusDetail),
 }
 
 #[derive(Serialize)]
 struct ServiceStatus {
     #[serde(flatten)]
-    availability: Unavailable,
+    availability: StatusDetail,
     since: DateTime<Utc>,
     retry: &'static str,
 }
@@ -118,8 +120,16 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
         Some("stable") => "stable",
         _ => "dev",
     };
-    let unavailable = |reason| ServiceStatus {
-        availability: Unavailable::not_in_build(reason),
+    // Pi can start a session gateway. Build capabilities cannot attest to its health.
+    let gateway = ServiceStatus {
+        #[cfg(target_os = "windows")]
+        availability: StatusDetail {
+            state: ServiceState::Unknown,
+            reason: "not_observed",
+            explanation: "workbench.gatewayUnobserved",
+        },
+        #[cfg(not(target_os = "windows"))]
+        availability: StatusDetail::not_in_build("workbench.gatewayReason"),
         since: captured_at,
         retry: "none",
     };
@@ -167,7 +177,7 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
         keys.iter().map(move |&key| {
             (
                 key,
-                CommandAvailability::Unavailable(Unavailable::not_in_build(reason)),
+                CommandAvailability::Unavailable(StatusDetail::not_in_build(reason)),
             )
         })
     })
@@ -203,7 +213,7 @@ static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
             channel,
             license: env!("CARGO_PKG_LICENSE"),
         },
-        gateway: unavailable("workbench.gatewayReason"),
+        gateway,
         navigation: Navigation {
             sections,
             active_section: "agent",
@@ -236,7 +246,7 @@ pub(crate) fn get_workbench_snapshot(
     })
 }
 
-const STATUS_TEXT: &[(&str, [&str; 2])] =
+const STATUS_TEXT: &[(&str, [&str; 3])] =
     include!(concat!(env!("OUT_DIR"), "/workbench_status_text.rs"));
 
 /// Localized presentation of the same facts for the native menu, tooltip and panel.
@@ -249,6 +259,8 @@ pub(crate) fn tray_status_lines(language: &str) -> [String; 1] {
     [(&SNAPSHOT.gateway, labels[0])].map(|(service, name)| {
         let state = match service.availability.state {
             ServiceState::Unavailable => labels[1],
+            #[cfg(target_os = "windows")]
+            ServiceState::Unknown => labels[2],
         };
         format!("{name}: {state}")
     })
@@ -406,6 +418,15 @@ mod tests {
         {
             assert_eq!(sorted_keys(section), ["availability", "id", "reason"]);
         }
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn session_gateway_has_no_runtime_observation_in_build_snapshot() {
+        let report = diagnostics_report();
+        assert_eq!(report["snapshot"]["gateway"]["state"], "unknown");
+        assert_eq!(report["snapshot"]["gateway"]["reason"], "not_observed");
+        assert_eq!(tray_status_lines("zh"), ["Agent 网关: 未确认"]);
     }
 
     #[test]

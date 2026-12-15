@@ -2316,6 +2316,48 @@ mod tests {
         assert_eq!(source_bytes(source.path()), before);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn failed_pointer_replacement_preserves_previous_launch_and_source() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        let (config, source) = setup();
+        let original = source_bytes(source.path());
+        apply_preview(config.path(), source.path());
+        let root = profile_root_for(config.path());
+        let active = root.join("active.json");
+        let previous = fs::read(&active).unwrap();
+        let session = prepare_launch(config.path(), "profile-1", "existing").unwrap();
+        let session_files = source_bytes(&session.dir);
+        let mut next = request(source.path());
+        next.model_id = Some("next-model".into());
+        let preview = preview_at(config.path(), next).unwrap();
+        // Deny replacement only at the final atomic publication step.
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&active)
+            .unwrap();
+        let error =
+            apply_at_with_generation(config.path(), "profile-1", &preview.preview_id, "blocked")
+                .unwrap_err();
+        assert_eq!(error, TakeoverError::ActiveConflict);
+        assert_eq!(fs::read(&active).unwrap(), previous);
+        assert!(!root.join("generations/blocked").exists());
+        assert_eq!(source_bytes(source.path()), original);
+        assert_eq!(source_bytes(&session.dir), session_files);
+        drop(lock);
+        let launch = prepare_launch(config.path(), "profile-1", "after-failure").unwrap();
+        assert_eq!(
+            launch.route.unwrap().generation,
+            session.route.unwrap().generation
+        );
+        apply_at(config.path(), "profile-1", &preview.preview_id).unwrap();
+        assert_ne!(fs::read(active).unwrap(), previous);
+        assert_eq!(source_bytes(&session.dir), session_files);
+    }
+
     #[test]
     fn apply_rejects_a_pre_created_generation_directory() {
         let (config, source) = setup();

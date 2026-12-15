@@ -5999,7 +5999,8 @@
       "previewSummary": "미리보기: {{before}} → {{after}}",
       "warningExistingProviderDiffers": "기존 providers.clasho 항목이 다릅니다. 해당 항목을 제거할 때까지 이 미리보기의 적용이 거부됩니다.",
       "applied": "프로필이 저장되었습니다. 실제 Pi 요청은 아직 전송되지 않았습니다.",
-      "restored": "관리되는 프로필을 비활성화했습니다. 원본 Pi 파일은 변경되지 않았습니다.",
+      "restored": "원래 공급자와 모델을 복원했습니다. 원래 Pi 세션을 다시 시작해 적용하세요.",
+      "restoreUnconfirmed": "관리 프로필을 비활성화했습니다. 원래 공급자와 모델을 확인할 수 없습니다. Pi 설정을 확인하세요.",
       "previewBusy": "미리보기를 읽는 중…",
       "applyBusy": "관리되는 프로필을 적용하는 중…",
       "restoreBusy": "관리되는 프로필을 비활성화하는 중…",
@@ -6011,6 +6012,7 @@
       "restoreError": "관리되는 프로필을 비활성화할 수 없습니다.",
       "warnings": "경고"
     },
+    "gatewayUnobserved": "워크벤치에서 세션 게이트웨이의 실행 상태를 아직 확인하지 않았습니다.",
     "gatewayReason": "이 빌드에서는 관리형 에이전트 게이트웨이가 활성화되지 않았습니다.",
     "documentsReason": "이 빌드에는 격리된 네이티브 리더가 포함되어 있지 않습니다. 워크벤치에서는 로컬 파일을 열지 않습니다.",
     "readerFailed": "문서 리더를 열거나 닫을 수 없습니다.",

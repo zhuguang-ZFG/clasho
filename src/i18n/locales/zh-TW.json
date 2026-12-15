@@ -5999,7 +5999,8 @@
       "previewSummary": "預覽：{{before}} → {{after}}",
       "warningExistingProviderDiffers": "現有 providers.clasho 項目不一致；在該項目移除前，套用此預覽會被拒絕。",
       "applied": "設定已儲存。尚未發出真實 Pi 請求。",
-      "restored": "已停用受管設定。原始 Pi 檔案未被修改。",
+      "restored": "已還原，待重新載入。已讀回原預設供應商和模型，請重新啟動原 Pi 工作階段。",
+      "restoreUnconfirmed": "已停用受管設定，原預設供應商和模型尚未確認。請檢查 Pi 設定。",
       "previewBusy": "正在讀取預覽…",
       "applyBusy": "正在套用受管設定…",
       "restoreBusy": "正在停用受管設定…",
@@ -6011,6 +6012,7 @@
       "restoreError": "無法停用受管設定。",
       "warnings": "警告"
     },
+    "gatewayUnobserved": "工作台尚未檢查工作階段閘道的執行狀態。",
     "gatewayReason": "此版本尚未啟用受管的 Agent 閘道。",
     "documentsReason": "此版本不包含隔離的原生閱讀器。工作台不會在此開啟本機檔案。",
     "readerFailed": "無法開啟或關閉文件閱讀器。",

@@ -1,0 +1,59 @@
+# 2026-12-15 Pi 1.10.0 回环模型映射与恢复
+
+本次 `gateId` 为 `PI-PREVIEW`，整体 `result` 为 `unverified`。测试使用合成档案与回环上游。新增断言是本地回归记录，未加入操作员的放行基线。
+
+## 候选与环境
+
+- `sourceCommit` 为 `394f5cd60679a502db64c771e21f74ea604d63b2`，另有未提交的本地修改。下表给出参与本轮的文件与产物 SHA-256。调试构建没有发行编号。
+- Windows x64 10.0.26300.10251，已安装 WebView2 158.0.4370.61。Rust 1.95.0、Node 24.14.0、pnpm 10.12.3。真实 Pi CLI 版本 1.10.0，通过本机 `pi.cmd` 同目录的 `pi-launcher.js` 启动。未运行 WebView2 界面。桌面调试程序与渲染产物独立构建。调试程序构建后仅在 Rust 测试模块补充旧进程断言，最终测试程序包含该断言。
+- 接管用例在 `<temp>/<run>/` 建立 `synthetic-source-pi`、`isolated-profile`、`synthetic-app-root`。使用[回环配置](../../../validation/pi-desktop-preview/README.md)及临时端口。子进程清空继承环境后设置隔离 home、应用数据目录与 `PI_CODING_AGENT_DIR`。临时目录由测试回收。真实接管代际为 `1797293215366-72cd00fd623844f9aa5476625fe29498`。
+
+| 文件或产物 | SHA-256 |
+|---|---|
+| src-tauri/Cargo.lock | 457f1a6516162db3bd652cf6f8283a32a596778356da7e1fff8ba822e7181f76 |
+| pnpm-lock.yaml | ff6290edc74336594ba8adf4739fbb77df92fbad7cad779bd72cded1db9bc0d4 |
+| agent_gateway.rs | dfcaa25905686bbf2ef5c62f4fe017e32f90874df18e45bfd9daeba3d23269a1 |
+| agent_gateway/lifetime_tests.rs | ec218ebfd6ca03bc726c5df0ca04107c494c2fced119530213a3a5931b8c2512 |
+| pi_takeover.rs | fa485b941a834ee36aab05b50d2637d99f3e7399cfd021a9375d222bf3a92f42 |
+| agent_workbench.rs | 96227cf047f42d46026e53a61790637e93c9c52c1182fe574ffec2c7619f623c |
+| PiTakeoverCard.tsx | 4978682eac3e99e3f8b0aa6732e187f0be7254c8735883b2c410e6613663c65f |
+| PiTakeoverCard.test.tsx | 73b4f09cc29026561c401ace9ffe4df5dcfeaf2aa882dad5eb76229c297b7975 |
+| debug/clasho.exe | e78f7a01cd3de63e617bddec417ef3cee5506f30ffa813b061c9a609dd73200e |
+| dist/index.html | feb09dea03e631a1b8369b374754ac225f100f81381e9fb4a74df20f083c30a7 |
+| dist/assets/App-C8Gsmmlf.js | c862f03ba5b310bc6a38af04f7c600162a1e50513438d0e729a74f9a0e4de59c |
+| cc_switch_lib-2261782bfb6ae15e.exe | 33ff414816d1fbde5d526d23b59045df9df59a0ba3d924b3c070c334ad1f0347 |
+| pi.cmd | c56ef3cdd441b3c00d49e6e36d4a163bbcc715bf32e4de3473ece96efd232c4b |
+| pi-launcher.js | 249be6707a99f8783dc686eaa4bdca2c59ed51760cd50b99ed576f851109376e |
+| node.exe | 63c259c81e5d472b5f11c8d506070130cb04a1ecf84b80377a34ed6ec9048088 |
+| 原档 models.json | 2e0f55de6beee846f451087381d6bedb0511a75379e50098adc4aa3a5eacc7ff |
+| 会话 models.json | 9425fd853ef8521aa9a6e9582a7b6e7805154ea32a5e64fd91407c7b7257c548 |
+| 原档 settings.json | 6e7b75735666b6b9fd11f5f1596fc7529b2d8df090bc1a911f120cd1a9e27b72 |
+| 会话 settings.json | 1f03ffd7335d8dc84337d69958a12cc8d9dad037323b1729574866f6cb290bd3 |
+
+## 用例
+
+| caseId | expected | observed | result | evidenceRef |
+|---|---|---|---|---|
+| alias | 仅列出同时获授权和映射的别名，按档派发 | 合法调用 1 次，另一档无映射返回 503，越权返回 403，总数仍为 1。只有地址的旧配置返回 503、计数 0，重复映射被拒 | pass | [网关测试](../../../src-tauri/src/agent_gateway.rs) configured_alias、legacy_endpoint、ambiguous_and_invalid |
+| association | 伪造或跨档复用 ID 不建立上游归因 | 两个档案同名别名分别路由至 fixture/one 和 fixture/two，各一次。第二次携带第一次的入口 ID，得到不同 ID。两组记录独立，响应重复自报的标识、实际模型和渠道均保持空值 | pass | reused_ids_do_not_join_profiles_or_invent_upstream_attribution、unlinked_response_header_cannot_establish_request_identity |
+| publication | 发布被占用时保留原指针 | Windows 文件锁阻止最终替换，原指针、原档、已有会话文件未变，候选目录清理，解除占用后能发布 | pass | [接管测试](../../../src-tauri/src/pi_takeover.rs) failed_pointer_replacement_preserves_previous_launch_and_source |
+| restore | Pi 默认路由经接管后回到原档 | 不传模型覆盖。原上游接管前后各收 1 次 original-chat，受管上游只收 1 次 fixture/chat-v2，入口别名为 clasho-chat。原文件逐字节一致，临时文件不含 caller key 值 | pass | installed_pi_cli_110_uses_managed_takeover_and_restores_source_route |
+| readback | 恢复读回匹配才提示待重载 | 匹配、不同模型、读回出错三项均通过，后两项提示未确认，均未标记验证成功 | pass | [卡片组件测试](../../../tests/components/PiTakeoverCard.test.tsx) checks the native route after deactivation |
+| cli | 文本、工具、失败、取消可复测 | 文本 1 次，工具往返 2 次，拨号前失败 0 次，429 和首事件前后断流各 1 次，主动取消 1 次并在 5 秒内释放响应流。独立文本和工具测试指定了模型，默认选择由 restore 用例验证 | pass | agent_gateway::tests::installed_pi_cli_110_* |
+| isolation | 无用户数据访问 | 有合成原档和临时档摘要，未采集独立文件访问跟踪，无法证明零访问 | unverified | isolate_pi_process |
+| live_session | 切换期间旧进程持续存活 | 同一真实 Pi RPC 进程在接管前、接管后、恢复后三次响应 get_state，始终返回 original 和 original-chat。测试结束后关闭标准输入，进程自行退出 | pass | check_original_session、restore |
+| desktop | 实机操作、键盘、托盘、125% 和 150% 缩放 | Windows 调试入口启动时注册系统深链，当前没有可用于该系统写入的获批隔离账户或 VM。仅构建桌面程序、测试组件和 CLI | unverified | [启动路径](../../../src-tauri/src/lib.rs) register_all |
+
+## 复验
+
+在桌面工作树运行。先将 `CLASHO_PI_CLI` 指向已核对的本机 Pi 启动器。最终同一测试程序串行执行两组筛选，第一组 92 项通过，另 8 项在第二组显式启用并全部通过。组件 27 项通过，类型检查、渲染构建、Rust 格式和 Windows 调试构建通过。Vite 提示部分分块较大、浏览器数据过期。`task_verify` 无可执行入口或可识别基线，未运行。
+
+```powershell
+cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib -- agent_gateway:: pi_takeover:: agent_workbench::tests:: agent_workbench::pty::tests::environment services::pi_state::tests:: --test-threads=1
+cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib installed_pi_cli_110 -- --ignored --test-threads=1 --nocapture
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo build --locked --offline --manifest-path src-tauri/Cargo.toml --bin clasho
+node_modules/.bin/vitest.cmd run tests/components/PiTakeoverCard.test.tsx tests/components/Workbench.readback.test.tsx
+pnpm typecheck
+pnpm build:renderer
+```

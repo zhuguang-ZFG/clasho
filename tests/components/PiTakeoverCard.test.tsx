@@ -76,6 +76,48 @@ beforeEach(() => {
 });
 
 describe("Pi profile takeover facts", () => {
+  it.each([
+    ["pi-model", "restored"],
+    ["new-model", "restoreUnconfirmed"],
+    [null, "restoreUnconfirmed"],
+  ] as const)(
+    "checks the native route after deactivation (%s)",
+    async (model, notice) => {
+      const calls = recordInvocations({
+        pi_takeover_status: () => savedStatus,
+        pi_takeover_restore: () => ({
+          ...savedStatus,
+          state: "none",
+          activeGeneration: null,
+          saved: false,
+          defaultsBefore: null,
+          defaultsAfter: null,
+        }),
+        get_pi_current_state: () => {
+          if (!model) throw new Error("unreadable");
+          return { defaultProviderId: "pi", defaultModelId: model };
+        },
+      });
+      render(<PiTakeoverCard desktop />);
+      await screen.findByText("generation-01");
+      fireEvent.click(
+        screen.getByRole("button", { name: "workbench.piTakeover.restore" }),
+      );
+      await screen.findByText(`workbench.piTakeover.${notice}`);
+      expect(calls.map(({ command }) => command)).toEqual([
+        "pi_takeover_status",
+        "pi_takeover_restore",
+        "get_pi_current_state",
+      ]);
+      expect(fact("workbench.piTakeover.defaultsAfter")).toHaveTextContent(
+        model ? `pi / ${model}` : "workbench.unknown",
+      );
+      expect(fact("workbench.piTakeover.verification")).toHaveTextContent(
+        "workbench.piTakeover.notVerifiedSlice",
+      );
+    },
+  );
+
   it("shows a saved profile as not verified and reads the active generation", async () => {
     invoke.mockResolvedValue(savedStatus);
     render(<PiTakeoverCard desktop />);

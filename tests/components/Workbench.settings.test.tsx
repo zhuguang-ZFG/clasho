@@ -363,6 +363,24 @@ function snapshot(overrides: Record<string, unknown> = {}) {
 }
 
 describe("workbench snapshot build facts", () => {
+  it("accepts an unobserved session gateway without inferring readiness", async () => {
+    const gateway = {
+      state: "unknown",
+      reason: "not_observed",
+      explanation: "workbench.gatewayUnobserved",
+    };
+    native.invoke.mockResolvedValue(snapshot({ gateway }));
+    await expect(readWorkbenchSnapshot()).resolves.toMatchObject({ gateway });
+    for (const change of [{ state: "ready" }, { reason: "not_in_build" }]) {
+      native.invoke.mockResolvedValue(
+        snapshot({ gateway: { ...gateway, ...change } }),
+      );
+      await expect(readWorkbenchSnapshot()).rejects.toThrow(
+        "workbench_snapshot_unsupported",
+      );
+    }
+  });
+
   it("accepts and returns the native build identity", async () => {
     native.invoke.mockResolvedValue(snapshot());
 

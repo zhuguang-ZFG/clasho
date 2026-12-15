@@ -9,9 +9,24 @@
 - 旧数据：`src-tauri/src/config.rs` 的 `default_data_directory_does_not_use_cc_switch_database` 明确断言默认目录不读取 `~/.cc-switch/cc-switch.db`。
 - 上游：夹具只使用回环 HTTP。产品默认 `baseUrl` 为 `http://127.0.0.1:43921/v1`，源码中没有内置生产模型上游。
 - Caller key：不写入 `models.json`、`settings.json`、命令行或全局环境；只由启动器注入受管子进程环境。
-- 调用方网关：`AgentWorkbench` 启动 Pi 前在本机 `127.0.0.1:43921` 打开调用方网关，签发 256 位一次性 key，并在会话结束时撤销。网关只接受 `/v1/chat/completions` 与 `/v1/models`，按 key 的模型授权拒绝越权请求；没有受管 upstream 时 fail closed。
+- 工作台仅在显式启动的 Pi 会话具有受管路由时初始化 `127.0.0.1:43921` 网关，签发会话专用 key，并在会话结束时撤销。网关只接受 `/v1/chat/completions` 与 `/v1/models`。
 - 路由固定：预览只接受 `http://127.0.0.1:43921/v1`；预览、应用和启动都会校验 `providers.clasho.baseUrl` 等于该地址，否则拒绝，避免把 caller key 发给其他主机。启动时先复制并校验代际，再签发 key。
-- 验证夹具：在隔离配置目录写入 `agent-gateway/upstream.json`（`schemaVersion: 1`、`upstreamBaseUrl` 指向回环 HTTP）后才会有真实转发。该文件只是验证夹具，不是受管 NewAPI 已就绪的证据。
+
+## 本机 OpenAI-compatible 上游
+
+在隔离应用数据目录的 `agent-gateway/upstream.json` 中指定回环地址和映射。示例中的端口须换成当次假上游的监听端口。网关首次启动时读取配置，变更后需重启隔离应用。
+
+```json
+{
+  "schemaVersion": 1,
+  "upstreamBaseUrl": "http://127.0.0.1:15721/v1",
+  "modelMappings": [
+    { "profileId": "default", "alias": "clasho-chat", "model": "fixture/chat-v2" }
+  ]
+}
+```
+
+同一配置档中的别名必须唯一。网关仅列出该档已授权且已映射的别名。调用时先核对授权，再将请求体中的别名替换为对应的上游模型。旧配置若仅有地址，模型列表为空，已授权的推理请求返回 503，上游收到零次请求。此夹具不需要上游凭据。不要将 caller key 写入该文件。
 
 ## 身份与运行环境
 

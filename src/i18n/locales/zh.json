@@ -6000,7 +6000,8 @@
       "previewSummary": "预览：{{before}} → {{after}}",
       "warningExistingProviderDiffers": "现有 providers.clasho 条目不一致；在该条目移除前，应用此预览会被拒绝。",
       "applied": "配置已保存。尚未发出真实 Pi 请求。",
-      "restored": "已停用托管配置。原始 Pi 文件未被修改。",
+      "restored": "已恢复，待重载。原默认提供商和模型已读回，请重新启动原 Pi 会话。",
+      "restoreUnconfirmed": "已停用托管配置，原默认提供商和模型未确认。请检查 Pi 配置。",
       "previewBusy": "正在读取预览…",
       "applyBusy": "正在应用托管配置…",
       "restoreBusy": "正在恢复之前的配置…",
@@ -6012,6 +6013,7 @@
       "restoreError": "无法恢复之前的配置。",
       "warnings": "警告"
     },
+    "gatewayUnobserved": "工作台尚未检测会话网关的运行状态。",
     "gatewayReason": "此版本尚未启用托管 Agent 网关。",
     "documentsReason": "此版本不包含隔离的原生阅读器。工作台不会在此打开本地文件。",
     "readerFailed": "无法打开或关闭文档阅读器。",

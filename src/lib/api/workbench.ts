@@ -17,11 +17,17 @@ export interface WorkbenchSnapshot {
   };
   geometryEpoch?: number | null;
   commands?: Record<string, { state: "available" | "unavailable" }>;
-  gateway: {
-    state: "unavailable";
-    reason: "not_in_build";
-    explanation: GatewayReason;
-  };
+  gateway:
+    | {
+        state: "unavailable";
+        reason: "not_in_build";
+        explanation: GatewayReason;
+      }
+    | {
+        state: "unknown";
+        reason: "not_observed";
+        explanation: "workbench.gatewayUnobserved";
+      };
   navigation: {
     activeSection: "agent";
     sections: {
@@ -92,9 +98,14 @@ export async function readWorkbenchSnapshot(): Promise<WorkbenchSnapshot> {
       !["dev", "preview", "stable"].includes(snapshot.app.channel) ||
       typeof snapshot.app.license !== "string" ||
       !snapshot.app.license.trim() ||
-      snapshot.gateway?.state !== "unavailable" ||
-      snapshot.gateway.reason !== "not_in_build" ||
-      snapshot.gateway.explanation !== "workbench.gatewayReason" ||
+      !(
+        (snapshot.gateway?.state === "unavailable" &&
+          snapshot.gateway.reason === "not_in_build" &&
+          snapshot.gateway.explanation === "workbench.gatewayReason") ||
+        (snapshot.gateway?.state === "unknown" &&
+          snapshot.gateway.reason === "not_observed" &&
+          snapshot.gateway.explanation === "workbench.gatewayUnobserved")
+      ) ||
       snapshot.navigation?.activeSection !== "agent" ||
       !Array.isArray(snapshot.navigation.sections) ||
       snapshot.navigation.sections.length !== workbenchSections.length ||

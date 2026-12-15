@@ -5999,7 +5999,8 @@
       "previewSummary": "Önizleme: {{before}} → {{after}}",
       "warningExistingProviderDiffers": "Mevcut providers.clasho girdisi farklı. Bu girdi kaldırılana kadar bu önizlemenin uygulanması reddedilir.",
       "applied": "Profil kaydedildi. Henüz gerçek bir Pi isteği gönderilmedi.",
-      "restored": "Yönetilen profil devre dışı bırakıldı. Özgün Pi dosyaları değiştirilmedi.",
+      "restored": "Önceki sağlayıcı ve model geri yüklendi. Uygulamak için önceki Pi oturumunu yeniden başlatın.",
+      "restoreUnconfirmed": "Yönetilen profil devre dışı bırakıldı. Önceki sağlayıcı ve model doğrulanamadı. Pi ayarlarını kontrol edin.",
       "previewBusy": "Önizleme okunuyor…",
       "applyBusy": "Yönetilen profil uygulanıyor…",
       "restoreBusy": "Yönetilen profil devre dışı bırakılıyor…",
@@ -6011,6 +6012,7 @@
       "restoreError": "Yönetilen profil devre dışı bırakılamadı.",
       "warnings": "Uyarılar"
     },
+    "gatewayUnobserved": "Çalışma alanı oturum ağ geçidinin durumunu henüz kontrol etmedi.",
     "gatewayReason": "Yönetilen Ajan ağ geçidi bu derlemede etkinleştirilmedi.",
     "documentsReason": "Yalıtılmış yerel okuyucu bu derlemeye dahil değil. Çalışma alanı burada yerel dosya açmaz.",
     "readerFailed": "Belge okuyucu açılamadı veya kapatılamadı.",

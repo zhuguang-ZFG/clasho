@@ -10,23 +10,23 @@
 
 ## 任务 0：固定本机输入与仪器
 
-- [ ] 记录桌面源码/构建身份、锁文件摘要、Windows/WebView2 版本和临时数据目录；当前工作目录无 Git 元数据时记录文件摘要及构建产物身份，不编造提交。
+- [x] 记录桌面源码/构建身份、锁文件摘要、Windows/WebView2 版本和临时数据目录；当前工作目录无 Git 元数据时记录文件摘要及构建产物身份，不编造提交。候选及临时目录见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
 - [x] 固定真实 Pi 可执行文件路径、版本与 SHA-256。原基线为 Pi 1.8.0；使用其他本机版本时单独记录，不能继承原版本结论。Pi 1.10.0 本机 smoke 只证明该跑次链路，不替代完整放行矩阵。本机实际跑次固定 `@earendil-works/pi-coding-agent` 1.10.0 与 launcher/hash，脱敏记录见[PI-PREVIEW 局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)；1.8.0 未安装，不能继承其结论。
-- [ ] 准备无项目级覆盖的隔离 Pi 配置；记录原档和临时档摘要，确认不读取或改写用户现有 Pi/OMP/CC Switch 数据。
+- [ ] 准备无项目级覆盖的隔离 Pi 配置；记录原档和临时档摘要，确认不读取或改写用户现有 Pi/OMP/CC Switch 数据。已记录原档和会话摘要，缺独立文件访问跟踪。
 - [x] 启动回环假上游，固定协议和模型映射；以正向/负向仪器自检证明能记录请求与双发。所有计数只含合成请求标识，不记录秘密。本机真实 Pi 文本 smoke 记录 1 次回环请求；AgentGateway 定向测试验证拒绝路径为 0 次派发和成功路径恰为 1 次派发，见局部跑次报告。
 
 ## 任务 1：模型授权与通用 endpoint
 
-- [ ] 通过通用自定义 OpenAI-compatible provider 配置假上游 endpoint 与模型，发布稳定模型别名；没有上游映射时 fail closed。
+- [x] 通过通用自定义 OpenAI-compatible provider 配置假上游 endpoint 与模型，发布稳定模型别名；没有上游映射时 fail closed。回环配置文件实测 clasho-chat → fixture/chat-v2，缺映射返回 503 且零派发。见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
 - [x] 缺失/撤销 caller key、越权模型和不支持协议均在入口被拒，上游增量计数为 0；合法授权只到达指定 endpoint 一次。`cargo test --offline --lib agent_gateway::tests` 通过 25 项；真实 Pi 1.10.0 smoke 另证明合法调用恰好到达指定回环上游一次。见局部跑次报告；这里只验本机 gateway/fake upstream，不代表真实业务后端。
 - [x] 工作台显示 provider/model、路由版本与待验证状态；配置保存或读回不能标“已验证”，不显示渠道/用量或管理 API 能力。已核对 PiTakeoverCard 的 defaultsAfter、activeGeneration、savedNotVerified 及其组件测试。
 
 ## 任务 2：接管、冲突与恢复
 
 - [x] 对隔离 Pi 档预览 → 暂存新代际 → 校验 → 单写者锁下发布自有活动指针；仅改自有 `providers.clasho` 和默认 provider/model，不写 `auth.json`。
-- [ ] 预览后改档、同名非自有 provider、发布中断或不能取得稳定输入时拒写，原档和用户进程保持完整，无半截活动指针。
-- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。
-- [ ] 恢复后读回原默认 provider/model，并以原路由探针证明恢复；如设计需要用户重载，准确显示“已恢复，待重载”，不能宣称已验证。
+- [x] 预览后改档、同名非自有 provider、发布中断或不能取得稳定输入时拒写，原档和用户进程保持完整，无半截活动指针。Windows 拒绝替换活动指针时保留原代际，解锁后发布成功。旧 Pi 会话三次 RPC 读回保持原路由。见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
+- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。接管探针未指定模型，旧进程存活且新会话配置不含 key 值。工作台显式启动及实际子进程环境仍待桌面验收。
+- [x] 恢复后读回原默认 provider/model，并以原路由探针证明恢复；如设计需要用户重载，准确显示“已恢复，待重载”，不能宣称已验证。原路由前后共收到两次请求，受管上游仅一次。卡片组件验证匹配、不同及读取失败三种结果。见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
 - [x] Pi 1.10.0 本机 backend/session 子项：使用产品 `preview → apply → prepare_launch` 和绑定 generation 的 caller grant，托管路由恰收 1 次请求；恢复后原路由累计 2 次、托管上游仍为 1 次，`models.json` 与 `settings.json` 字节还原且 takeover state 为 `None`。这不覆盖桌面 UI 操作。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
 
 ## 任务 3：真实流量与故障矩阵
@@ -36,7 +36,7 @@
 - [x] 分别注入拨号前失败、收齐请求但首包前断开、首包后断开、明确错误/限流和客户端取消。预发送失败上游计数 0；其余每次意图最多接收一次；结果未知不重发，取消传播并回收连接。
 - [x] 真实 Pi 1.10.0 的合成 429 子项：上游恰收 1 次；同一请求 ID 关联 intent 与 `upstream_error`，终态为 429 且 `attemptCount=1`，恢复后 takeover state 为 `None`。
 - [x] 2026-12-15 真实 Pi 首个 SSE 事件前后分别断流，均报告失败且上游只收到 1 次请求。首事件前记为 unknown，首事件后记为 stream_interrupted。主动取消和拨号前失败也已通过，见[故障矩阵](../../../evidence/pi-desktop-preview/20261215-local-pi110-failure-matrix/REPORT.md)。见[局部跑次](../../../evidence/pi-desktop-preview/20261214-local-pi110-text-smoke/REPORT.md)。
-- [ ] 关闭客户端/上游自动重试；伪造请求 ID、丢失关联或跨配置重用 ID 不产生虚假 provider/model 归因，缺失证据字段保持未知。
+- [x] 关闭客户端/上游自动重试；伪造请求 ID、丢失关联或跨配置重用 ID 不产生虚假 provider/model 归因，缺失证据字段保持未知。已关闭网关 HTTP 自动重试，实测跨档复用入口 ID 及重复响应标识不产生归因。见[2026-12-15 模型映射与恢复](../../../evidence/pi-desktop-preview/20261215-local-pi110-model-mapping/REPORT.md)。
 
 ## 任务 4：本机桌面与证据
 

@@ -207,7 +207,7 @@ pub(crate) struct AgentWorkbench {
     registry: Mutex<Registry>,
     picker: Semaphore,
     git: Arc<tokio::sync::Mutex<()>>,
-    gateway: tokio::sync::Mutex<Option<Arc<crate::agent_gateway::AgentGateway>>>,
+    gateway: Arc<GatewaySlot>,
 }
 
 impl Default for AgentWorkbench {
@@ -216,7 +216,7 @@ impl Default for AgentWorkbench {
             registry: Mutex::default(),
             picker: Semaphore::new(1),
             git: Arc::default(),
-            gateway: tokio::sync::Mutex::default(),
+            gateway: Arc::default(),
         }
     }
 }
@@ -231,23 +231,9 @@ impl AgentWorkbench {
             .cloned()
             .ok_or("session_not_found")
     }
-
-    async fn gateway(&self) -> Result<Arc<crate::agent_gateway::AgentGateway>, &'static str> {
-        let mut slot = self.gateway.lock().await;
-        if let Some(gateway) = slot.as_ref() {
-            return Ok(Arc::clone(gateway));
-        }
-        let gateway =
-            crate::agent_gateway::AgentGateway::start_default(&crate::config::get_app_config_dir())
-                .await
-                .map_err(|error| {
-                    log::warn!("[AgentGateway] startup rejected: {error}");
-                    "agent_gateway_unavailable"
-                })?;
-        *slot = Some(Arc::clone(&gateway));
-        Ok(gateway)
-    }
 }
+
+type GatewaySlot = tokio::sync::OnceCell<Arc<crate::agent_gateway::AgentGateway>>;
 
 struct CallerKeyGuard {
     gateway: Arc<crate::agent_gateway::AgentGateway>,
@@ -427,11 +413,7 @@ pub(crate) async fn agent_workbench_start(
     let tool = launch::TOOLS.iter().find(|tool| tool.id == request.tool);
     validate_start(&request, tool)?;
     let id = Uuid::new_v4();
-    let gateway = if tool.is_some_and(|tool| tool.id == "pi") {
-        Some(state.gateway().await?)
-    } else {
-        None
-    };
+    let gateway = Arc::clone(&state.gateway);
     let (send, receive) = mpsc::sync_channel(16);
     let (finished, _) = watch::channel(false);
     let (session, custom) = {
@@ -525,7 +507,7 @@ async fn prepare_session(
     tool: Option<&'static launch::Tool>,
     custom: Option<PathBuf>,
     args: Vec<String>,
-    gateway: Option<Arc<crate::agent_gateway::AgentGateway>>,
+    gateway: Arc<GatewaySlot>,
 ) -> Result<
     Option<(
         launch::Program,
@@ -585,7 +567,13 @@ async fn prepare_session(
         .map_err(|_| "pi_launch_failed")?;
         let caller_key = match prepared.route {
             Some(route) => {
-                let gateway = gateway.ok_or("agent_gateway_unavailable")?;
+                let gateway = gateway
+                    .get_or_try_init(|| crate::agent_gateway::AgentGateway::start_default(&config))
+                    .await
+                    .map_err(|error| {
+                        log::warn!("[AgentGateway] startup rejected: {error}");
+                        "agent_gateway_unavailable"
+                    })?;
                 let issued = gateway
                     .issue(crate::agent_gateway::CallerGrant {
                         profile_id: crate::pi_takeover::DEFAULT_PROFILE_ID.to_string(),
@@ -598,7 +586,7 @@ async fn prepare_session(
                     })?;
                 let (secret, key_id) = issued.into_secret();
                 Some(CallerKeyGuard {
-                    gateway,
+                    gateway: Arc::clone(gateway),
                     key_id,
                     secret,
                 })
