@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T07:08:38.005Z",
+  "generatedAt": "2026-12-15T07:13:50.881Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 36895,
+      "bytes": 37804,
       "lines": 192,
       "statements": [
         {
@@ -8939,9 +8939,9 @@
           "index": 74,
           "firstLine": 115,
           "lastLine": 115,
-          "text": "- [ ] 通过原生选择回执，或当前阅读器的本机文件拖放事件接收文件；在读内容前验证本机普通文件及路径和句柄身份。只有选中的文件获授权；使用只读句柄并阻止常规并发写入或替换，不通过字符串前缀判断信任。无法证明是本机文件（含网络、重解析、离线占位、设备或非普通文件）时拒绝。按文件长度、会话代际与所属 WebView 查找，按位置读原句柄；单次读取上限在后端独立校验。用有界后台读取，摘要按同一句柄计算；不得因为摘要把整份文档堆到前端内存。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- [ ] 通过原生选择回执，或当前阅读器的本机文件拖放事件接收文件；在读内容前验证本机普通文件及路径和句柄身份。只有选中的文件获授权；使用只读句柄并阻止常规并发写入或替换，不通过字符串前缀判断信任。无法证明是本机文件（含网络、重解析、离线占位、设备或非普通文件）时拒绝。按文件长度、会话代际与所属 WebView 查找，按位置读原句柄；单次读取上限在后端独立校验。用有界后台读取，摘要按同一句柄计算；不得因为摘要把整份文档堆到前端内存。**2026-12-15 部分证据**：本机普通文件/路径/句柄校验与拒绝（网络、重解析、离线占位、设备、非普通文件、不支持类型、超限、0 长度）由 `sources::rejected_sources_never_read_bytes_or_leak_session_slots` 覆盖；只读句柄拒绝写入者由 `sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 覆盖；按位置读原句柄、异代会话与关闭后重开由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖；单次读取上限与越界/溢出零定位读由 `limits::invalid_ranges_never_reach_positioned_io_even_when_capacity_is_full` 覆盖；摘要/身份并发预算由 `files::schedule::tests` 覆盖。**仍缺**：原生选择回执与 WebView 拖放事件的实际投递、`active()` 对所属 WebView 标签/页面 URL 的运行时绑定，以及真实桌面上的拖放开标签；本条保持未勾选。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
@@ -21632,8 +21632,8 @@
   ],
   "counts": {
     "duplicate_code_or_type": 0,
-    "mechanism_enforceable": 305,
-    "subjective_judgement": 2073
+    "mechanism_enforceable": 306,
+    "subjective_judgement": 2072
   },
   "blindAblation": {
     "preregisteredRule": "Retain a larger text set only when its median total is at least 2 points above the smaller set; missing independent judge or required run means discard larger condition.",
