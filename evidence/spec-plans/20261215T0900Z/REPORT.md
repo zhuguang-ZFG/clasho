@@ -91,13 +91,17 @@ cargo test --locked --manifest-path Cargo.toml --lib document_reader
 cargo test --locked --manifest-path Cargo.toml --features bundled-reader --lib asset_responses
 cargo fmt --check
 
-# 真实 Pi 1.10.0 集成矩阵（ignored 用例；failure 用例固定 127.0.0.1:43921，需逐条 --exact）
-CLASHO_PI_CLI="$HOME/.pi/agent/bin/pi.cmd" cargo test --offline --lib installed_pi_cli_110_
+# 真实 Pi 1.10.0 集成矩阵。八条用例都带 #[ignore]，必须加 `-- --ignored`，否则全部被跳过。
+# 在 src-tauri/ 目录执行；`--test-threads=1` 用于避开四条 failure 用例固定绑定 127.0.0.1:43921 的冲突。
+cd src-tauri
+CLASHO_PI_CLI="$HOME/.pi/agent/bin/pi.cmd" cargo test --offline --lib installed_pi_cli_110_ -- --ignored --test-threads=1
 
 # 前端
 pnpm typecheck
 pnpm vitest run tests/components/PiTakeoverCard.test.tsx tests/components/Workbench.settings.test.tsx
 pnpm build:renderer
+# 计划文本改动后清单必须重新生成（--write 需要显式输出路径，只写 --write 只会打印到 stdout）
+node scripts/audit-agent-text.mjs --write validation-agent-text-audit.json
 node --test scripts/audit-agent-text.test.mjs   # 7/7
 
 # 阶段 0 探针（离线，不写注册表、不联网）
