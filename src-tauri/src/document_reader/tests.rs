@@ -11,8 +11,10 @@ use std::sync::Arc;
 use super::{
     file_ipc::accept_selection,
     files::{self, FileError, Files, PickKind},
-    stream, ReaderArea, Reason,
+    handle_window_destroyed, revoke_binding, stream, Binding, MountReceipt, Phase, ReaderArea,
+    Reason, Store,
 };
+use crate::sync_utils::MutexExt;
 
 const MIB: u64 = 1024 * 1024;
 
@@ -416,4 +418,89 @@ impl Drop for AutoClose {
             self.files.release(id);
         }
     }
+}
+
+fn reader_binding(mount_id: Uuid, files: Arc<Files>) -> Binding {
+    Binding {
+        receipt: MountReceipt {
+            mount_id,
+            generation: 1,
+        },
+        label: "reader".into(),
+        phase: Phase::Ready,
+        creating: false,
+        waiting_for_files: false,
+        failure: None,
+        revision: 0,
+        bounds: None,
+        files,
+        completion: None,
+    }
+}
+
+/// Two synthetic documents open in one reader binding, ready for teardown.
+fn teardown_fixture() -> (tempfile::TempDir, Arc<Files>, Vec<Uuid>, Store) {
+    let scratch = local_scratch();
+    let files = Arc::new(Files::default());
+    let ids: Vec<_> = (0..2)
+        .map(|index| {
+            let path = scratch.path().join(format!("teardown-{index}.pdf"));
+            fs::write(&path, pdf(&format!("teardown {index}"))).unwrap();
+            open(&files, &path)
+        })
+        .collect();
+    let store = Store::default();
+    store.lock_recover().binding = Some(reader_binding(Uuid::new_v4(), Arc::clone(&files)));
+    (scratch, files, ids, store)
+}
+
+/// The window-destroyed path revokes every session its binding owns and clears
+/// the binding so nothing can address it again.
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn window_destroyed_revokes_every_open_session_and_clears_the_binding() {
+    let (_scratch, files, ids, store) = teardown_fixture();
+    let mount_id = store
+        .lock_recover()
+        .binding
+        .as_ref()
+        .unwrap()
+        .receipt
+        .mount_id;
+    let epoch = store.lock_recover().geometry_epoch;
+    let removed = handle_window_destroyed(&store).expect("a live binding is torn down");
+    assert_eq!(removed.receipt.mount_id, mount_id);
+    assert!(store.lock_recover().binding.is_none());
+    assert_eq!(store.lock_recover().geometry_epoch, epoch + 1);
+    for id in &ids {
+        assert_eq!(files.session(*id).err(), Some(FileError::SessionClosed));
+    }
+    // A second destroy with no binding is a no-op.
+    assert!(handle_window_destroyed(&store).is_none());
+}
+
+/// The unmount path marks the binding as destroying and revokes all sessions
+/// immediately, without waiting for the frontend to close anything.
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn unmount_marks_destroying_and_revokes_every_open_session() {
+    let (_scratch, files, ids, store) = teardown_fixture();
+    let mount_id = store
+        .lock_recover()
+        .binding
+        .as_ref()
+        .unwrap()
+        .receipt
+        .mount_id;
+    assert_eq!(revoke_binding(&store), Some(mount_id));
+    {
+        let host = store.lock_recover();
+        let binding = host.binding.as_ref().expect("binding stays until release");
+        assert!(matches!(binding.phase, Phase::Destroying));
+    }
+    for id in &ids {
+        assert_eq!(files.session(*id).err(), Some(FileError::SessionClosed));
+    }
+    // Nothing to revoke when no binding exists.
+    assert!(revoke_binding(&Store::default()).is_none());
 }

@@ -276,20 +276,27 @@ pub(crate) fn init() -> tauri::plugin::TauriPlugin<Wry> {
         })
         .on_event(|app, event| {
             if matches!(event, RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == LABEL) {
-                let binding = {
-                    let store = app.state::<Store>();
-                    let mut host = store.lock_recover();
-                    host.geometry_epoch += 1;
-                    host.binding.take()
-                };
-                if let Some(binding) = binding {
-                    binding.files.revoke();
-                    transport::cancel(binding.receipt.mount_id);
-                    drop_target::revoke(binding.receipt.mount_id);
-                }
+                handle_window_destroyed(&app.state::<Store>());
             }
         })
         .build()
+}
+
+/// The reader window is gone: every session it owned is revoked, and the
+/// binding is cleared so nothing can address it again. Kept separate from the
+/// Tauri event so the teardown path is reachable without a window.
+fn handle_window_destroyed(store: &Store) -> Option<Binding> {
+    let binding = {
+        let mut host = store.lock_recover();
+        host.geometry_epoch += 1;
+        host.binding.take()
+    };
+    if let Some(binding) = &binding {
+        binding.files.revoke();
+        transport::cancel(binding.receipt.mount_id);
+        drop_target::revoke(binding.receipt.mount_id);
+    }
+    binding
 }
 
 fn publish(app: &AppHandle, terminal: Option<MountState>) {
@@ -632,8 +639,13 @@ fn current_id(app: &AppHandle) -> Option<uuid::Uuid> {
 }
 
 fn revoke_current(app: &AppHandle) -> Option<uuid::Uuid> {
+    revoke_binding(&app.state::<Store>())
+}
+
+/// Unmount path: mark the binding as being torn down, then revoke every
+/// session it owns before anything else runs.
+fn revoke_binding(store: &Store) -> Option<uuid::Uuid> {
     let (id, files) = {
-        let store = app.state::<Store>();
         let mut host = store.lock_recover();
         let binding = host.binding.as_mut()?;
         binding.phase = Phase::Destroying;
