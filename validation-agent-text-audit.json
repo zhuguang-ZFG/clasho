@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T17:10:30.041Z",
+  "generatedAt": "2026-12-15T20:50:56.926Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -10320,7 +10320,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
-      "bytes": 17423,
+      "bytes": 17452,
       "lines": 52,
       "statements": [
         {
@@ -10580,7 +10580,7 @@
           "index": 29,
           "firstLine": 43,
           "lastLine": 43,
-          "text": "**2026-12-15 嵌入式终端复验**见[原生桌面报告](../../../evidence/pi-desktop-preview/20261215-terminal-pane/REPORT.md)。125% 缩放下默认渲染参数两次、软件模式一次通过。Pi 1.10.0 的“取消请求”按钮发送 Escape，慢流取消后同一进程能继续处理模拟 500 和下一条成功请求。已确认显式结束会话后进程退出。系统 150% 缩放、桌面 Pi 子进程文件访问跟踪、托盘左键唤回的干净桌面物理点击确证仍未确认（消息级已确证，见 run8），任务保留未勾选。",
+          "text": "**2026-12-15 嵌入式终端复验**见[原生桌面报告](../../../evidence/pi-desktop-preview/20261215-terminal-pane/REPORT.md)。125% 缩放下默认渲染参数两次、软件模式一次通过。Pi 1.10.0 的“取消请求”按钮发送 Escape，慢流取消后同一进程能继续处理模拟 500 和下一条成功请求。已确认显式结束会话后进程退出。系统 150% 缩放、桌面 Pi 子进程文件访问跟踪仍未确认；托盘左键唤回已物理确证（run9，针对指定隔离实例的图标，桌面上同存其他托盘图标），任务保留未勾选。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },

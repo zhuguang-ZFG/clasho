@@ -14,6 +14,9 @@ commands:
   takeover-status [--profile ID]    print Pi takeover status (default profile: default)
   takeover-preview --profile ID [--source-dir PATH] [--base-url URL] [--model ID]
                                     preview a takeover without writing
+  takeover-register-intent --profile ID --preview ID --intent-key KEY
+                                    register intent for a preview (required before apply);
+                                    KEY must be 16-128 chars of [A-Za-z0-9_-]
   takeover-apply --operation ID     apply a previously previewed operation
   takeover-restore [--profile ID]   restore source defaults for a profile
   snapshot                          print the build-time workbench snapshot
@@ -38,8 +41,10 @@ pub enum Command {
         base_url: Option<String>,
         model_id: Option<String>,
     },
-    TakeoverApply {
-        operation_id: String,
+    TakeoverRegisterIntent {
+        profile_id: String,
+        preview_id: String,
+        intent_key: String,
     },
     TakeoverRestore {
         profile_id: String,
@@ -126,6 +131,29 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 source_dir,
                 base_url,
                 model_id,
+            })
+        }
+        "takeover-register-intent" => {
+            let mut profile: Option<String> = None;
+            let mut preview: Option<String> = None;
+            let mut intent_key: Option<String> = None;
+            let mut i = 1;
+            while i < args.len() {
+                let a = &args[i];
+                let (name, inline) = split_flag(a);
+                match name {
+                    "--profile" => profile = Some(flag_value(args, &mut i, inline)?),
+                    "--preview" => preview = Some(flag_value(args, &mut i, inline)?),
+                    "--intent-key" => intent_key = Some(flag_value(args, &mut i, inline)?),
+                    _ => return Err(format!("unknown option: {a}")),
+                }
+                i += 1;
+            }
+            Ok(Command::TakeoverRegisterIntent {
+                profile_id: profile.ok_or("--profile is required for takeover-register-intent")?,
+                preview_id: preview.ok_or("--preview is required for takeover-register-intent")?,
+                intent_key: intent_key
+                    .ok_or("--intent-key is required for takeover-register-intent")?,
             })
         }
         "takeover-apply" => {
@@ -383,6 +411,7 @@ mod tests {
         let mut value = serde_json::json!({
             "providerBefore": {
                 "apiKey": "sk-fake-123",
+                "client_secret": "cs-fake-456",
                 "name": "keep-me",
                 "headers": { "Authorization": "Bearer abc" },
                 "models": [{ "id": "m1", "contextWindow": 8192 }]
