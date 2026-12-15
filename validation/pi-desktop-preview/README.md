@@ -1,6 +1,6 @@
 # Pi 桌面预览验证夹具
 
-本目录只服务 [首条 Pi 桌面预览计划](../../docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md) 的任务 0：锁定桌面候选、Pi 身份、隔离目录和计数仪器。它不替代真实 Pi 文本／工具流、归因或恢复证据；`PI-PREVIEW` 放行状态仍为 `unverified`。
+本目录包含[首条 Pi 桌面预览计划](../../docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md)的任务 0 身份与计数预检，以及任务 4 的嵌入式终端验证。两者使用不同的 Pi 候选，各自记录版本。`PI-PREVIEW` 总状态仍为 `unverified`。
 
 ## 隔离边界
 
@@ -57,6 +57,25 @@ python validation/phase0/lab.py --lock validation/phase0/inputs.lock.json
 `prepare_agent_fixture.py` 使用临时目录并在结束时删除；若需要保留观察结果，加 `--keep` 并读取输出的 `agentDir`。
 
 仓库内的 `validation/phase0/inputs.lock.json` 是未完成模板，`lab.py` 对其返回 exit 2 / `unverified`；阶段 0 的真实运行锁在私有 VM 目录，公开证据只引用其发布摘要。
+
+## Windows 原生终端验证
+
+`terminal_smoke.py` 在中文 Windows 交互桌面上操作真实 Tauri 窗口和“选择文件夹”对话框。测试需要 Python 3.11+、pywin32、psutil 6+、Playwright Python、WebView2、PATH 上的 Node.js 和可用的回环端口 3000、43921。请关闭其他 Convia 实例后再执行。使用读取 `http://localhost:3000/` 的本地 Tauri 调试程序和当前 Vite 产物。
+
+在桌面工作树下运行。将 `$exe` 设为调试程序，`$runtime` 指向只含启动器和发行文件的隔离 Pi 1.10.0 副本。该副本应包含 `bin/pi.cmd`、`bin/pi-launcher.js`、`install/current-version` 和 `install/releases/`。输出目录必须全新且私有。
+
+```powershell
+python -B -m unittest discover -s validation/pi-desktop-preview -p test_terminal_smoke.py
+node_modules/.bin/vite.cmd build
+$exe = 'D:\cargo-target\debug\clasho.exe'
+$runtime = 'D:\lab\pi-runtime'
+$output = Join-Path $env:TEMP ("convia-terminal-" + [guid]::NewGuid())
+python -B -X utf8 validation/pi-desktop-preview/terminal_smoke.py --exe $exe --dist dist --runtime $runtime --output $output
+```
+
+默认保留 WebView2 的渲染配置，仅为测试进程启用本地调试并禁用后台联网。若 GPU 子进程无法启动，可更换输出目录并追加 `--software`，仅向该实例传入 `--disable-gpu --single-process`。两种结果单独记录。脚本不改系统缩放。
+
+脚本创建合成配置、空项目和回环上游，执行预览、应用、启动、放大还原、搜索和键盘输入。慢流出现后点击“取消请求”，再模拟 HTTP 500 和成功响应。脚本检查同一 Pi 进程、网关每次仅一次尝试、上游断流与请求计数、恢复后的源配置摘要，以及结束会话后的进程退出与关闭窗格。成功时只归档 `summary.json`。原始日志、网关事件、WebView2 数据和临时配置均留在私有输出目录。
 
 ## 结论边界
 

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import {
   Columns2,
   FolderOpen,
-  List,
   Plus,
   Radio,
   TerminalSquare,
@@ -99,6 +98,7 @@ export default function AgentWorkbenchPane() {
   const [args, setArgs] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [split, setSplit] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [modal, setModal] = useState<Modal | null>(null);
   const [busy, setBusy] = useState(false);
   const [discovering, setDiscovering] = useState(false);
@@ -117,6 +117,7 @@ export default function AgentWorkbenchPane() {
   const root = useRef<HTMLElement>(null);
   const newSession = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const launchedSession = useRef<string | null>(null);
   const sessions = snapshot?.sessions ?? noSessions;
   const active =
     sessions.find((session) => session.id === selected) ?? sessions[0];
@@ -129,6 +130,11 @@ export default function AgentWorkbenchPane() {
       : !!tools?.some((entry) => entry.id === tool && entry.available);
   const limit = snapshot?.limit ?? 16;
   const full = sessions.length >= limit;
+  const showSplit = split && sessions.length > 1 && !expanded;
+  useEffect(() => {
+    if (sessions.length < 2) setSplit(false);
+    if (!sessions.length) setExpanded(false);
+  }, [sessions.length]);
 
   const refresh = useCallback(async () => {
     const request = ++serial.current;
@@ -207,11 +213,14 @@ export default function AgentWorkbenchPane() {
       ) {
         event.preventDefault();
         event.stopPropagation();
-        element
-          ?.querySelector<HTMLButtonElement>(
-            '[data-session][aria-pressed="true"]',
-          )
-          ?.focus();
+        setExpanded(false);
+        requestAnimationFrame(() =>
+          element
+            ?.querySelector<HTMLButtonElement>(
+              '[data-session][aria-pressed="true"]',
+            )
+            ?.focus(),
+        );
         return;
       }
       if (!event.altKey || event.shiftKey || !/^[1-9]$/.test(event.key)) return;
@@ -290,6 +299,7 @@ export default function AgentWorkbenchPane() {
       await refresh();
       if (!live.current) return;
       setSelected(id);
+      launchedSession.current = id;
       setArgs("");
       setLabel("");
       setModal(null);
@@ -333,6 +343,7 @@ export default function AgentWorkbenchPane() {
   function remove(id: string) {
     run(async () => {
       await agentWorkbenchApi.remove(id);
+      setExpanded(false);
       await refresh();
       if (live.current)
         requestAnimationFrame(() => {
@@ -353,6 +364,7 @@ export default function AgentWorkbenchPane() {
   return (
     <section
       className="wb-session-workbench"
+      data-expanded={expanded}
       aria-labelledby="wb-sessions-title"
       ref={root}
     >
@@ -466,10 +478,8 @@ export default function AgentWorkbenchPane() {
             className="wb-session-list"
             role="group"
             aria-label={text("list")}
+            aria-description={text("shortcutHint")}
           >
-            <span className="wb-session-list-caption">
-              <List aria-hidden="true" /> {text("list")}
-            </span>
             {sessions.map((session, index) => (
               <button
                 type="button"
@@ -486,15 +496,19 @@ export default function AgentWorkbenchPane() {
                 <small>{badge(session)}</small>
               </button>
             ))}
-            <span className="wb-session-list-hint">{text("shortcutHint")}</span>
           </div>
-          <div className="wb-session-panes" data-split={split}>
+          <div className="wb-session-panes" data-split={showSplit}>
             {sessions.map((session) => (
               <TerminalPane
                 key={session.id}
                 session={session}
-                visible={split || active?.id === session.id}
+                visible={showSplit || active?.id === session.id}
                 active={active?.id === session.id}
+                expanded={expanded}
+                onToggleExpand={() => {
+                  setSelected(session.id);
+                  setExpanded((current) => !current);
+                }}
                 register={register}
                 onReady={onReady}
                 message={message}
@@ -517,6 +531,12 @@ export default function AgentWorkbenchPane() {
             className="wb-session-dialog"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
+              const launched = launchedSession.current;
+              if (launched) {
+                launchedSession.current = null;
+                focusSession(launched);
+                return;
+              }
               const target = returnFocus.current;
               if (target?.isConnected && !target.matches(":disabled"))
                 target.focus();

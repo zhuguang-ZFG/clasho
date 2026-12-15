@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  ChevronDown,
+  ChevronUp,
+  Maximize2,
+  Minimize2,
+  Search,
+  Square,
+  X,
+} from "lucide-react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -11,7 +20,8 @@ import {
 } from "@/lib/api/agentWorkbench";
 
 const encoder = new TextEncoder();
-const interrupt = new Uint8Array([3]);
+const ctrlC = new Uint8Array([3]);
+const escape = new Uint8Array([27]);
 
 export function cleanPaste(text: string) {
   return text
@@ -47,6 +57,8 @@ type Props = {
   session: AgentSession;
   visible: boolean;
   active: boolean;
+  expanded?: boolean;
+  onToggleExpand?(): void;
   onFocus(): void;
   onStop(): void;
   onRemove(): void;
@@ -90,6 +102,8 @@ export function TerminalPane({
   session,
   visible,
   active,
+  expanded,
+  onToggleExpand,
   onFocus,
   onStop,
   onRemove,
@@ -105,8 +119,8 @@ export function TerminalPane({
   const searchRef = useRef<SearchAddon | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
   const sendRef = useRef<((data: Uint8Array) => Promise<number>) | null>(null);
-  const latest = useRef({ session, visible, onFocus, message });
-  latest.current = { session, visible, onFocus, message };
+  const latest = useRef({ session, visible, message });
+  latest.current = { session, visible, message };
   const [opened, setOpened] = useState(visible || session.phase === "running");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -118,6 +132,20 @@ export function TerminalPane({
   const [ready, setReady] = useState(false);
   const [truncated, setTruncated] = useState(false);
   const id = session.id;
+  const isPi = session.tool === "pi";
+  const expandLabel = key(expanded ? "restorePane" : "expandPane");
+  const interruptLabel = key(isPi ? "cancelRequest" : "interrupt");
+  const finished = sessionFinished(session.phase);
+  const endLabel = key(finished ? "closeView" : "end");
+
+  function openSearch() {
+    setSearchOpen(true);
+    setSearchResult(null);
+    requestAnimationFrame(() => {
+      searchBox.current?.focus();
+      searchBox.current?.select();
+    });
+  }
 
   useEffect(() => {
     if (visible || session.phase === "running") setOpened(true);
@@ -268,8 +296,6 @@ export function TerminalPane({
       if (!replaying && accepting)
         sendWithNotice(Uint8Array.from(text, (c) => c.charCodeAt(0)));
     });
-    const focus = () => latest.current.onFocus();
-    element.addEventListener("focusin", focus);
 
     async function resize() {
       if (
@@ -331,9 +357,7 @@ export function TerminalPane({
       const k = event.key.toLowerCase();
       if (k === "f") {
         event.preventDefault();
-        setSearchResult(null);
-        setSearchOpen(true);
-        requestAnimationFrame(() => searchBox.current?.focus());
+        openSearch();
         return false;
       }
       if (k === "c" && (event.shiftKey || term.hasSelection())) {
@@ -412,7 +436,6 @@ export function TerminalPane({
       element.removeEventListener("paste", capturePaste, true);
       element.removeEventListener("dragover", suppressDrop);
       element.removeEventListener("drop", suppressDrop);
-      element.removeEventListener("focusin", focus);
       fitRef.current = null;
       for (const item of queue.splice(0)) item.reject("terminal_not_connected");
       register(id, null);
@@ -444,6 +467,12 @@ export function TerminalPane({
       (error: unknown) => setNotice(message(issueCode(error))),
     );
   }
+  function closeSearch() {
+    searchRef.current?.clearDecorations();
+    setSearchOpen(false);
+    setSearchResult(null);
+    terminalRef.current?.focus();
+  }
   function find(previous = false) {
     if (!query) return;
     setSearchResult(
@@ -460,10 +489,11 @@ export function TerminalPane({
       aria-hidden={!visible}
       aria-label={session.label}
       data-active={active}
+      onFocus={onFocus}
     >
       <header className="wb-terminal-toolbar">
         <div className="wb-terminal-identity">
-          <h3>{session.label}</h3>
+          <h3 title={session.label}>{session.label}</h3>
           <span data-phase={session.phase} className="wb-terminal-state">
             {key(`state.${session.phase}`)}
             {session.exitCode !== null && ` · ${session.exitCode}`}
@@ -472,45 +502,58 @@ export function TerminalPane({
         <div className="wb-terminal-actions">
           <button
             type="button"
-            className="wb-terminal-button"
+            className="wb-terminal-button wb-terminal-icon"
             aria-expanded={searchOpen}
+            aria-label={key("find")}
+            title={key("find")}
             onClick={() => {
-              if (searchOpen) {
-                searchRef.current?.clearDecorations();
-                terminalRef.current?.focus();
-              } else requestAnimationFrame(() => searchBox.current?.focus());
-              setSearchOpen(!searchOpen);
-              setSearchResult(null);
+              if (searchOpen) return closeSearch();
+              openSearch();
             }}
           >
-            {key("find")}
+            <Search aria-hidden="true" />
+          </button>
+          {onToggleExpand && (
+            <button
+              type="button"
+              className="wb-terminal-button wb-terminal-icon"
+              aria-label={expandLabel}
+              title={expandLabel}
+              onClick={() => {
+                onToggleExpand();
+                terminalRef.current?.focus();
+              }}
+            >
+              {expanded ? (
+                <Minimize2 aria-hidden="true" />
+              ) : (
+                <Maximize2 aria-hidden="true" />
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            className="wb-terminal-button wb-terminal-interrupt"
+            title={interruptLabel}
+            disabled={session.phase !== "running" || !ready}
+            onClick={() => {
+              input(isPi ? escape : ctrlC);
+              terminalRef.current?.focus();
+            }}
+          >
+            <Square aria-hidden="true" />
+            {interruptLabel}
           </button>
           <button
             type="button"
-            className="wb-terminal-button"
-            disabled={session.phase !== "running" || !ready}
-            onClick={() => input(interrupt)}
+            className="wb-terminal-button wb-terminal-icon wb-terminal-end"
+            title={endLabel}
+            aria-label={endLabel}
+            disabled={session.phase === "stopping"}
+            onClick={finished ? onRemove : onStop}
           >
-            {key("interrupt")}
+            <X aria-hidden="true" />
           </button>
-          {sessionFinished(session.phase) ? (
-            <button
-              type="button"
-              className="wb-terminal-button"
-              onClick={onRemove}
-            >
-              {key("closeView")}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="wb-terminal-button"
-              disabled={session.phase === "stopping"}
-              onClick={onStop}
-            >
-              {key("end")}
-            </button>
-          )}
         </div>
         <div className="wb-terminal-path" title={session.cwd ?? session.source}>
           <span className="wb-terminal-mode">
@@ -529,6 +572,17 @@ export function TerminalPane({
       {searchOpen && (
         <form
           className="wb-terminal-search"
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              closeSearch();
+            } else if (event.key === "Enter" && event.shiftKey) {
+              event.preventDefault();
+              find(true);
+            }
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             find();
@@ -537,6 +591,7 @@ export function TerminalPane({
           <input
             ref={searchBox}
             aria-label={key("findInput")}
+            placeholder={key("findInput")}
             value={query}
             maxLength={256}
             onChange={(event) => {
@@ -546,13 +601,31 @@ export function TerminalPane({
           />
           <button
             type="button"
-            className="wb-terminal-button"
+            className="wb-terminal-button wb-terminal-icon"
+            aria-label={key("previousMatch")}
+            title={key("previousMatch")}
+            disabled={!query}
             onClick={() => find(true)}
           >
-            {key("previousMatch")}
+            <ChevronUp aria-hidden="true" />
           </button>
-          <button type="submit" className="wb-terminal-button">
-            {key("nextMatch")}
+          <button
+            type="submit"
+            className="wb-terminal-button wb-terminal-icon"
+            aria-label={key("nextMatch")}
+            title={key("nextMatch")}
+            disabled={!query}
+          >
+            <ChevronDown aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="wb-terminal-button wb-terminal-icon"
+            onClick={closeSearch}
+            aria-label={t("common.close")}
+            title={t("common.close")}
+          >
+            <X aria-hidden="true" />
           </button>
           {searchResult === false && (
             <span role="status">{key("noMatch")}</span>
