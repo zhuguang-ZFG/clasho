@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T22:07:27.993Z",
+  "generatedAt": "2026-12-15T22:17:31.122Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 39647,
+      "bytes": 39769,
       "lines": 191,
       "statements": [
         {
@@ -8858,7 +8858,7 @@
           "index": 65,
           "firstLine": 103,
           "lastLine": 103,
-          "text": "- [ ] 按[原生阅读器迁移契约](../specs/2026-12-06-clasho-native-reader.md#3-现有底座迁移区域阻断项)迁移主窗口查找、轻量模式、托盘和几何。通过真实工作台以 `https://clasho-reader.localhost` 挂载独立 `document-reader-*` 子 WebView，确认关闭再打开使用新代际，实际缩放、导航和准许的资源行为成立。**2026-12-16 部分证据**：bundled 调试候选（嵌入前端）真实挂载固定源子 WebView 并渲染合成 PDF（见[候选报告](../../../evidence/desktop-reader/product/20261216-bundled-reader-debug/REPORT.md)）；双代际循环与 150% 未跑，本条保持未勾选。",
+          "text": "- [ ] 按[原生阅读器迁移契约](../specs/2026-12-06-clasho-native-reader.md#3-现有底座迁移区域阻断项)迁移主窗口查找、轻量模式、托盘和几何。通过真实工作台以 `https://clasho-reader.localhost` 挂载独立 `document-reader-*` 子 WebView，确认关闭再打开使用新代际，实际缩放、导航和准许的资源行为成立。**2026-12-16 部分证据**：bundled 调试候选（嵌入前端）真实挂载固定源子 WebView 并渲染合成 PDF，双代际循环已跑（卸载→重挂新 Page 对象→重开渲染、重命名再被拒，见[候选报告](../../../evidence/desktop-reader/product/20261216-bundled-reader-debug/REPORT.md)）；150% 未跑，本条保持未勾选。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8876,7 +8876,7 @@
           "index": 67,
           "firstLine": 105,
           "lastLine": 105,
-          "text": "- [ ] 用真实候选的两类页面验证：主工作台已有无副作用的配置查询仍成功，阅读器调用同命令明确被拒且原生处理次数为零；主页面或已销毁的阅读器代际也不能消费该阅读器会话。使用独立无副作用测试样本核对外部链接和资源请求不离开阅读器。若专用源、worker 或 ACL 无法在锁定 Windows 基线上同时成立，停止并修设计，不共享主工作台权限或改绑定回环服务。**2026-12-16 部分证据**：主页面无副作用命令 `get_workbench_snapshot` 返回 OK；阅读器页面同调用时 CDP 连接中断，未取得干净拒绝回执与原生处理计数，P3 不记通过，本条保持未勾选。",
+          "text": "- [ ] 用真实候选的两类页面验证：主工作台已有无副作用的配置查询仍成功，阅读器调用同命令明确被拒且原生处理次数为零；主页面或已销毁的阅读器代际也不能消费该阅读器会话。使用独立无副作用测试样本核对外部链接和资源请求不离开阅读器。若专用源、worker 或 ACL 无法在锁定 Windows 基线上同时成立，停止并修设计，不共享主工作台权限或改绑定回环服务。**2026-12-16 部分证据**：主页面无副作用命令 `get_workbench_snapshot` 秒回 OK；阅读器页面同调用以存储结果轮询探测 ≥8s 仍 `pending`（不解析、不拒绝），未取得拒绝回执与原生处理计数，P3 不记通过，本条保持未勾选。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
