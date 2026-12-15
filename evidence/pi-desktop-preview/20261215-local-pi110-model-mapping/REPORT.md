@@ -46,17 +46,17 @@
 
 ## 隔离跟踪（2026-12-15 补测）
 
-`isolation` 用例用 MSBuild FileTracker（`Tracker.exe` 4.0.30319，参数 `/e /m /k`，`FileTracker64.dll` SHA-256 `745845ddf45a2393976a23eecaeedc18415cc0efc52fd2abe30ed7dafb74be84`）在测试进程树外记录文件读写。被跟踪命令为：
+`isolation` 用例用 MSBuild FileTracker（`Tracker.exe` 4.0.30319，参数 `/e /m /k`，`FileTracker64.dll` SHA-256 `745845ddf45a2393976a23eecaeedc18415cc0efc52fd2abe30ed7dafb74be84`）在测试进程树外记录文件读写。直接运行产品测试程序，不经过 cargo，退出码 0：
 
     cc_switch_lib-2261782bfb6ae15e.exe agent_gateway::tests::installed_pi_cli_110_uses_managed_takeover_and_restores_source_route --ignored --exact --nocapture
 
-`CLASHO_PI_CLI` 指向 Pi 1.10.0 的可执行副本（`pi.cmd`/`pi-launcher.js` 与真实安装逐字节一致），`TEMP=D:\temp\User`，测试结果 `1 passed; 0 failed; finished in 3.00s`。
+真实安装在 `C:\Users\zhugu\.pi\agent\bin\pi.cmd`（`.pi` 链接到 `D:\zhugu-home\home\.pi`）；本次 `CLASHO_PI_CLI` 指向逐字节副本 `D:\Users\clasho\.tmp-pi-track\runtime\bin\pi.cmd`，`TEMP=D:\temp\User`，测试结果 `1 passed; 0 failed; finished in 3.00s`。
 
-- 39 个读/写 `.tlog`（135270 字节）覆盖测试进程、`node --version`、`--print` 探针和 `--mode rpc --no-session` 会话。
-- 正向对照：副本 runtime 路径出现 225 次；隔离 `synthetic-source-pi` 的 `models.json`/`settings.json` 与 `synthetic-app-root` 的 launch 文件出现在读日志。
-- 负向：全部日志中 `C:\Users\zhugu` 与 `D:\zhugu-home` 均出现 0 次；真实 `.pi`、`.omp` 与 `com.ccswitch.desktop` 数据未被读取或写入。
+- 39 个读/写 `.tlog`（135270 字节），时间 17:57:44–17:57:46，覆盖测试进程与 5 个 node PID（12312、2716、27332、45456、47072）：`pi-launcher.js --version`、两次 `--print`、`--mode rpc --no-session`，以及各自的 `cli.js` 子进程。
+- 正向对照：副本 runtime 路径出现 225 次；隔离 `synthetic-source-pi` 的 `models.json`/`settings.json` 与 `synthetic-app-root` 的 launch 文件出现在读日志。说明跟踪器确实捕获了测试与 Pi 子进程的文件访问。
+- 负向：全部日志中 `C:\Users\zhugu` 与 `D:\zhugu-home` 均出现 0 次；本跑次 PATH 为 `C:\Program Files\nodejs;C:\Windows\System32;C:\Windows`，不含真实 `.pi\agent\bin`。既有桌面探针跑次曾因 PATH 含真实 bin 而读取 `fd.exe`/`rg.exe`；本跑次未出现该命中。若 PATH 含真实 bin，结论应收窄为“未读配置/状态，但读取了工具二进制”。
 - 测试程序 SHA-256 `805caec69ea42bed7ea8226ccc3c5de73db6acfa39352cfd27fbc09aaa29c8a9`；副本 `pi.cmd` `c56ef3cdd441b3c00d49e6e36d4a163bbcc715bf32e4de3473ece96efd232c4b`，`pi-launcher.js` `249be6707a99f8783dc686eaa4bdca2c59ed51760cd50b99ed576f851109376e`。
-- 边界：FileTracker 覆盖被跟踪进程树；副本运行避免读取真实安装的程序文件，不证明从真实安装路径启动时的访问集合；只覆盖该测试的一次运行。原始 tlog 留在本机 `.tmp-pi-track/trace-iso`，未入库。原表保留当时结论。
+- 边界：FileTracker 拦截文件 API，不是 ETW 抽样，也没有丢事件计数器；正向对照用于验证覆盖。它覆盖被跟踪进程树，脱离该树的进程不在覆盖内。副本运行避免读取真实安装的程序文件，不证明从真实安装路径启动时的访问集合；只覆盖该测试的一次运行。原始 tlog 留在本机 `.tmp-pi-track/trace-iso`，未入库。原表保留当时结论。
 
 ## 复验
 
