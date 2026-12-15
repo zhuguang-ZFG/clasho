@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T04:59:53.297Z",
+  "generatedAt": "2026-12-15T05:01:15.549Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -9424,7 +9424,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
-      "bytes": 21171,
+      "bytes": 21443,
       "lines": 125,
       "statements": [
         {
@@ -10161,9 +10161,9 @@
           "index": 82,
           "firstLine": 124,
           "lastLine": 124,
-          "text": "- [ ] 许可证/构建风险处置仍开放：NewAPI AGPL-3.0、Mihomo GPL-3.0、Wintun provenance 的产品分发、源码提供义务与可复现构建审查须在发行前完成；该开放项不阻塞 Pi 预览实施，但阻塞产品发行。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- [ ] 许可证/构建风险处置仍开放：NewAPI AGPL-3.0、Mihomo GPL-3.0、Wintun provenance 的产品分发、源码提供义务与可复现构建审查须在发行前完成；该开放项不阻塞 Pi 预览实施，但阻塞产品发行。**范围更正（2026-12-15）**：NewAPI 托管/外部集成已于 2026-12-14 移出产品范围并由 `38f38ab` 整体删除，其 AGPL-3.0 分发风险随之不再适用于当前候选；Mihomo GPL-3.0 与 Wintun provenance 两项仍开放，发行前须完成审查。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         }
       ]
     },
@@ -21614,8 +21614,8 @@
   ],
   "counts": {
     "duplicate_code_or_type": 0,
-    "mechanism_enforceable": 302,
-    "subjective_judgement": 2074
+    "mechanism_enforceable": 303,
+    "subjective_judgement": 2073
   },
   "blindAblation": {
     "preregisteredRule": "Retain a larger text set only when its median total is at least 2 points above the smaller set; missing independent judge or required run means discard larger condition.",

@@ -121,4 +121,4 @@
 - [x] 对每项分开报告通过、失败与未验证，附脱敏证据；产品级未覆盖项已单列，不用 Phase 0 结果冒充。
 - [x] 四个 verifier 均 PASS（P0-4 46/46），可启动下一阶段：[首条 Pi 桌面预览计划](2026-12-07-clasho-pi-desktop-preview.md)——在独立 Pi 配置档实现「建渠道 → 选模型 → Agent 反代 → 请求归因 → 恢复」。启动实施不等于产品放行，也不等于 Phase 0 全项完成。
 - [ ] P0-4 的三项计划级子项仍分别 `unverified`：仅系统代理接管、非 AI 客户端实际命中代理、经代理回环连通。现有 runner 同时配置代理/DNS/路由，检查只有 `direct_tcp`、`route_removed`、`dns_resolution`。按 P0-4 补充探针在同机独立临时 Windows 用户配置或获批隔离 VM 完成三项实测；没有临时配置时不得在日常登录用户 档案 live 写入。风险接受不替代实测，接受后的子项仍为 `unverified`。
-- [ ] 许可证/构建风险处置仍开放：NewAPI AGPL-3.0、Mihomo GPL-3.0、Wintun provenance 的产品分发、源码提供义务与可复现构建审查须在发行前完成；该开放项不阻塞 Pi 预览实施，但阻塞产品发行。
+- [ ] 许可证/构建风险处置仍开放：NewAPI AGPL-3.0、Mihomo GPL-3.0、Wintun provenance 的产品分发、源码提供义务与可复现构建审查须在发行前完成；该开放项不阻塞 Pi 预览实施，但阻塞产品发行。**范围更正（2026-12-15）**：NewAPI 托管/外部集成已于 2026-12-14 移出产品范围并由 `38f38ab` 整体删除，其 AGPL-3.0 分发风险随之不再适用于当前候选；Mihomo GPL-3.0 与 Wintun provenance 两项仍开放，发行前须完成审查。
