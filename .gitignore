@@ -36,6 +36,7 @@ mainWindow.js
 /.gitnexus/
 /.rust-local/
 .tmp-newapi-api-audit/
+.tmp-ablation-probe/
 *.msi
 
 # Validation scratch: staged binaries and browser profiles are inputs, not source.
