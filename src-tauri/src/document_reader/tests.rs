@@ -645,6 +645,11 @@ fn asset_responses_refuse_everything_outside_the_allowlist() {
 
     // With bundled assets present, the listed file is served byte-for-byte and
     // HEAD returns headers without a body.
+    #[cfg(feature = "bundled-reader")]
+    assert!(
+        !super::ASSETS.is_empty(),
+        "bundled-reader builds must embed the reader assets"
+    );
     if let Some((path, mime, bytes)) = super::ASSETS.first() {
         // Generated manifests already include the leading slash.
         let target = format!("https://clasho-reader.localhost{path}");
