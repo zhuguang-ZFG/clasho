@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T09:42:30.990Z",
+  "generatedAt": "2026-12-15T09:46:43.862Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -10320,7 +10320,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-07-clasho-pi-desktop-preview.md",
-      "bytes": 11184,
+      "bytes": 11636,
       "lines": 50,
       "statements": [
         {
@@ -10481,7 +10481,7 @@
           "index": 18,
           "firstLine": 28,
           "lastLine": 28,
-          "text": "- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。接管探针未指定模型，旧进程存活且新会话配置不含 key 值。工作台显式启动及实际子进程环境仍待桌面验收。**2026-12-15 部分证据**：`agent_workbench::pty::tests::a_real_child_prints_the_managed_pi_environment` 用产品 `pi_environment` 覆盖在 ConPTY 下启动惰性 PowerShell，仅打印两项环境变量，断言子进程实际收到 `PI_CODING_AGENT_DIR` 与 `CLASHO_CALLER_KEY`（反向验证改掉注入值后用例失败并已还原）；`agent_workbench::tests::an_isolated_pi_start_keeps_the_caller_key_out_of_argv` 断言 key 不在 argv 且 `--model`／`--agent-dir` 重定向被拒。**仍缺**：工作台 UI 显式启动路径与实际子进程 argv/env 的桌面观测及旧进程存活，本条保持未勾选。**2026-12-15 桌面部分证据**：以一次性本地用户（进程属主核实为 `朱光\\clashoui312508`，我的真实应用数据目录 mtime 未变）在真实桌面启动调试版；「新建会话」流程为显式两段式：文案「选择项目目录和本机工具，点击「启动会话」后才会运行」，需先选项目目录、命令行工具或可执行文件，再点「启动会话」；「名称与启动参数」默认折叠、展开后是空的可选参数框（每行一个），UI 没有模型选择项，也没有注入 `--model` 或 `--agent-dir`。**仍缺**：实际启动后的子进程 argv/env 观测与旧进程存活，需该一次性用户内安装 Pi 才能进行。",
+          "text": "- [ ] 仅由显式操作启动新 Pi 会话；不以 `--model` 覆盖待验默认值，不结束旧进程。caller key 只进该子进程环境。接管探针未指定模型，旧进程存活且新会话配置不含 key 值。工作台显式启动及实际子进程环境仍待桌面验收。**2026-12-15 部分证据**：`agent_workbench::pty::tests::a_real_child_prints_the_managed_pi_environment` 用产品 `pi_environment` 覆盖在 ConPTY 下启动惰性 PowerShell，仅打印两项环境变量，断言子进程实际收到 `PI_CODING_AGENT_DIR` 与 `CLASHO_CALLER_KEY`（反向验证改掉注入值后用例失败并已还原）；`agent_workbench::tests::an_isolated_pi_start_keeps_the_caller_key_out_of_argv` 断言 key 不在 argv 且 `--model`／`--agent-dir` 重定向被拒。**仍缺**：工作台 UI 显式启动路径与实际子进程 argv/env 的桌面观测及旧进程存活，本条保持未勾选。**2026-12-15 桌面部分证据**：以一次性本地用户（进程属主核实为 `朱光\\clashoui312508`，我的真实应用数据目录 mtime 未变）在真实桌面启动调试版；「新建会话」流程为显式两段式：文案「选择项目目录和本机工具，点击「启动会话」后才会运行」，需先选项目目录、命令行工具或可执行文件，再点「启动会话」；「名称与启动参数」默认折叠、展开后是空的可选参数框（每行一个），UI 未提供模型选择项。**注意**：空参数字段只说明默认不覆盖，不能据此推断运行期 argv；「key 不进 argv、`--model`／`--agent-dir` 被拒」由后端用例 `an_isolated_pi_start_keeps_the_caller_key_out_of_argv` 单独证明。**仍缺**：工作台点击「启动会话」后的实际子进程 argv/env 观测与旧进程存活，需该一次性用户内安装 Pi 才能进行。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -10580,7 +10580,7 @@
           "index": 29,
           "firstLine": 43,
           "lastLine": 43,
-          "text": "- [ ] 在真实桌面操作 Agent 详情、接管、取消、错误恢复与托盘；检查键盘及 125%/150% 缩放。HTML 原型或仅 CLI 结果不能替代桌面验收。**2026-12-15 桌面部分证据**：同一一次性用户下实测：Agent 页渲染「本机会话 0 个运行中 · 共 0 / 16 个会话」、Agent 网关「未确认」、Pi 配置接管卡显示 状态=未应用、已保存=否、基础 URL=`http://127.0.0.1:43921/v1`、模型/默认供应商/路由验证=未确认，并有 预览/应用/恢复 三个按钮；键盘 Ctrl+1/2/3 在 Agent、文档、设置之间切换成功；关闭主窗口后进程仍存活（托盘驻留）。**仍缺**：接管/取消/错误恢复的真实操作（需一次性用户内已安装 Pi）、托盘面板交互、125%/150% 缩放；文档区显示「此版本不包含隔离的原生阅读器」，故调试构建不能用于阅读器桌面验收。",
+          "text": "- [ ] 在真实桌面操作 Agent 详情、接管、取消、错误恢复与托盘；检查键盘及 125%/150% 缩放。HTML 原型或仅 CLI 结果不能替代桌面验收。**2026-12-15 桌面部分证据**：同一一次性用户下实测：Agent 页渲染「本机会话 0 个运行中 · 共 0 / 16 个会话」、Agent 网关「未确认」、Pi 配置接管卡显示 状态=未应用、已保存=否、基础 URL=`http://127.0.0.1:43921/v1`、模型/默认供应商/路由验证=未确认，并有 预览/应用/恢复 三个按钮；键盘 Ctrl+1/2/3 在 Agent、文档、设置之间切换成功；关闭主窗口后进程仍存活（任务栏按钮仍在、进程未退出）；**托盘图标与托盘面板交互未验证**。缩放：本机实际为 **125%**（`AppliedDPI=120`，物理 1920×1200、逻辑 1536×960），上述界面均在该缩放下渲染正常。**仍缺**：接管/取消/错误恢复的真实操作（需一次性用户内已安装 Pi）、托盘图标与面板交互、**150%** 缩放未测；文档区显示「此版本不包含隔离的原生阅读器」，故该调试构建不能用于阅读器桌面验收。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
