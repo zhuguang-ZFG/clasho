@@ -47,7 +47,7 @@
 
 | 覆盖对象 | 用例 | 证据形式 |
 |---|---|---|
-| 固定源与入口、Origin 头表、原生 IPC 标记头 | `only_the_published_reader_origin_and_entry_are_trusted`、`native_marker_headers_*` | 断言 + 变异（去掉判定后用例失败，已还原） |
+| 固定源与入口、Origin 头表、原生 IPC 标记头 | `tests::only_the_published_reader_origin_and_entry_are_trusted`、`file_ipc::tests::only_the_native_marker_header_is_admitted` | 断言 + 变异（去掉判定后用例失败，已还原） |
 | 协议资源允许清单 | `asset_responses_refuse_everything_outside_the_allowlist` | 403/405（`Allow: GET, HEAD`）/404 与安全头、CSP；变异验证 |
 | 打包资产正对照 | 同用例 `--features bundled-reader` | `assert!(!ASSETS.is_empty())` 后 GET 精确字节、HEAD 空 body |
 | 对外错误形态 | `failures_expose_only_the_documented_error_code` | 12 个变体只序列化 `{code}`，不含路径样 token |
