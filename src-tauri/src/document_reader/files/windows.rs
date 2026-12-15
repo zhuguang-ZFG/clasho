@@ -344,3 +344,60 @@ pub(super) fn verify(opened: &Opened) -> Result<(), FileError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> (tempfile::TempDir, Opened) {
+        let scratch = tempfile::Builder::new()
+            .prefix("clasho-reader-verify-")
+            .tempdir_in(dirs::data_local_dir().expect("Windows local application data"))
+            .expect("temporary local reader fixture");
+        let path = scratch.path().join(name);
+        std::fs::write(&path, b"%PDF-1.4\n%%EOF\n").expect("synthetic document");
+        let opened = open(&path, PickKind::Document).expect("local fixture opens");
+        (scratch, opened)
+    }
+
+    fn drifted(opened: &Opened) -> Opened {
+        Opened {
+            file: opened.file.try_clone().expect("clone the pinned handle"),
+            name: opened.name.clone(),
+            size: opened.size,
+            volume: opened.volume,
+            file_id: opened.file_id,
+            stamp: opened.stamp,
+        }
+    }
+
+    #[test]
+    fn verify_accepts_an_unchanged_snapshot() {
+        let (_scratch, opened) = fixture("stable.pdf");
+        assert_eq!(verify(&opened), Ok(()));
+    }
+
+    #[test]
+    fn verify_rejects_a_changed_file_identity() {
+        let (_scratch, opened) = fixture("identity.pdf");
+        let mut changed = drifted(&opened);
+        changed.file_id[0] ^= 0xff;
+        assert_eq!(verify(&changed), Err(FileError::FileUnreadable));
+    }
+
+    #[test]
+    fn verify_rejects_a_changed_size() {
+        let (_scratch, opened) = fixture("size.pdf");
+        let mut changed = drifted(&opened);
+        changed.size += 1;
+        assert_eq!(verify(&changed), Err(FileError::FileUnreadable));
+    }
+
+    #[test]
+    fn verify_rejects_a_changed_timestamp() {
+        let (_scratch, opened) = fixture("timestamp.pdf");
+        let mut changed = drifted(&opened);
+        changed.stamp[0] ^= 1;
+        assert_eq!(verify(&changed), Err(FileError::FileUnreadable));
+    }
+}

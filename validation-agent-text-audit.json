@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T03:36:37.988Z",
+  "generatedAt": "2026-12-15T04:44:30.042Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 31445,
+      "bytes": 31753,
       "lines": 190,
       "statements": [
         {
@@ -8903,7 +8903,7 @@
           "index": 70,
           "firstLine": 111,
           "lastLine": 111,
-          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 25/25 通过，夹具均为独立临时目录。",
+          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 29/29 通过，夹具均为独立临时目录。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -8921,7 +8921,7 @@
           "index": 72,
           "firstLine": 113,
           "lastLine": 113,
-          "text": "- [ ] 文件内容被外部替换的边界用例：选中后原句柄内容/身份变化（非属性变化）时定位读返回 `FileUnreadable` 并撤权。当前 `FILE_SHARE_READ` 使外部写入者被拒，正常路径无法构造该场景，未取得测试缝，保持 `unverified`。",
+          "text": "- [ ] 文件内容被外部替换的边界用例：选中后原句柄内容/身份变化（非属性变化）时定位读返回 `FileUnreadable` 并撤权。**部分已验（2026-12-15）**：`files::windows::tests` 四项直接证明 `verify()` 对身份（`FileId`）、大小与时间戳任一漂移都返回 `FileUnreadable`，且未漂移的正对照返回 `Ok`；反向验证把该比对改为 `false` 后三项全部失败，说明断言承重。**仍缺**：经真实句柄端到端诱导漂移——`FILE_SHARE_READ` 使同进程无法改动已固定文件，本条保持 `unverified`。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
