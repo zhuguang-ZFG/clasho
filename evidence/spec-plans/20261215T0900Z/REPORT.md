@@ -82,19 +82,19 @@ Pi 侧新增的 PTY 级证据：`agent_workbench::pty::tests::a_real_child_print
 ## 5. 可复跑命令
 
 ```bash
-# Rust（使用本机 rustup 工具链，需把 rustc 放进 PATH）
-cargo test --offline --lib agent_gateway
-cargo test --offline --lib pi_takeover
-cargo test --offline --lib workbench
-cargo test --offline --lib agent_workbench
-cargo test --locked --manifest-path Cargo.toml --lib document_reader
-cargo test --locked --manifest-path Cargo.toml --features bundled-reader --lib asset_responses
-cargo fmt --check
+# 全部命令都从仓库根执行：Cargo 清单在 src-tauri/Cargo.toml，仓库根没有 Cargo.toml。
+# Rust 使用本机 rustup 工具链，需把 rustc 放进 PATH。
+cargo test --offline --manifest-path src-tauri/Cargo.toml --lib agent_gateway
+cargo test --offline --manifest-path src-tauri/Cargo.toml --lib pi_takeover
+cargo test --offline --manifest-path src-tauri/Cargo.toml --lib workbench
+cargo test --offline --manifest-path src-tauri/Cargo.toml --lib agent_workbench
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib document_reader
+cargo test --locked --manifest-path src-tauri/Cargo.toml --features bundled-reader --lib asset_responses
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
 
 # 真实 Pi 1.10.0 集成矩阵。八条用例都带 #[ignore]，必须加 `-- --ignored`，否则全部被跳过。
-# 在 src-tauri/ 目录执行；`--test-threads=1` 用于避开四条 failure 用例固定绑定 127.0.0.1:43921 的冲突。
-cd src-tauri
-CLASHO_PI_CLI="$HOME/.pi/agent/bin/pi.cmd" cargo test --offline --lib installed_pi_cli_110_ -- --ignored --test-threads=1
+# `--test-threads=1` 用于避开四条 failure 用例固定绑定 127.0.0.1:43921 的端口冲突。
+CLASHO_PI_CLI="$HOME/.pi/agent/bin/pi.cmd" cargo test --offline --manifest-path src-tauri/Cargo.toml --lib installed_pi_cli_110_ -- --ignored --test-threads=1
 
 # 前端
 pnpm typecheck
