@@ -222,7 +222,17 @@ pub(crate) async fn reader_pick(
         files.check_capacity()?;
         native_dialog(webview.window(), kind).await?
     };
-    let Some(path) = path else {
+    accept_selection(files, path, kind).await
+}
+
+/// A cancelled picker yields no grant and opens nothing. Kept separate from the
+/// dialog so the cancel branch is reachable without a window.
+pub(super) async fn accept_selection(
+    files: Arc<Files>,
+    selection: Option<PathBuf>,
+    kind: PickKind,
+) -> Result<Option<files::FileGrant>, Failure> {
+    let Some(path) = selection else {
         return Ok(None);
     };
     Ok(Some(

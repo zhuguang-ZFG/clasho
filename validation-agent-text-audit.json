@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T01:46:09.296Z",
+  "generatedAt": "2026-12-15T03:19:17.549Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,7 +8274,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 30983,
+      "bytes": 31285,
       "lines": 190,
       "statements": [
         {
@@ -8930,7 +8930,7 @@
           "index": 73,
           "firstLine": 114,
           "lastLine": 114,
-          "text": "- [ ] 取消选择的边界用例：`reader_pick` 在原生对话框返回空路径时必须给出 `Ok(None)`、不建会话、不读字节，且预留槽位归还。当前 `native_dialog` 需要真实 Tauri 窗口，未取得无窗口测试缝，本条保持 `unverified`；不得以本地构造 `None` 的恒真断言冒充通过。",
+          "text": "- [x] 取消选择的边界用例：把对话框之后的选择交接抽成 `file_ipc::accept_selection(Arc<Files>, Option<PathBuf>, PickKind)`，`reader_pick` 原样调用，行为不变。`tests::a_cancelled_picker_yields_no_grant_and_leaves_every_slot_free` 断言 `Ok(None)`、`READ_CALLS` 不增、12 个槽位全部仍可开合；`tests::an_accepted_selection_opens_one_session_without_reading` 作为正对照证明该接缝确实会开会话。反向验证：把取消分支改成返回一个路径后该用例失败（`SourceNotLocal`），说明断言承重。`native_dialog` 本身仍需真实窗口，未做 GUI 级验证。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },

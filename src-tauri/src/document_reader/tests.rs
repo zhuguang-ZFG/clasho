@@ -6,8 +6,11 @@ use tauri::PhysicalSize;
 use uuid::Uuid;
 use windows::Win32::Foundation::{STG_E_REVERTED, S_OK};
 
+use std::sync::Arc;
+
 use super::{
-    files::{self, FileError, Files},
+    file_ipc::accept_selection,
+    files::{self, FileError, Files, PickKind},
     stream, ReaderArea, Reason,
 };
 
@@ -283,4 +286,61 @@ async fn queued_read_deadline_does_not_release_an_in_flight_response() {
         .unwrap()
         .while_open(|bytes| assert_eq!(bytes, b"P"))
         .unwrap();
+}
+
+/// The picker's cancel outcome is `Ok(None)`: no grant, no session, no bytes.
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn a_cancelled_picker_yields_no_grant_and_leaves_every_slot_free() {
+    let scratch = local_scratch();
+    let path = scratch.path().join("after-cancel.pdf");
+    fs::write(&path, pdf("after cancel")).unwrap();
+    let files = Arc::new(Files::default());
+    let before = files::READ_CALLS.load(std::sync::atomic::Ordering::SeqCst);
+    let cancelled = match accept_selection(Arc::clone(&files), None, PickKind::Document).await {
+        Ok(None) => true,
+        Ok(Some(_)) => panic!("a cancelled picker must not yield a grant"),
+        Err(failure) => panic!("cancellation must stay Ok(None), got {:?}", failure.code),
+    };
+    assert!(cancelled);
+    assert_eq!(
+        files::READ_CALLS.load(std::sync::atomic::Ordering::SeqCst),
+        before
+    );
+    // Nothing was reserved: all twelve slots still open and close cleanly.
+    let ids: Vec<_> = (0..12).map(|_| open(&files, &path)).collect();
+    for id in ids {
+        files.close(id).await.unwrap();
+    }
+    assert_eq!(
+        files::READ_CALLS.load(std::sync::atomic::Ordering::SeqCst),
+        before
+    );
+}
+
+/// An accepted local selection opens exactly one session and reads no bytes.
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn an_accepted_selection_opens_one_session_without_reading() {
+    let scratch = local_scratch();
+    let path = scratch.path().join("accepted.pdf");
+    let document = pdf("accepted");
+    fs::write(&path, &document).unwrap();
+    let files = Arc::new(Files::default());
+    let before = files::READ_CALLS.load(std::sync::atomic::Ordering::SeqCst);
+    let granted = accept_selection(Arc::clone(&files), Some(path), PickKind::Document)
+        .await
+        .map(|grant| grant.map(|g| serde_json::to_value(g).unwrap()));
+    let granted = match granted {
+        Ok(Some(grant)) => grant,
+        Ok(None) => panic!("acceptance must yield one grant"),
+        Err(failure) => panic!("a local document must be accepted: {:?}", failure.code),
+    };
+    assert_eq!(granted["byteLength"].as_u64(), Some(document.len() as u64));
+    assert_eq!(
+        files::READ_CALLS.load(std::sync::atomic::Ordering::SeqCst),
+        before
+    );
+    let id = Uuid::parse_str(granted["sessionId"].as_str().unwrap()).unwrap();
+    files.close(id).await.unwrap();
 }
