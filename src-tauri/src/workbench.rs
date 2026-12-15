@@ -113,7 +113,7 @@ const READER_BUNDLED: bool = crate::document_reader::BUNDLED;
 #[cfg(not(target_os = "windows"))]
 const READER_BUNDLED: bool = false;
 
-static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
+pub(crate) static SNAPSHOT: LazyLock<WorkbenchSnapshot> = LazyLock::new(|| {
     let captured_at = Utc::now();
     let channel = match option_env!("CLASHO_BUILD_CHANNEL") {
         Some("preview") => "preview",
