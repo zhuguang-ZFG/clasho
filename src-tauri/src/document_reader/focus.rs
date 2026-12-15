@@ -64,14 +64,27 @@ pub(super) fn install(
             args.KeyEventKind(&mut kind)?;
             let mut key = 0;
             args.VirtualKey(&mut key)?;
-            if !is_unmodified_f6_keydown(
-                kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
-                key == u32::from(VK_F6.0),
+            let modifiers = (
                 GetKeyState(i32::from(VK_CONTROL.0)) < 0,
                 GetKeyState(i32::from(VK_MENU.0)) < 0,
                 GetKeyState(i32::from(VK_LWIN.0)) < 0,
                 GetKeyState(i32::from(VK_RWIN.0)) < 0,
-            ) || !has_focus(&focused, parent)
+            );
+            let accepted = is_unmodified_f6_keydown(
+                kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+                key == u32::from(VK_F6.0),
+                modifiers.0,
+                modifiers.1,
+                modifiers.2,
+                modifiers.3,
+            );
+            log::info!(
+                "[reader-focus] source={source_label} kind={kind:?} vk={key} accepted={accepted} focused={} picker_open={} fg_is_parent={} mods={modifiers:?}",
+                focused.load(Relaxed),
+                file_ipc::picker_is_open(),
+                GetForegroundWindow() == HWND(parent as *mut _)
+            );
+            if !accepted || !has_focus(&focused, parent)
             {
                 return Ok(());
             }
@@ -98,6 +111,7 @@ pub(super) fn install(
                                 post(&handle, move |app| {
                                     if !has_focus(&focused, parent) || !still_current(app, source_mount, id, &target) { return; }
                                     let Some(view) = app.get_webview(&target) else { return; };
+                                    log::info!("[reader-focus] transferring {source} -> {target}");
                                     if let Err(error) = view.set_focus().and_then(|()| {
                                         if target == LABEL {
                                             view.eval(r#"document.querySelector('[data-workbench-section="documents"][aria-current="page"]')?.focus()"#)
