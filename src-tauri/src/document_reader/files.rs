@@ -480,3 +480,51 @@ pub(super) async fn identity(
         byte_length: size,
     })
 }
+
+#[cfg(test)]
+mod close_tests {
+    use super::*;
+
+    fn lease_scratch() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("clasho-reader-lease-")
+            .tempdir_in(dirs::data_local_dir().expect("Windows local application data"))
+            .expect("temporary local reader fixture")
+    }
+
+    /// Spec §7.3: a close that cannot drain an in-flight lease reports
+    /// `released: false`, and a retry after the lease drops releases the file so
+    /// it can be renamed immediately.
+    #[tokio::test]
+    #[serial_test::serial(reader_sessions)]
+    async fn close_reports_unreleased_while_a_lease_is_held_then_releases_on_retry() {
+        const ERROR_SHARING_VIOLATION: i32 = 32;
+
+        let scratch = lease_scratch();
+        let path = scratch.path().join("leased.pdf");
+        std::fs::write(&path, b"%PDF-1.4\n%%EOF\n").unwrap();
+        let files = Files::default();
+        let grant = files.open(&path).expect("local fixture opens");
+        let id = grant.session_id;
+        let session = files.session(id).expect("session is live");
+
+        let lease = session.lease().expect("take an in-flight lease");
+        let first = files.close(id).await.expect("close while leased");
+        assert!(first.revoked);
+        assert!(!first.released, "a live lease keeps the handle open");
+
+        // Still pinned: the file cannot be renamed until the lease is gone.
+        let renamed = scratch.path().join("leased-renamed.pdf");
+        assert_eq!(
+            std::fs::rename(&path, &renamed).unwrap_err().raw_os_error(),
+            Some(ERROR_SHARING_VIOLATION)
+        );
+
+        drop(lease);
+        let second = files.close(id).await.expect("retry after drain");
+        assert!(second.revoked);
+        assert!(second.released, "draining the lease releases the file");
+
+        std::fs::rename(&path, &renamed).expect("released file renames immediately");
+    }
+}

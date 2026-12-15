@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T05:29:49.180Z",
+  "generatedAt": "2026-12-15T05:44:12.753Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8274,8 +8274,8 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-      "bytes": 34678,
-      "lines": 191,
+      "bytes": 35275,
+      "lines": 192,
       "statements": [
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
@@ -8903,7 +8903,7 @@
           "index": 70,
           "firstLine": 111,
           "lastLine": 111,
-          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 32/32 通过，夹具均为独立临时目录。",
+          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 33/33 通过，夹具均为独立临时目录。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -8948,7 +8948,7 @@
           "index": 75,
           "firstLine": 116,
           "lastLine": 116,
-          "text": "- [x] 验证取消与释放（撤销机制部分，不含销毁钩子本身）：撤销标记先于清理，不再接受后续请求；在途读完成后不向已关闭会话交付结果。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib document_reader::tests`；预期全部指定用例通过，且打开只读原文件、关闭后能独立重新打开或替换。**2026-12-15 实测**：该命令 16/16 通过（`document_reader` 全模块 32/32）。逐条对应：撤销标志与逐会话撤销同在 `entries` 锁内完成，期间无法插入新的 `open_as`/`session`，故「不再接受后续请求」是原子保证；`tests::revoking_the_generation_releases_every_open_session_without_a_close` 在三个会话全开、一次 `close` 都不调的前提下 `revoke()`，断言 `drained()` 为真、三个会话均 `SessionClosed`、且新选择被拒——反向验证只撤销一个会话时该用例失败（「every slot returns on revoke alone」）。在途结果不交付由 `response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 与 `queued_read_deadline_does_not_release_an_in_flight_response` 覆盖。关闭后可独立重开或替换由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖（打开期间重命名报 Win32 32，关闭后重命名成功、重开得到新会话）。",
+          "text": "- [x] 验证取消与释放（撤销机制部分，不含销毁钩子本身）：撤销标记先于清理，不再接受后续请求；在途读完成后不向已关闭会话交付结果。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib document_reader::tests`；预期全部指定用例通过，且打开只读原文件、关闭后能独立重新打开或替换。**2026-12-15 实测**：该命令 16/16 通过（`document_reader` 全模块 33/33）。逐条对应：撤销标志与逐会话撤销同在 `entries` 锁内完成，期间无法插入新的 `open_as`/`session`，故「不再接受后续请求」是原子保证；`tests::revoking_the_generation_releases_every_open_session_without_a_close` 在三个会话全开、一次 `close` 都不调的前提下 `revoke()`，断言 `drained()` 为真、三个会话均 `SessionClosed`、且新选择被拒——反向验证只撤销一个会话时该用例失败（「every slot returns on revoke alone」）。在途结果不交付由 `response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 与 `queued_read_deadline_does_not_release_an_in_flight_response` 覆盖。关闭后可独立重开或替换由 `positioned_reads_stay_on_the_selected_object_and_generation` 覆盖（打开期间重命名报 Win32 32，关闭后重命名成功、重开得到新会话）。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -8957,25 +8957,25 @@
           "index": 76,
           "firstLine": 117,
           "lastLine": 117,
-          "text": "- [ ] 阅读页销毁／退出钩子确实触发整代撤销：需证明窗口 `Destroyed` 与卸载 `Phase::Destroying` 两条路径真的调用 `files.revoke()`，不依赖前端最后一次 `close`。**2026-12-15 部分已验**：把两条处理逻辑从 `AppHandle` 里抽成纯函数——`.on_event` 的 `Destroyed` 分支现直接调用 `handle_window_destroyed(&Store)`，`revoke_current` 改为调用 `revoke_binding(&Store)`；`tests::window_destroyed_revokes_every_open_session_and_clears_the_binding` 与 `tests::unmount_marks_destroying_and_revokes_every_open_session` 各自构造带两个已开会话的 `Binding`，断言全部会话变为 `SessionClosed`、绑定被清除、阶段变为 `Destroying`——反向验证把 `handle_window_destroyed` 里的 `files.revoke()` 去掉后该用例失败（`left: None, right: Some(SessionClosed)`）。**仍缺**：Tauri 是否真的把 `RunEvent::WindowEvent{Destroyed}`（`label == LABEL`）投递进插件闭包，以及 `release_for_window`／`main_page_load` 触发 `revoke_current` 的运行时路径——需要真实窗口／AppHandle，无窗口测试缝，本条保持 `unverified`。",
+          "text": "- [x] 在途读未排空时关闭回执 `released: false`，排空后重试成功：`files::close_tests::close_reports_unreleased_while_a_lease_is_held_then_releases_on_retry` 先持 `session.lease()` 再 `close(id)`，断言回执 `revoked:true, released:false` 且文件仍被钉住（重命名报 Win32 32）；释放租约后重试 `close` 得到 `revoked:true, released:true`，随即重命名成功。反向验证：把 `released` 改成恒 `true` 后该用例失败（`assert!(!first.released)`）。界面不得显示「已关闭」的文案表现未在 UI 上验，保持 `unverified`。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 77,
-          "firstLine": 119,
-          "lastLine": 119,
-          "text": "## 任务 3：接入现有阅读交互",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "firstLine": 118,
+          "lastLine": 118,
+          "text": "- [ ] 阅读页销毁／退出钩子确实触发整代撤销：需证明窗口 `Destroyed` 与卸载 `Phase::Destroying` 两条路径真的调用 `files.revoke()`，不依赖前端最后一次 `close`。**2026-12-15 部分已验**：把两条处理逻辑从 `AppHandle` 里抽成纯函数——`.on_event` 的 `Destroyed` 分支现直接调用 `handle_window_destroyed(&Store)`，`revoke_current` 改为调用 `revoke_binding(&Store)`；`tests::window_destroyed_revokes_every_open_session_and_clears_the_binding` 与 `tests::unmount_marks_destroying_and_revokes_every_open_session` 各自构造带两个已开会话的 `Binding`，断言全部会话变为 `SessionClosed`、绑定被清除、阶段变为 `Destroying`——反向验证把 `handle_window_destroyed` 里的 `files.revoke()` 去掉后该用例失败（`left: None, right: Some(SessionClosed)`）。**仍缺**：Tauri 是否真的把 `RunEvent::WindowEvent{Destroyed}`（`label == LABEL`）投递进插件闭包，以及 `release_for_window`／`main_page_load` 触发 `revoke_current` 的运行时路径——需要真实窗口／AppHandle，无窗口测试缝，本条保持 `unverified`。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 78,
-          "firstLine": 121,
-          "lastLine": 121,
-          "text": "- [ ] 按[工作台跨 WebView 焦点契约](../specs/2026-12-06-clasho-workbench.md#81-跨-webview-键盘焦点)接入原生 F6/Shift+F6 交接；不扩大阅读器命令权限。用键盘从搜索框、工具栏、空页返回主导航再进入，确认会话保留；切到其他页才销毁，模态关闭和旧代际回调不抢焦点。",
+          "firstLine": 120,
+          "lastLine": 120,
+          "text": "## 任务 3：接入现有阅读交互",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8984,7 +8984,7 @@
           "index": 79,
           "firstLine": 122,
           "lastLine": 122,
-          "text": "- [ ] 保留 `file-source.js` 的浏览器／桌面输入边界，在 `app.js`、`pdf-session.js` 与阅读样式接入经 Z0 核验的 Zotero Reader 适配；不再限制为仅改旧工具栏。统一文件标签、目录、缩略图、搜索与密码交互，Markdown 仍走自身渲染器。桌面以原生选择／拖放回执创建标签，密码只留会话；浏览器演示不获得桌面持久化权限，也不被记为 R 门槛通过。",
+          "text": "- [ ] 按[工作台跨 WebView 焦点契约](../specs/2026-12-06-clasho-workbench.md#81-跨-webview-键盘焦点)接入原生 F6/Shift+F6 交接；不扩大阅读器命令权限。用键盘从搜索框、工具栏、空页返回主导航再进入，确认会话保留；切到其他页才销毁，模态关闭和旧代际回调不抢焦点。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -8993,52 +8993,52 @@
           "index": 80,
           "firstLine": 123,
           "lastLine": 123,
-          "text": "- [ ] `ReaderPane.tsx` 在「文档」激活时按内容区和 DPI 布局挂载阅读器，正常离页先完成精读保存握手，再销毁并撤销文件会话；再进入可管理已保存笔记，原文件须重新选择后恢复位置，不自动重新取得授权。窗口内多个文件仍用同一阅读器的标签。保持光标焦点、窄窗导航及目录抽屉，关闭后迟到的渲染、缩略图或身份结果不得复活标签。渲染器只在打开文档后加载；桌面读取失败的报告不得掩盖其他已打开文件的状态。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "text": "- [ ] 保留 `file-source.js` 的浏览器／桌面输入边界，在 `app.js`、`pdf-session.js` 与阅读样式接入经 Z0 核验的 Zotero Reader 适配；不再限制为仅改旧工具栏。统一文件标签、目录、缩略图、搜索与密码交互，Markdown 仍走自身渲染器。桌面以原生选择／拖放回执创建标签，密码只留会话；浏览器演示不获得桌面持久化权限，也不被记为 R 门槛通过。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 81,
           "firstLine": 124,
           "lastLine": 124,
-          "text": "- [ ] 运行 `npm --prefix modules/document-reader run build` 和底座 `pnpm typecheck`（**2026-12-15 复跑通过**：build 输出「Verified 217 packaged reader assets and 7 dependency licenses」，模块测试 9/9，`pnpm typecheck` exit 0），再以实际页面分别验证浏览器预览及 Windows 阅读页。检查冷打开、第二个标签、中文搜索、目录与缩略图跳页、缩放、锁定 PDF 错密/正确/取消、扫描件、损坏文件、拖放和清空历史。同版恢复，换内容不复用；关闭长文档时从另一标签正常继续。单独记录浏览器与 Windows 结果。",
+          "text": "- [ ] `ReaderPane.tsx` 在「文档」激活时按内容区和 DPI 布局挂载阅读器，正常离页先完成精读保存握手，再销毁并撤销文件会话；再进入可管理已保存笔记，原文件须重新选择后恢复位置，不自动重新取得授权。窗口内多个文件仍用同一阅读器的标签。保持光标焦点、窄窗导航及目录抽屉，关闭后迟到的渲染、缩略图或身份结果不得复活标签。渲染器只在打开文档后加载；桌面读取失败的报告不得掩盖其他已打开文件的状态。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 82,
-          "firstLine": 126,
-          "lastLine": 126,
+          "firstLine": 125,
+          "lastLine": 125,
+          "text": "- [ ] 运行 `npm --prefix modules/document-reader run build` 和底座 `pnpm typecheck`（**2026-12-15 复跑通过**：build 输出「Verified 217 packaged reader assets and 7 dependency licenses」，模块测试 9/9，`pnpm typecheck` exit 0），再以实际页面分别验证浏览器预览及 Windows 阅读页。检查冷打开、第二个标签、中文搜索、目录与缩略图跳页、缩放、锁定 PDF 错密/正确/取消、扫描件、损坏文件、拖放和清空历史。同版恢复，换内容不复用；关闭长文档时从另一标签正常继续。单独记录浏览器与 Windows 结果。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+          "index": 83,
+          "firstLine": 127,
+          "lastLine": 127,
           "text": "## 任务 4：离线包与发行门槛",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-          "index": 83,
-          "firstLine": 128,
-          "lastLine": 128,
+          "index": 84,
+          "firstLine": 129,
+          "lastLine": 129,
           "text": "- [ ] 把通过 Z0、任务 5–6 及任务 7 包前检查的锁定精读构建放入同一 Convia 候选包；打包前验证 staging 完整、无 PDF 脚本运行资源，记录 Zotero Reader、其 PDF 引擎／子模块和其他实际随包资源版本、摘要、许可证与对应源码。用底座 `pnpm build` 构建候选，在独立 Windows 环境无 Node/npm、Vite 或测试数据目录依赖地运行；不靠安装独立阅读器使测试通过。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-          "index": 84,
-          "firstLine": 129,
-          "lastLine": 129,
-          "text": "- [ ] 在隔离 Windows 候选中停用三个后台模块并断外网，打开带中文文本、目录、扫描、加密、损坏及跨组缩略图的真实 PDF。记录实际图像、键盘交互和资源加载；对允许的内部请求与受控外连计数分别取证，确认无外连、无意外启动后台。验证 125% / 150% Windows 缩放、关闭最后一份文件后 worker 和原生句柄释放、退出重开后的历史行为。实际签名和安装验收仍按核心发行规范记录，不以免安装调试包代替。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
-        },
-        {
-          "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 85,
           "firstLine": 130,
           "lastLine": 130,
-          "text": "- [ ] 使用相同机器、文档和缓存条件，先固定对照样本和阈值，再比较 SumatraPDF 的首次可读页、长文档翻页和私有工作集峰值。默认不改变文件关联；仅当用户必需的功能均通过对照时才可声明替代，否则只声明已经验证的只读 PDF 范围。",
+          "text": "- [ ] 在隔离 Windows 候选中停用三个后台模块并断外网，打开带中文文本、目录、扫描、加密、损坏及跨组缩略图的真实 PDF。记录实际图像、键盘交互和资源加载；对允许的内部请求与受控外连计数分别取证，确认无外连、无意外启动后台。验证 125% / 150% Windows 缩放、关闭最后一份文件后 worker 和原生句柄释放、退出重开后的历史行为。实际签名和安装验收仍按核心发行规范记录，不以免安装调试包代替。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9047,43 +9047,43 @@
           "index": 86,
           "firstLine": 131,
           "lastLine": 131,
-          "text": "- [ ] 在最终改动后运行 `task_verify run`，分别记录配置检查通过、失败与未验证；新增断言需经审查再进入基线。汇总候选哈希、Windows / WebView2 版本及各场景结果。未完成真实桌面权限和离线包验证时，不放行「内置阅读器」声明；不影响核心阶段 0 或芯舟开发。",
+          "text": "- [ ] 使用相同机器、文档和缓存条件，先固定对照样本和阈值，再比较 SumatraPDF 的首次可读页、长文档翻页和私有工作集峰值。默认不改变文件关联；仅当用户必需的功能均通过对照时才可声明替代，否则只声明已经验证的只读 PDF 范围。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 87,
-          "firstLine": 133,
-          "lastLine": 133,
-          "text": "## 任务 5：本地精读存储与受限原生接口（R2–R4）",
+          "firstLine": 132,
+          "lastLine": 132,
+          "text": "- [ ] 在最终改动后运行 `task_verify run`，分别记录配置检查通过、失败与未验证；新增断言需经审查再进入基线。汇总候选哈希、Windows / WebView2 版本及各场景结果。未完成真实桌面权限和离线包验证时，不放行「内置阅读器」声明；不影响核心阶段 0 或芯舟开发。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 88,
-          "firstLine": 135,
-          "lastLine": 135,
+          "firstLine": 134,
+          "lastLine": 134,
+          "text": "## 任务 5：本地精读存储与受限原生接口（R2–R4）",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+          "index": 89,
+          "firstLine": 136,
+          "lastLine": 136,
           "text": "建议实现归属：在现有 `src-tauri/src/document_reader/` 内增加独立精读存储／命令职责；契约以原生规格 §5 为准，不在本次规格修订创建代码、依赖或数据库。现有四文件命令不得获得写原文档能力。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
-          "index": 89,
-          "firstLine": 137,
-          "lastLine": 137,
-          "text": "- [ ] 先登记受审测试：用户私有域、结构校验、内容绑定与跨文档拒绝、同 mutationId 去重、revision 冲突、写前／提交后回执前中断。覆盖最后一条被并发删除且源文件缺失时，按文档查询空列表仍返回元信息／revision，保留草稿并经确认恢复编辑；整文档已删除不得静默重建。固定“源 PDF 前后摘要相同”和已确认记录不丢的断言；测试发现数量为零须失败，未配置操作员检查则记未验证。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
-        },
-        {
-          "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 90,
           "firstLine": 138,
           "lastLine": 138,
-          "text": "- [ ] 实现 documents／entries／mutations 的原子存储与一致快照；明确结构版本与迁移，目录 ACL 拒绝、磁盘满和损坏不能触发清库。移植数据库方案和依赖前核对项目现有持久化能力，不引入 Zotero 整库。",
+          "text": "- [ ] 先登记受审测试：用户私有域、结构校验、内容绑定与跨文档拒绝、同 mutationId 去重、revision 冲突、写前／提交后回执前中断。覆盖最后一条被并发删除且源文件缺失时，按文档查询空列表仍返回元信息／revision，保留草稿并经确认恢复编辑；整文档已删除不得静默重建。固定“源 PDF 前后摘要相同”和已确认记录不丢的断言；测试发现数量为零须失败，未配置操作员检查则记未验证。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9092,7 +9092,7 @@
           "index": 91,
           "firstLine": 139,
           "lastLine": 139,
-          "text": "- [ ] 实现 `attach/list/mutate/receipt/locate/rename` 和有限载荷校验，全部来自 §5.2 明列命令；由授权文件句柄计算内容版本，普通阅读不建记录，未授权不能创建锚点；同内容移动／副本再次显式选择可关联，版本不符零覆盖。",
+          "text": "- [ ] 实现 documents／entries／mutations 的原子存储与一致快照；明确结构版本与迁移，目录 ACL 拒绝、磁盘满和损坏不能触发清库。移植数据库方案和依赖前核对项目现有持久化能力，不引入 Zotero 整库。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9101,7 +9101,7 @@
           "index": 92,
           "firstLine": 140,
           "lastLine": 140,
-          "text": "- [ ] 实现受限导出与整文档删除确认；原生选择本机目标、拒绝源文件／链接／路径替换，原子输出 Markdown／JSON。取消零写入，导出失败保留已有目标；不通过浏览器下载或通用文件权限实现。",
+          "text": "- [ ] 实现 `attach/list/mutate/receipt/locate/rename` 和有限载荷校验，全部来自 §5.2 明列命令；由授权文件句柄计算内容版本，普通阅读不建记录，未授权不能创建锚点；同内容移动／副本再次显式选择可关联，版本不符零覆盖。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9110,34 +9110,34 @@
           "index": 93,
           "firstLine": 141,
           "lastLine": 141,
-          "text": "- [ ] 区分位置历史和精读数据；清历史不删笔记，删除高亮不删笔记内来源快照；删除整文档不删 PDF。加密文件摘录提示、私有恢复快照与诊断排除可验证。",
+          "text": "- [ ] 实现受限导出与整文档删除确认；原生选择本机目标、拒绝源文件／链接／路径替换，原子输出 Markdown／JSON。取消零写入，导出失败保留已有目标；不通过浏览器下载或通用文件权限实现。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 94,
-          "firstLine": 143,
-          "lastLine": 143,
-          "text": "## 任务 6：Zotero 交互、笔记与摘录管理（R1、R2）",
+          "firstLine": 142,
+          "lastLine": 142,
+          "text": "- [ ] 区分位置历史和精读数据；清历史不删笔记，删除高亮不删笔记内来源快照；删除整文档不删 PDF。加密文件摘录提示、私有恢复快照与诊断排除可验证。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 95,
-          "firstLine": 145,
-          "lastLine": 145,
-          "text": "实现归属为现有 `modules/document-reader/` 的阅读器宿主与受审上游资源；`ReaderPane.tsx`／`Workbench.tsx` 仅调整挂载与保存阻断，不持有正文。上游回调到 §5.2 命令的映射在适配器内，不透传任意 callback 参数到原生。",
+          "firstLine": 144,
+          "lastLine": 144,
+          "text": "## 任务 6：Zotero 交互、笔记与摘录管理（R1、R2）",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 96,
-          "firstLine": 147,
-          "lastLine": 147,
-          "text": "- [ ] 接入选区高亮、颜色、评论编辑／删除和只读来源批注；中文、多页选区、旋转／缩放后锚点正确。扫描件允许页级笔记但不伪造文字摘录，未知上游批注类型不自动写入本地模型。",
+          "firstLine": 146,
+          "lastLine": 146,
+          "text": "实现归属为现有 `modules/document-reader/` 的阅读器宿主与受审上游资源；`ReaderPane.tsx`／`Workbench.tsx` 仅调整挂载与保存阻断，不持有正文。上游回调到 §5.2 命令的映射在适配器内，不透传任意 callback 参数到原生。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9146,7 +9146,7 @@
           "index": 97,
           "firstLine": 148,
           "lastLine": 148,
-          "text": "- [ ] 实现文档笔记及「添加到笔记」，保留引文与页码的来源快照；同文档多摘录可组合，正文仅作安全 Markdown。实现「我的摘录」的文档／颜色／标签筛选、搜索、排序、分页及选定范围导出。",
+          "text": "- [ ] 接入选区高亮、颜色、评论编辑／删除和只读来源批注；中文、多页选区、旋转／缩放后锚点正确。扫描件允许页级笔记但不伪造文字摘录，未知上游批注类型不自动写入本地模型。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9155,7 +9155,7 @@
           "index": 98,
           "firstLine": 149,
           "lastLine": 149,
-          "text": "- [ ] 实现回原文：有匹配的当前授权会话直接定位，没有则显式重新选择，版本不符或锚点失效明确拒绝。源文件缺失时已保存笔记仍可管理，不自动扫描磁盘或记住路径重开。",
+          "text": "- [ ] 实现文档笔记及「添加到笔记」，保留引文与页码的来源快照；同文档多摘录可组合，正文仅作安全 Markdown。实现「我的摘录」的文档／颜色／标签筛选、搜索、排序、分页及选定范围导出。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9164,7 +9164,7 @@
           "index": 99,
           "firstLine": 150,
           "lastLine": 150,
-          "text": "- [ ] 保存适配等待原生事务回执才向上游确认；保存／删除失败保留草稿或恢复已保存视图，不让上游乐观状态冒充持久化。回执未知按原 ID 查询，两个标签编辑同记录时冲突可见，不静默覆盖。",
+          "text": "- [ ] 实现回原文：有匹配的当前授权会话直接定位，没有则显式重新选择，版本不符或锚点失效明确拒绝。源文件缺失时已保存笔记仍可管理，不自动扫描磁盘或记住路径重开。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9173,7 +9173,7 @@
           "index": 100,
           "firstLine": 151,
           "lastLine": 151,
-          "text": "- [ ] 单标签关闭先在阅读器处理该标签草稿并核对回执，再调用 `reader_close`；失败或取消保留会话，断言撤销发生在保存边界之后。宿主离页／轻量模式／正常退出另接原生保存握手，失败留在文档页，确认放弃仅作用未提交草稿；窗口强制销毁仍释放句柄，重启核对所有已确认记录。主工作台只收到脱敏状态，不扩大正文访问。",
+          "text": "- [ ] 保存适配等待原生事务回执才向上游确认；保存／删除失败保留草稿或恢复已保存视图，不让上游乐观状态冒充持久化。回执未知按原 ID 查询，两个标签编辑同记录时冲突可见，不静默覆盖。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9182,25 +9182,25 @@
           "index": 101,
           "firstLine": 152,
           "lastLine": 152,
-          "text": "- [ ] 窄窗、125%／150%、高对比度与键盘路径完成同一流程，笔记编辑不触发正文翻页；F6 往返导航不丢草稿。保留 Markdown 搜索／图片授权／历史与 PDF 基础阅读回归。",
+          "text": "- [ ] 单标签关闭先在阅读器处理该标签草稿并核对回执，再调用 `reader_close`；失败或取消保留会话，断言撤销发生在保存边界之后。宿主离页／轻量模式／正常退出另接原生保存握手，失败留在文档页，确认放弃仅作用未提交草稿；窗口强制销毁仍释放句柄，重启核对所有已确认记录。主工作台只收到脱敏状态，不扩大正文访问。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 102,
-          "firstLine": 154,
-          "lastLine": 154,
-          "text": "## 任务 7：新候选故障、隐私与回归证据（P1–P6、R1–R5）",
+          "firstLine": 153,
+          "lastLine": 153,
+          "text": "- [ ] 窄窗、125%／150%、高对比度与键盘路径完成同一流程，笔记编辑不触发正文翻页；F6 往返导航不丢草稿。保留 Markdown 搜索／图片授权／历史与 PDF 基础阅读回归。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 103,
-          "firstLine": 156,
-          "lastLine": 156,
-          "text": "- [ ] 逐项将原生 §5.6、§7、§8.3 与工作台 §11.1 映射到受审用例；记录正常和负对照数量、候选摘要与失败日志，不只写“回归通过”。",
+          "firstLine": 155,
+          "lastLine": 155,
+          "text": "## 任务 7：新候选故障、隐私与回归证据（P1–P6、R1–R5）",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9209,25 +9209,25 @@
           "index": 104,
           "firstLine": 157,
           "lastLine": 157,
-          "text": "- [ ] 新增每个精读命令的错源／主工作台／旧代际拒绝计数，以及正文不进主工作台、日志／支持包／通用导出的观测；恶意笔记 HTML、外链和导出路径边界均有负对照，源文件零写入。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "text": "- [ ] 逐项将原生 §5.6、§7、§8.3 与工作台 §11.1 映射到受审用例；记录正常和负对照数量、候选摘要与失败日志，不只写“回归通过”。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 105,
           "firstLine": 158,
           "lastLine": 158,
-          "text": "- [ ] 在隔离 Windows 候选运行保存失败、进程中断、回执丢失、并发 revision、内容变更、缺失文件、迁移失败、导出取消／失败和批注删除等 R1–R4 场景，未授权环境不转到生产数据重试。",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "text": "- [ ] 新增每个精读命令的错源／主工作台／旧代际拒绝计数，以及正文不进主工作台、日志／支持包／通用导出的观测；恶意笔记 HTML、外链和导出路径边界均有负对照，源文件零写入。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 106,
           "firstLine": 159,
           "lastLine": 159,
-          "text": "- [ ] 固定大量批注与笔记样本及阈值后，记录搜索／保存／回跳响应和全部相关进程内存；保留基础阅读对照。许可、权限或资源变化使旧候选受影响用例失效，必须以新候选重跑 P/R 与 Markdown 回归。",
+          "text": "- [ ] 在隔离 Windows 候选运行保存失败、进程中断、回执丢失、并发 revision、内容变更、缺失文件、迁移失败、导出取消／失败和批注删除等 R1–R4 场景，未授权环境不转到生产数据重试。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9236,34 +9236,34 @@
           "index": 107,
           "firstLine": 160,
           "lastLine": 160,
-          "text": "- [ ] 任务 4 完成后在 `evidence/desktop-reader/product/DEEP-READING/<run-id>/` 记录真实包内 P1–P6、R1–R5 结果；`task_verify` 缺入口／未覆盖仍记未验证，不自造绿色门槛。全部必要项通过前不宣称精读已交付。",
+          "text": "- [ ] 固定大量批注与笔记样本及阈值后，记录搜索／保存／回跳响应和全部相关进程内存；保留基础阅读对照。许可、权限或资源变化使旧候选受影响用例失效，必须以新候选重跑 P/R 与 Markdown 回归。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 108,
-          "firstLine": 162,
-          "lastLine": 162,
-          "text": "## 2026-12-08 执行记录：阅读体验与实际桌面回归（历史基线）",
+          "firstLine": 161,
+          "lastLine": 161,
+          "text": "- [ ] 任务 4 完成后在 `evidence/desktop-reader/product/DEEP-READING/<run-id>/` 记录真实包内 P1–P6、R1–R5 结果；`task_verify` 缺入口／未覆盖仍记未验证，不自造绿色门槛。全部必要项通过前不宣称精读已交付。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 109,
-          "firstLine": 164,
-          "lastLine": 164,
-          "text": "权威历史证据：`READING-UX` 跑次 `20261208` 的报告与身份清单（本地证据树 `evidence/desktop-reader/product/READING-UX/20261208/`）；该跑次不随公开源码树发布，因此不在此处提供链接。当前候选基于 `aa7c6c1e` 加未提交改动，不把 HEAD 单独当作候选身份。",
+          "firstLine": 163,
+          "lastLine": 163,
+          "text": "## 2026-12-08 执行记录：阅读体验与实际桌面回归（历史基线）",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 110,
-          "firstLine": 166,
-          "lastLine": 166,
-          "text": "- [x] 连续阅读默认启用，保留单页模式；缩放按钮、适合宽度／页面、窗口重排、旋转和阅读区快捷键已实现。",
+          "firstLine": 165,
+          "lastLine": 165,
+          "text": "权威历史证据：`READING-UX` 跑次 `20261208` 的报告与身份清单（本地证据树 `evidence/desktop-reader/product/READING-UX/20261208/`）；该跑次不随公开源码树发布，因此不在此处提供链接。当前候选基于 `aa7c6c1e` 加未提交改动，不把 HEAD 单独当作候选身份。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9272,7 +9272,7 @@
           "index": 111,
           "firstLine": 167,
           "lastLine": 167,
-          "text": "- [x] 折叠目录、当前页缩略图分组、窄窗抽屉、搜索清除／Escape、损坏文件重新选择入口已实现。",
+          "text": "- [x] 连续阅读默认启用，保留单页模式；缩放按钮、适合宽度／页面、窗口重排、旋转和阅读区快捷键已实现。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9281,7 +9281,7 @@
           "index": 112,
           "firstLine": 168,
           "lastLine": 168,
-          "text": "- [x] 工作台去除重复标题和外围留白；在 Windows 125% 下实测阅读区与子阅读页均为 `1056 × 646` CSS 像素。",
+          "text": "- [x] 折叠目录、当前页缩略图分组、窄窗抽屉、搜索清除／Escape、损坏文件重新选择入口已实现。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9290,7 +9290,7 @@
           "index": 113,
           "firstLine": 169,
           "lastLine": 169,
-          "text": "- [x] 修复页码编辑被异步渲染覆盖、旋转跳页、侧栏收起时缩略图分组滞后、键盘滚动被迟到身份恢复覆盖；独立复核与针对性回归完成。",
+          "text": "- [x] 工作台去除重复标题和外围留白；在 Windows 125% 下实测阅读区与子阅读页均为 `1056 × 646` CSS 像素。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9299,7 +9299,7 @@
           "index": 114,
           "firstLine": 170,
           "lastLine": 170,
-          "text": "- [x] 浏览器交互 21 / 21，延迟身份专项 1 / 1；实际 Windows 原生文件／阅读交互 14 / 14，原生边界单测 5 / 5；分别记录结果，未互相替代。",
+          "text": "- [x] 修复页码编辑被异步渲染覆盖、旋转跳页、侧栏收起时缩略图分组滞后、键盘滚动被迟到身份恢复覆盖；独立复核与针对性回归完成。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9308,7 +9308,7 @@
           "index": 115,
           "firstLine": 171,
           "lastLine": 171,
-          "text": "- [x] Rust、Node 24、Git Bash 和 gh 环境可用；既有 CI 工作流测试 32 / 32，依赖锁不变，类型检查和最终 Windows 调试候选构建通过。",
+          "text": "- [x] 浏览器交互 21 / 21，延迟身份专项 1 / 1；实际 Windows 原生文件／阅读交互 14 / 14，原生边界单测 5 / 5；分别记录结果，未互相替代。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9317,25 +9317,25 @@
           "index": 116,
           "firstLine": 172,
           "lastLine": 172,
-          "text": "- [ ] 任务 1–4 中尚未覆盖的可信焦点／拖放、权限派发计数、压力、150%／跨屏、离线安装和性能对照继续按原门槛验收；`task_verify` 执行入口当前不存在，不生成替代门槛证据。",
+          "text": "- [x] Rust、Node 24、Git Bash 和 gh 环境可用；既有 CI 工作流测试 32 / 32，依赖锁不变，类型检查和最终 Windows 调试候选构建通过。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 117,
-          "firstLine": 174,
-          "lastLine": 174,
-          "text": "## 2026-12-08 后续执行：资源清单与包内回归",
+          "firstLine": 173,
+          "lastLine": 173,
+          "text": "- [ ] 任务 1–4 中尚未覆盖的可信焦点／拖放、权限派发计数、压力、150%／跨屏、离线安装和性能对照继续按原门槛验收；`task_verify` 执行入口当前不存在，不生成替代门槛证据。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 118,
-          "firstLine": 176,
-          "lastLine": 176,
-          "text": "- [x] 为浏览器和桌面产物生成资源／依赖清单；217 项资产、七项依赖及十项嵌套许可证声明均纳入检查。原生 Cargo 独立核对锁定版本、来源、完整性、资源长度和摘要；五项 Node 用例及十二项实际构建辅助程序的正／负对照通过，独立复审无遗留重要问题。",
+          "firstLine": 175,
+          "lastLine": 175,
+          "text": "## 2026-12-08 后续执行：资源清单与包内回归",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9344,7 +9344,7 @@
           "index": 119,
           "firstLine": 177,
           "lastLine": 177,
-          "text": "- [x] 新增源拒绝、零 I/O 边界、全局队列、部分传输保持 8 MiB 占额、摘要去重和公平调度回归；原生阅读器测试合计 13 / 13 通过。一次测试缓冲区类型错误保留失败日志，修复后重跑，不调整生产预算或原断言。",
+          "text": "- [x] 为浏览器和桌面产物生成资源／依赖清单；217 项资产、七项依赖及十项嵌套许可证声明均纳入检查。原生 Cargo 独立核对锁定版本、来源、完整性、资源长度和摘要；五项 Node 用例及十二项实际构建辅助程序的正／负对照通过，独立复审无遗留重要问题。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9353,7 +9353,7 @@
           "index": 120,
           "firstLine": 178,
           "lastLine": 178,
-          "text": "- [x] 当前改动构建 Windows MSI 成功，读取包数据库／解压 cabinet 核对包内 EXE 及嵌入清单；包内 EXE 与构建输出仅有 Tauri 包类型标记差异。独立配置运行包内 EXE，在应用 PATH 无 Node、无开发服务器的条件下重复阅读交互 14 / 14，通过后正常退出。",
+          "text": "- [x] 新增源拒绝、零 I/O 边界、全局队列、部分传输保持 8 MiB 占额、摘要去重和公平调度回归；原生阅读器测试合计 13 / 13 通过。一次测试缓冲区类型错误保留失败日志，修复后重跑，不调整生产预算或原断言。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9362,34 +9362,34 @@
           "index": 121,
           "firstLine": 179,
           "lastLine": 179,
-          "text": "- [ ] 上述为调试候选和包内文件检查；未执行安装、签名、断网隔离、150%／跨屏及完整 P1–P6，仍不放行发行声明。详细日志与候选身份见 `validation/spec-completion-20261208/`。",
+          "text": "- [x] 当前改动构建 Windows MSI 成功，读取包数据库／解压 cabinet 核对包内 EXE 及嵌入清单；包内 EXE 与构建输出仅有 Tauri 包类型标记差异。独立配置运行包内 EXE，在应用 PATH 无 Node、无开发服务器的条件下重复阅读交互 14 / 14，通过后正常退出。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 122,
-          "firstLine": 181,
-          "lastLine": 181,
-          "text": "## 2026-12-08 自动复核（从工作树合并的历史记录）",
+          "firstLine": 180,
+          "lastLine": 180,
+          "text": "- [ ] 上述为调试候选和包内文件检查；未执行安装、签名、断网隔离、150%／跨屏及完整 P1–P6，仍不放行发行声明。详细日志与候选身份见 `validation/spec-completion-20261208/`。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 123,
-          "firstLine": 183,
-          "lastLine": 183,
-          "text": "- [x] 工作树原记录：`cargo test --locked --lib document_reader` **21 passed / 0 failed**，`document_reader::focus` **3 passed**；`positioned_reads_stay_on_the_selected_object_and_generation` 覆盖只读原文件、关闭、改名替换后独立重开，`response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 覆盖关闭后撤销与未读字节拒绝。",
-          "category": "mechanism_enforceable",
-          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
+          "firstLine": 182,
+          "lastLine": 182,
+          "text": "## 2026-12-08 自动复核（从工作树合并的历史记录）",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 124,
           "firstLine": 184,
           "lastLine": 184,
-          "text": "- [x] 工作树原记录：`npm --prefix modules/document-reader run build` 通过，验证 **217 项资产、7 项依赖许可证**；`pnpm typecheck` exit 0。",
+          "text": "- [x] 工作树原记录：`cargo test --locked --lib document_reader` **21 passed / 0 failed**，`document_reader::focus` **3 passed**；`positioned_reads_stay_on_the_selected_object_and_generation` 覆盖只读原文件、关闭、改名替换后独立重开，`response_stream_holds_read_capacity_and_revocation_rejects_unread_bytes` 覆盖关闭后撤销与未读字节拒绝。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
@@ -9398,25 +9398,25 @@
           "index": 125,
           "firstLine": 185,
           "lastLine": 185,
-          "text": "- [ ] 仅保留原候选的源码／构建复核事实，不代替完整产品验收，也不升级为 Zotero 精读通过。任务 1–4 受影响项与 R1–R5 须在移植后的固定候选重跑；本次未执行上述命令。",
+          "text": "- [x] 工作树原记录：`npm --prefix modules/document-reader run build` 通过，验证 **217 项资产、7 项依赖许可证**；`pnpm typecheck` exit 0。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 126,
-          "firstLine": 187,
-          "lastLine": 187,
-          "text": "## 参考边界",
-          "category": "subjective_judgement",
-          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+          "firstLine": 186,
+          "lastLine": 186,
+          "text": "- [ ] 仅保留原候选的源码／构建复核事实，不代替完整产品验收，也不升级为 Zotero 精读通过。任务 1–4 受影响项与 R1–R5 须在移植后的固定候选重跑；本次未执行上述命令。",
+          "category": "mechanism_enforceable",
+          "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
         {
           "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
           "index": 127,
-          "firstLine": 189,
-          "lastLine": 189,
-          "text": "- [固定 CC Switch Cargo 锁文件](https://github.com/farion1231/cc-switch/blob/73ce411e2c987dca21628678e731b947eb91b4b3/src-tauri/Cargo.lock)、[原默认 capability](https://github.com/farion1231/cc-switch/blob/73ce411e2c987dca21628678e731b947eb91b4b3/src-tauri/capabilities/default.json)。",
+          "firstLine": 188,
+          "lastLine": 188,
+          "text": "## 参考边界",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
         },
@@ -9425,6 +9425,15 @@
           "index": 128,
           "firstLine": 190,
           "lastLine": 190,
+          "text": "- [固定 CC Switch Cargo 锁文件](https://github.com/farion1231/cc-switch/blob/73ce411e2c987dca21628678e731b947eb91b4b3/src-tauri/Cargo.lock)、[原默认 capability](https://github.com/farion1231/cc-switch/blob/73ce411e2c987dca21628678e731b947eb91b4b3/src-tauri/capabilities/default.json)。",
+          "category": "subjective_judgement",
+          "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
+        },
+        {
+          "file": "docs/superpowers/plans/2026-12-06-clasho-desktop-reader.md",
+          "index": 129,
+          "firstLine": 191,
+          "lastLine": 191,
           "text": "- [Tauri 固定子 WebView 源码](https://github.com/tauri-apps/tauri/blob/tauri-v2.10.3/crates/tauri/src/window/mod.rs)、[自定义资源协议](https://github.com/tauri-apps/tauri/blob/tauri-v2.10.3/crates/tauri/src/app.rs)、[应用命令权限](https://github.com/tauri-apps/tauri-docs/blob/v2/src/content/docs/security/capabilities.mdx)。源码与文档仅支撑候选路线，不能代替计划中的 Windows 实测。",
           "category": "subjective_judgement",
           "reason": "states product intent, rationale, scope, or another decision without an objective pass/fail test"
@@ -21623,7 +21632,7 @@
   ],
   "counts": {
     "duplicate_code_or_type": 0,
-    "mechanism_enforceable": 304,
+    "mechanism_enforceable": 305,
     "subjective_judgement": 2073
   },
   "blindAblation": {
