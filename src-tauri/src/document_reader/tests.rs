@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path, task::Poll, time::Duration};
 
-use tauri::http::{Request, Uri};
+use tauri::http::{Request, StatusCode, Uri};
 use tauri::{PhysicalSize, Url};
 use uuid::Uuid;
 use windows::Win32::Foundation::{STG_E_REVERTED, S_OK};
@@ -10,6 +10,7 @@ use windows::Win32::Foundation::{STG_E_REVERTED, S_OK};
 use std::sync::Arc;
 
 use super::{
+    asset_response,
     file_ipc::accept_selection,
     files::{self, FileError, Files, PickKind},
     handle_window_destroyed, page_url, revoke_binding, stream, trusted_origin, Binding,
@@ -570,5 +571,91 @@ fn only_the_published_reader_origin_and_entry_are_trusted() {
     ] {
         let uri: Uri = rejected.parse().unwrap();
         assert!(!super::transport::reader_uri(&uri), "{rejected}");
+    }
+}
+
+/// Spec §7.4: the protocol handler serves only allow-listed assets; traversal,
+/// unknown paths, queries, wrong sources and write methods are refused.
+#[test]
+fn asset_responses_refuse_everything_outside_the_allowlist() {
+    let request = |method: &str, target: &str| {
+        Request::builder()
+            .method(method)
+            .uri(target)
+            .body(Vec::new())
+            .unwrap()
+    };
+    for (target, allowed) in [
+        (ENTRY, false),
+        ("http://clasho-reader.localhost/index.html", true),
+        ("https://clasho-reader.localhost:444/index.html", true),
+        ("https://clasho.localhost/index.html", true),
+    ] {
+        let response = asset_response(&request("GET", target), allowed);
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{target}");
+    }
+    let post = asset_response(&request("POST", ENTRY), true);
+    assert_eq!(post.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(post.headers().get("allow").unwrap(), "GET, HEAD");
+
+    for target in [
+        "https://clasho-reader.localhost/index.html?cache=1",
+        "https://clasho-reader.localhost/../index.html",
+        "https://clasho-reader.localhost/assets/../index.html",
+        "https://clasho-reader.localhost/%2e%2e/index.html",
+        "https://clasho-reader.localhost/%5cindex.html",
+        "https://clasho-reader.localhost//server/share",
+        "https://clasho-reader.localhost/unknown.exe",
+        "https://clasho-reader.localhost/pdf-resources/",
+    ] {
+        let response = asset_response(&request("GET", target), true);
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{target}");
+    }
+
+    let entry = asset_response(&request("GET", ENTRY), true);
+    assert_eq!(
+        entry.headers().get("x-content-type-options").unwrap(),
+        "nosniff"
+    );
+    assert_eq!(entry.headers().get("cache-control").unwrap(), "no-store");
+    assert_eq!(
+        entry.headers().get("cross-origin-resource-policy").unwrap(),
+        "same-origin"
+    );
+    assert_eq!(
+        entry.headers().get("referrer-policy").unwrap(),
+        "no-referrer"
+    );
+    assert_eq!(
+        entry.headers().get("content-security-policy").unwrap(),
+        super::CSP
+    );
+
+    let worker = asset_response(
+        &request(
+            "GET",
+            "https://clasho-reader.localhost/assets/pdf.worker.min-abc123.mjs",
+        ),
+        true,
+    );
+    assert_eq!(
+        worker.headers().get("content-security-policy").unwrap(),
+        super::WORKER_CSP
+    );
+
+    // With bundled assets present, the listed file is served byte-for-byte and
+    // HEAD returns headers without a body.
+    if let Some((path, mime, bytes)) = super::ASSETS.first() {
+        let target = format!("https://clasho-reader.localhost/{path}");
+        let get = asset_response(&request("GET", &target), true);
+        assert_eq!(get.status(), StatusCode::OK, "{target}");
+        assert_eq!(get.body().as_ref(), *bytes);
+        assert_eq!(
+            get.headers().get("content-type").unwrap().to_str().unwrap(),
+            *mime
+        );
+        let head = asset_response(&request("HEAD", &target), true);
+        assert_eq!(head.status(), StatusCode::OK);
+        assert!(head.body().is_empty());
     }
 }
