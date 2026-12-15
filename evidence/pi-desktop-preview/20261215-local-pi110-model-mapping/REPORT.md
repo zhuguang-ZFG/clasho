@@ -90,6 +90,12 @@
 - 对照：UI「中断（Ctrl+C）」按钮与键盘 Ctrl+C 均未取消（run5：8s 后 `completed`、无 `client_cancelled`）。Pi 自带的提示为 `escape interrupt`；桌面活动取消需按 Escape，按钮标签/行为不一致。
 - run6 的 fixture 没有 500 模式，键盘错误恢复未重跑；错误恢复仍以 run4 的 IPC 注入 500 → 502 → 恢复为准。
 
+## 2026-12-15 run7 托盘面板与缩放约束
+
+- 托盘图标位于 Windows 溢出区，UIA 名称为「Agent 网关: 未确认」；打开溢出后右键该图标，出现 `http://localhost:3000/tray-panel.html` 页面与独立 Tauri 窗口（rect 723,48,1343,808）。面板显示 配置/用量 tab、应用列表（含「Pi 已添加 1 家」）、轻量模式/打开主窗口/退出；点击「用量」后内容切换为当天/近 7 天/近 30 天/全部与「暂无数据」；点击「打开主窗口」后 panel `vis=False`，主窗 `vis=True`（rect 208,106,1342,814）。
+- 关闭到托盘：向主窗发送 `WM_CLOSE`，应用日志「关闭请求已处理：最小化到托盘」，主窗 `vis=False`。随后在溢出区左键托盘图标：1 秒时主窗仍 `vis=False`，稍后窗口枚举显示可见，但日志没有左键唤回事件；**左键唤回未确证**，不记通过。右键面板与面板内动作是已通过的独立路径。
+- 显示缩放：用户明确要求不改电脑设置；此前 `SPI_SETLOGICALDPIOVERRIDE` 返回 true 但 GET 仍 -1、`AppliedDPI=120`，未生效；Settings 选择未保留。当前仍 **125%**（`AppliedDPI=120`、`SPI_GETLOGICALDPIOVERRIDE=-1`）。150% 未验证，且不再尝试。
+
 ## 复验
 
 在桌面工作树运行。先将 `CLASHO_PI_CLI` 指向已核对的本机 Pi 启动器。最终同一测试程序串行执行两组筛选，第一组 92 项通过，另 8 项在第二组显式启用并全部通过。组件 27 项通过，类型检查、渲染构建、Rust 格式和 Windows 调试构建通过。Vite 提示部分分块较大、浏览器数据过期。`task_verify` 无可执行入口或可识别基线，未运行。

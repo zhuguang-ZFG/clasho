@@ -1,0 +1,32 @@
+{
+  "gateId": "PI-PREVIEW",
+  "caseId": "TERM-DESKTOP",
+  "candidate": {
+    "windows": "10.0.26300",
+    "arch": "AMD64",
+    "pi": "1.10.0",
+    "exe": "cb330f65930d39168b9782cdc24f1cc5e6e856342172241fdd2b99d40a1c2180",
+    "launcher": "249be6707a99f8783dc686eaa4bdca2c59ed51760cd50b99ed576f851109376e",
+    "index": "d28938018e8c0b2a06249dee982286b767092495a4e80e73d9bf04173ab47bc4",
+    "software": false,
+    "webview": "158.0.4370.61"
+  },
+  "observed": {
+    "normalRows": 30,
+    "expandedRows": 35,
+    "sameProcess": true,
+    "sessionEnded": true,
+    "scale": 1.25
+  },
+  "outcomes": [
+    "client_cancelled",
+    "upstream_error",
+    "completed"
+  ],
+  "upstreamCount": 3,
+  "disconnects": [
+    1
+  ],
+  "sourceUnchanged": true,
+  "result": "pass"
+}
