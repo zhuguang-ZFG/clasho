@@ -201,3 +201,27 @@ async fn an_open_document_denies_writers_and_reads_exact_pinned_bytes() {
     );
     assert_eq!(files::READ_CALLS.load(Ordering::SeqCst), before + 2);
 }
+
+#[tokio::test]
+#[serial_test::serial(reader_sessions)]
+async fn a_document_that_turns_into_a_placeholder_revokes_without_positioned_reads() {
+    let scratch = local_scratch();
+    let files = Files::default();
+    let before = files::READ_CALLS.load(Ordering::SeqCst);
+    let path = scratch.path().join("dehydrated.pdf");
+    fs::write(&path, pdf("dehydrated source")).unwrap();
+    let id = open(&files, &path);
+    let session = files.session(id).unwrap();
+    // A cloud placeholder becomes unavoidable after selection.
+    attributes(&path, FILE_ATTRIBUTE_OFFLINE);
+    let error = files::read(session.clone(), 0, 1).await.err();
+    attributes(&path, FILE_ATTRIBUTE_NORMAL);
+    assert_eq!(error, Some(FileError::FileUnreadable));
+    assert!(!session.is_open());
+    assert_eq!(files::READ_CALLS.load(Ordering::SeqCst), before);
+    assert_eq!(
+        files::read(session, 0, 1).await.err(),
+        Some(FileError::SessionClosed)
+    );
+    assert_eq!(files::READ_CALLS.load(Ordering::SeqCst), before);
+}
