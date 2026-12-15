@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T03:19:17.549Z",
+  "generatedAt": "2026-12-15T03:20:03.601Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -8903,7 +8903,7 @@
           "index": 70,
           "firstLine": 111,
           "lastLine": 111,
-          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 23/23 通过，夹具均为独立临时目录。",
+          "text": "- [x] 在 `document_reader::tests` 登记边界用例（不含取消选择与文件已不可读）：用两份实际临时 PDF 验精确字节；无授权、异代会话、零长度、超过 1 MiB、整数溢出及越界都不得产生额外读取。加入同名替换、关闭后读和第 13 个会话拒绝；操作用独立数据目录，不动生产文件和系统策略。已覆盖：精确字节与异代会话、零长度/超 1 MiB/整数溢出/越界零额外读取、同名替换、关闭后读、第 13 个会话拒绝，以及选中后并发写入者被拒（`sources::an_open_document_denies_writers_and_reads_exact_pinned_bytes` 断言 `FILE_SHARE_READ` 导致 Win32 错误 32，读仍返回精确字节、关闭后零定位读）；`cargo test --offline --lib document_reader` 25/25 通过，夹具均为独立临时目录。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
