@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-15T09:21:04.858Z",
+  "generatedAt": "2026-12-15T09:24:14.537Z",
   "root": ".",
   "scope": [
     "/(^|\\/)(AGENTS|CLAUDE|GEMINI|CODEBUDDY|QODER|SKILL)\\.md$/i",
@@ -9442,7 +9442,7 @@
     },
     {
       "file": "docs/superpowers/plans/2026-12-06-clasho-phase0.md",
-      "bytes": 22705,
+      "bytes": 22821,
       "lines": 125,
       "statements": [
         {
@@ -9990,7 +9990,7 @@
           "index": 61,
           "firstLine": 93,
           "lastLine": 93,
-          "text": "> **本机补充探针（2026-12-14）：** `local_proxy_only_probe.ps1 -Action self-test` 的 10 项离线检查通过，未访问注册表和网络；这只证明探针的本地拒绝与恢复决策逻辑，不证明系统代理写回、客户端命中或代理连通。另运行同一脚本的 `-Action loopback-test`，使用进程内显式代理。非 AI HTTP 客户端经回环代理到达回环源站，代理和源站各命中 1 次，nonce 匹配。该用例不写系统设置，system_proxy_verified=false。系统默认代理的 live 测量必须在这台电脑上的独立临时 Windows 用户配置或获批隔离 VM 运行，并在开始时读回、结束时恢复和读回。当前执行身份是日常登录用户，没有可用的临时测试用户配置，因此本轮没有运行 live 模式、没有修改代理设置。三个计划级子项分别保持 `unverified`。",
+          "text": "> **本机补充探针（2026-12-14）：** `local_proxy_only_probe.ps1 -Action self-test` 的 10 项离线检查通过，未访问注册表和网络；这只证明探针的本地拒绝与恢复决策逻辑，不证明系统代理写回、客户端命中或代理连通。另运行同一脚本的 `-Action loopback-test`，使用进程内显式代理。非 AI HTTP 客户端经回环代理到达回环源站，代理和源站各命中 1 次，nonce 匹配。该用例不写系统设置，system_proxy_verified=false。系统默认代理的 live 测量必须在这台电脑上的独立临时 Windows 用户配置或获批隔离 VM 运行，并在开始时读回、结束时恢复和读回。当前执行身份是日常登录用户，没有可用的临时测试用户配置，因此本轮没有运行 live 模式、没有修改代理设置；当日三个子项保持 `unverified`。**后续（2026-12-15）**：经用户授权后以一次性本地用户完成 live 实测并通过，见下方 P0-4 条目。",
           "category": "mechanism_enforceable",
           "reason": "contains code or a checkable obligation suitable for a type, test, lint, or CI rule"
         },
