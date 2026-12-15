@@ -54,7 +54,7 @@
 
 - 39 个读/写 `.tlog`（135270 字节），时间 17:57:44–17:57:46，覆盖测试进程与 5 个 node PID（12312、2716、27332、45456、47072）：`pi-launcher.js --version`、两次 `--print`、`--mode rpc --no-session`，以及各自的 `cli.js` 子进程。
 - 正向对照：副本 runtime 路径出现 225 次；隔离 `synthetic-source-pi` 的 `models.json`/`settings.json` 与 `synthetic-app-root` 的 launch 文件出现在读日志。说明跟踪器确实捕获了测试与 Pi 子进程的文件访问。
-- 负向：全部日志中 `C:\Users\zhugu` 与 `D:\zhugu-home` 均出现 0 次；本跑次 PATH 为 `C:\Program Files\nodejs;C:\Windows\System32;C:\Windows`，不含真实 `.pi\agent\bin`。既有桌面探针跑次曾因 PATH 含真实 bin 而读取 `fd.exe`/`rg.exe`；本跑次未出现该命中。若 PATH 含真实 bin，结论应收窄为“未读配置/状态，但读取了工具二进制”。
+- 负向：全部日志中 `C:\Users\zhugu` 与 `D:\zhugu-home` 均出现 0 次；本跑次 PATH 为 `C:\Program Files\nodejs;C:\Windows\System32;C:\Windows`，不含真实 `.pi\agent\bin`。既有桌面探针跑次曾记录读取该目录的 `fd.exe`/`rg.exe`；本跑次未出现该命中，也未重新归因其触发条件。若未来跑次的 PATH 或解析路径包含真实 bin，结论应收窄为“未读配置/状态，但读取了工具二进制”。
 - 测试程序 SHA-256 `805caec69ea42bed7ea8226ccc3c5de73db6acfa39352cfd27fbc09aaa29c8a9`；副本 `pi.cmd` `c56ef3cdd441b3c00d49e6e36d4a163bbcc715bf32e4de3473ece96efd232c4b`，`pi-launcher.js` `249be6707a99f8783dc686eaa4bdca2c59ed51760cd50b99ed576f851109376e`。
 - 边界：FileTracker 拦截文件 API，不是 ETW 抽样，也没有丢事件计数器；正向对照用于验证覆盖。它覆盖被跟踪进程树，脱离该树的进程不在覆盖内。副本运行避免读取真实安装的程序文件，不证明从真实安装路径启动时的访问集合；只覆盖该测试的一次运行。原始 tlog 留在本机 `.tmp-pi-track/trace-iso`，未入库。原表保留当时结论。
 
