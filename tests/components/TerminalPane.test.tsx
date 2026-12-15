@@ -95,7 +95,7 @@ function renderSession(
 }
 
 it.each([
-  ["pi", "Review", "取消请求", 27],
+  ["pi", "Review", "取消请求（Esc）", 27],
   ["custom", "Pi", "中断（Ctrl+C）", 3],
   ["codex", "Codex", "中断（Ctrl+C）", 3],
 ] as const)(
@@ -118,7 +118,9 @@ it.each([
 
 it("disables cancellation once Pi has exited", () => {
   renderSession("pi", "Review", "exited");
-  expect(screen.getByRole("button", { name: "取消请求" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "取消请求（Esc）" }),
+  ).toBeDisabled();
 });
 
 it("focuses the new terminal after the launch dialog closes", async () => {

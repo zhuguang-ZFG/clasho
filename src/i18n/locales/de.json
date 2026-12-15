@@ -5864,7 +5864,7 @@
       "nextMatch": "Nächster Treffer",
       "noMatch": "Keine passende Ausgabe",
       "interrupt": "Unterbrechen (Strg+C)",
-      "cancelRequest": "Anfrage abbrechen",
+      "cancelRequest": "Anfrage abbrechen (Esc)",
       "expandPane": "Terminal maximieren",
       "restorePane": "Terminal wiederherstellen",
       "end": "Sitzung beenden",

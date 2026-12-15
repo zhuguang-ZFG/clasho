@@ -5864,7 +5864,7 @@
       "nextMatch": "Sonraki eşleşme",
       "noMatch": "Eşleşen çıktı yok",
       "interrupt": "Kes (Ctrl+C)",
-      "cancelRequest": "İsteği iptal et",
+      "cancelRequest": "İsteği iptal et (Esc)",
       "expandPane": "Terminali büyüt",
       "restorePane": "Terminali eski boyutuna döndür",
       "end": "Oturumu sonlandır",

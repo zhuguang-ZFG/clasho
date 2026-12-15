@@ -5865,7 +5865,7 @@
       "nextMatch": "Next",
       "noMatch": "No matching output",
       "interrupt": "Interrupt (Ctrl+C)",
-      "cancelRequest": "Cancel request",
+      "cancelRequest": "Cancel request (Esc)",
       "expandPane": "Maximize terminal",
       "restorePane": "Restore terminal",
       "end": "End session",

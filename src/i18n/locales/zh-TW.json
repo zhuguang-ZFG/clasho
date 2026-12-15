@@ -5864,7 +5864,7 @@
       "nextMatch": "下一項",
       "noMatch": "沒有相符的輸出",
       "interrupt": "中斷（Ctrl+C）",
-      "cancelRequest": "取消請求",
+      "cancelRequest": "取消請求（Esc）",
       "expandPane": "放大終端機",
       "restorePane": "還原終端機",
       "end": "結束工作階段",

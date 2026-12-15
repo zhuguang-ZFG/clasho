@@ -5865,7 +5865,7 @@
       "nextMatch": "下一处",
       "noMatch": "没有匹配的输出",
       "interrupt": "中断（Ctrl+C）",
-      "cancelRequest": "取消请求",
+      "cancelRequest": "取消请求（Esc）",
       "expandPane": "放大终端",
       "restorePane": "还原终端",
       "end": "结束会话",

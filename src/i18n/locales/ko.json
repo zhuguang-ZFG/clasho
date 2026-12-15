@@ -5864,7 +5864,7 @@
       "nextMatch": "다음 결과",
       "noMatch": "일치하는 출력이 없습니다",
       "interrupt": "중단(Ctrl+C)",
-      "cancelRequest": "요청 취소",
+      "cancelRequest": "요청 취소(Esc)",
       "expandPane": "터미널 최대화",
       "restorePane": "터미널 복원",
       "end": "세션 종료",

@@ -5864,7 +5864,7 @@
       "nextMatch": "次の結果",
       "noMatch": "一致する出力はありません",
       "interrupt": "中断（Ctrl+C）",
-      "cancelRequest": "リクエストをキャンセル",
+      "cancelRequest": "リクエストをキャンセル（Esc）",
       "expandPane": "ターミナルを最大化",
       "restorePane": "ターミナルを元に戻す",
       "end": "セッションを終了",
