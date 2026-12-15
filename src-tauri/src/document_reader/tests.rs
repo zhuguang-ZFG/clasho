@@ -646,7 +646,8 @@ fn asset_responses_refuse_everything_outside_the_allowlist() {
     // With bundled assets present, the listed file is served byte-for-byte and
     // HEAD returns headers without a body.
     if let Some((path, mime, bytes)) = super::ASSETS.first() {
-        let target = format!("https://clasho-reader.localhost/{path}");
+        // Generated manifests already include the leading slash.
+        let target = format!("https://clasho-reader.localhost{path}");
         let get = asset_response(&request("GET", &target), true);
         assert_eq!(get.status(), StatusCode::OK, "{target}");
         assert_eq!(get.body().as_ref(), *bytes);
